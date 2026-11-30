@@ -1,0 +1,15 @@
+# не выкладываем в git (есть в релизах и локально)
+runtime/
+data/
+__pycache__/
+*.pyc
+*.log
+
+# собранные файлы
+*.apk
+*.exe
+*.lnk
+
+# мусор сборки
+android/build/
+android/.gradle/
