@@ -8,6 +8,10 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -71,6 +75,7 @@ public class MainActivity extends Activity {
     int serverPort = 0;
     Handler pubHandler;
     Runnable pubRun;
+    ConnectivityManager.NetworkCallback netCallback;
     volatile long lastPublish = 0;
 
     @Override
@@ -151,6 +156,46 @@ public class MainActivity extends Activity {
         if (serverPort > 0) startUrl = phoneServerLocalUrl() + "/";
         web.loadUrl(startUrl);
         startPublishing();
+        registerNetworkWatch();
+    }
+
+    /** Слушаем смену сети: при подключении к другому Wi-Fi сразу публикуем новый адрес. */
+    void registerNetworkWatch() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            NetworkRequest req = new NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build();
+            netCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    republishSoon();
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    republishSoon();
+                }
+            };
+            cm.registerNetworkCallback(req, netCallback);
+        } catch (Exception e) {
+            Log.w(TAG, "network watch: " + e);
+        }
+    }
+
+    void republishSoon() {
+        if (pubHandler == null) return;
+        pubHandler.postDelayed(new Runnable() {
+            public void run() {
+                publishNow();
+            }
+        }, 3000);
+    }
+
+    void publishNow() {
+        lastPublish = 0;
+        publishAddress();
     }
 
     /** Поднимает мини-сервер и mDNS, чтобы телефон открывался как localchat.local */
@@ -312,6 +357,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         try {
+            if (netCallback != null) {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) cm.unregisterNetworkCallback(netCallback);
+            }
+        } catch (Exception ignored) {
+        }
+        try {
             if (pubHandler != null) pubHandler.removeCallbacks(pubRun);
         } catch (Exception ignored) {
         }
@@ -330,7 +382,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
-        publishAddress();
+        publishNow();
     }
 
     @Override
