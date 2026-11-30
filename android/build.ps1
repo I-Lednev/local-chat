@@ -121,26 +121,81 @@ Invoke-Tool (Join-Path $bt 'aapt2.exe') @(
 ) 'aapt2 link' | Out-Null
 
 # aapt2 на Windows записывает вложенные assets с обратным слэшем
-# (assets\vendor\qrcode.js) — переименовываем записи в нормальные пути,
-# иначе getAssets().open("vendor/qrcode.js") не находит файл, а apksigner
-# считает v1-подпись битой.
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+# (assets\vendor\qrcode.js): getAssets().open("vendor/qrcode.js") не находит
+# файл, а apksigner считает v1-подпись битой. Имя не меняет длину, поэтому
+# правим байты прямо в zip (заголовок записи + центральный каталог).
+# Пересобирать zip нельзя: Android 11+ требует resources.arsc без сжатия,
+# а System.IO.Compression всегда пишет deflate и ломает установку
+# («Targeting R+ requires the resources.arsc ... stored uncompressed»).
 $baseApk = Join-Path $work 'base.apk'
-$fixedApk = Join-Path $work 'base-fixed.apk'
-$zipSrc = [System.IO.Compression.ZipFile]::OpenRead($baseApk)
-$zipDst = [System.IO.Compression.ZipFile]::Open($fixedApk, 'Create')
-foreach ($entry in $zipSrc.Entries) {
-    $name = $entry.FullName.Replace('\', '/')
-    $new = $zipDst.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
-    $in = $entry.Open()
-    $out = $new.Open()
-    $in.CopyTo($out)
-    $out.Dispose()
-    $in.Dispose()
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$needFix = $false
+$zipProbe = [System.IO.Compression.ZipFile]::OpenRead($baseApk)
+try {
+    foreach ($entry in $zipProbe.Entries) {
+        if ($entry.FullName.Contains('\')) { $needFix = $true; break }
+    }
+} finally {
+    $zipProbe.Dispose()
 }
-$zipSrc.Dispose()
-$zipDst.Dispose()
-Move-Item $fixedApk $baseApk -Force
+
+if ($needFix) {
+    $raw = [IO.File]::ReadAllBytes($baseApk)
+
+    # конец центрального каталога: PK\x05\x06
+    $eocd = -1
+    for ($i = $raw.Length - 22; $i -ge 0; $i--) {
+        if ($raw[$i] -eq 0x50 -and $raw[$i+1] -eq 0x4B -and $raw[$i+2] -eq 0x05 -and $raw[$i+3] -eq 0x06) { $eocd = $i; break }
+    }
+    if ($eocd -lt 0) { Fail 'в APK не найден EOCD' }
+    $cdCount = [BitConverter]::ToUInt16($raw, $eocd + 10)
+    $cdOff = [int][BitConverter]::ToUInt32($raw, $eocd + 16)
+
+    $patched = 0
+    $pos = $cdOff
+    for ($n = 0; $n -lt $cdCount; $n++) {
+        if (-not ($raw[$pos] -eq 0x50 -and $raw[$pos+1] -eq 0x4B -and $raw[$pos+2] -eq 0x01 -and $raw[$pos+3] -eq 0x02)) {
+            Fail 'битый центральный каталог APK'
+        }
+        $nameLen = [BitConverter]::ToUInt16($raw, $pos + 28)
+        $extraLen = [BitConverter]::ToUInt16($raw, $pos + 30)
+        $commentLen = [BitConverter]::ToUInt16($raw, $pos + 32)
+        $localOff = [int][BitConverter]::ToUInt32($raw, $pos + 42)
+
+        # имя в центральном каталоге
+        for ($k = 0; $k -lt $nameLen; $k++) {
+            if ($raw[$pos + 46 + $k] -eq 0x5C) { $raw[$pos + 46 + $k] = 0x2F; $patched++ }
+        }
+        # имя в локальном заголовке
+        if ($raw[$localOff] -eq 0x50 -and $raw[$localOff+1] -eq 0x4B -and $raw[$localOff+2] -eq 0x03 -and $raw[$localOff+3] -eq 0x04) {
+            $lnLen = [BitConverter]::ToUInt16($raw, $localOff + 26)
+            for ($k = 0; $k -lt $lnLen; $k++) {
+                if ($raw[$localOff + 30 + $k] -eq 0x5C) { $raw[$localOff + 30 + $k] = 0x2F; $patched++ }
+            }
+        } else {
+            Fail 'битый локальный заголовок APK'
+        }
+        $pos += 46 + $nameLen + $extraLen + $commentLen
+    }
+    if ($patched -eq 0) { Fail 'в APK есть пути с обратным слэшем, но заменить их не удалось' }
+    [IO.File]::WriteAllBytes($baseApk, $raw)
+    Write-Host "   обратных слэшей в путях исправлено: $patched"
+
+    # чтение всех записей проверяет CRC — убеждаемся, что правка ничего не сломала
+    $zipCheck = [System.IO.Compression.ZipFile]::OpenRead($baseApk)
+    try {
+        foreach ($entry in $zipCheck.Entries) {
+            $stream = $entry.Open()
+            $buffer = New-Object byte[] 8192
+            while ($stream.Read($buffer, 0, $buffer.Length) -gt 0) { }
+            $stream.Dispose()
+        }
+    } finally {
+        $zipCheck.Dispose()
+    }
+} else {
+    Write-Host "   пути assets в порядке (обратных слэшей нет)"
+}
 
 Write-Host "== 3/7 java -> class ==" -ForegroundColor Cyan
 $sources = @(Get-ChildItem (Join-Path $work 'gen'), (Join-Path $work 'java') -Recurse -Filter *.java | ForEach-Object { $_.FullName })
