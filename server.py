@@ -688,71 +688,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(msg)
 
         if path == "/api/upload":
-            if not self._pin_ok():
-                return self._err(401, "нужен PIN")
-            name = (qs.get("name") or [""])[0]
-            try:
-                name = unquote(name)
-            except Exception:  # noqa: BLE001
-                pass
-            name = os.path.basename(name.replace("\\", "/")).strip() or "file"
-            name = name[:180]
-            limit = int(CFG.get("max_upload_mb", 4096)) * 1024 * 1024
-            length = self._body(limit)
-            if length is None:
-                return self._err(413, "файл пустой или больше лимита (%s МБ)" % CFG.get("max_upload_mb"))
-            try:
-                free = shutil.disk_usage(FILES_DIR).free
-            except OSError:
-                free = limit
-            if free < length * 1.05:
-                return self._err(507, "на диске сервера нет места")
-            stored = uuid.uuid4().hex + "_" + re.sub(r"[^A-Za-z0-9._-]", "_", name)[-80:]
-            final = os.path.join(FILES_DIR, stored)
-            tmp = final + ".part"
-            os.makedirs(FILES_DIR, exist_ok=True)
-            left = length
-            try:
-                with open(tmp, "wb") as f:
-                    while left > 0:
-                        chunk = self.rfile.read(min(CHUNK, left))
-                        if not chunk:
-                            break
-                        f.write(chunk)
-                        left -= len(chunk)
-                if left:
-                    raise IOError("клиент оборвал передачу")
-                os.replace(tmp, final)
-            except Exception as exc:  # noqa: BLE001
-                for p in (tmp, final):
-                    try:
-                        os.remove(p)
-                    except OSError:
-                        pass
-                print("[!] загрузка не удалась:", exc)
-                return self._err(400, "передача прервана")
-            mime = self.headers.get("Content-Type") or mimetypes.guess_type(name)[0] or "application/octet-stream"
-            if mime.startswith("application/octet-stream"):
-                mime = mimetypes.guess_type(name)[0] or mime
-            msg = STORE.add(
-                {
-                    "ts": int(time.time() * 1000),
-                    "kind": "file",
-                    "from": self._client_name(),
-                    "fromId": self._client_id(),
-                    "file": {
-                        "name": name,
-                        "size": length,
-                        "mime": mime,
-                        "stored": stored,
-                    },
-                }
-            )
-            print(
-                "[%s] %s: файл %s (%s)"
-                % (time.strftime("%H:%M"), msg["from"], name, human_size(length))
-            )
-            return self._json(msg)
+            return self._do_upload()
 
         if path == "/api/clear":
             if not self._pin_ok():
@@ -810,10 +746,78 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._err(404, "не найдено")
 
+    def _do_upload(self):
+        """Приём файла: тело запроса = файл (POST или PUT)."""
+        if not self._pin_ok():
+            return self._err(401, "нужен PIN")
+        qs = parse_qs(urlsplit(self.path).query)
+        name = (qs.get("name") or [""])[0]
+        try:
+            name = unquote(name)
+        except Exception:  # noqa: BLE001
+            pass
+        name = os.path.basename(name.replace("\\", "/")).strip() or "file"
+        name = name[:180]
+        limit = int(CFG.get("max_upload_mb", 4096)) * 1024 * 1024
+        length = self._body(limit)
+        if length is None:
+            return self._err(413, "файл пустой или больше лимита (%s МБ)" % CFG.get("max_upload_mb"))
+        try:
+            free = shutil.disk_usage(FILES_DIR).free
+        except OSError:
+            free = limit
+        if free < length * 1.05:
+            return self._err(507, "на диске сервера нет места")
+        stored = uuid.uuid4().hex + "_" + re.sub(r"[^A-Za-z0-9._-]", "_", name)[-80:]
+        final = os.path.join(FILES_DIR, stored)
+        tmp = final + ".part"
+        os.makedirs(FILES_DIR, exist_ok=True)
+        left = length
+        try:
+            with open(tmp, "wb") as f:
+                while left > 0:
+                    chunk = self.rfile.read(min(CHUNK, left))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    left -= len(chunk)
+            if left:
+                raise IOError("клиент оборвал передачу")
+            os.replace(tmp, final)
+        except Exception as exc:  # noqa: BLE001
+            for p in (tmp, final):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+            print("[!] загрузка не удалась:", exc)
+            return self._err(400, "передача прервана")
+        mime = self.headers.get("Content-Type") or mimetypes.guess_type(name)[0] or "application/octet-stream"
+        if mime.startswith("application/octet-stream"):
+            mime = mimetypes.guess_type(name)[0] or mime
+        msg = STORE.add(
+            {
+                "ts": int(time.time() * 1000),
+                "kind": "file",
+                "from": self._client_name(),
+                "fromId": self._client_id(),
+                "file": {
+                    "name": name,
+                    "size": length,
+                    "mime": mime,
+                    "stored": stored,
+                },
+            }
+        )
+        print("[%s] %s: файл %s (%s)" % (time.strftime("%H:%M"), msg["from"], name, human_size(length)))
+        return self._json(msg)
+
     # --- PUT -------------------------------------------------------------
 
     def _route_put(self):
         path = urlsplit(self.path).path
+        if path == "/api/upload":
+            return self._do_upload()
         if not path.startswith("/api/notes/"):
             return self._err(404, "не найдено")
         if not self._pin_ok():

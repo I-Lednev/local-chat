@@ -322,6 +322,19 @@
   .updstate{font-size:12.5px;color:#9fb0c4;line-height:1.45;min-height:18px}
   .updstate.err{color:#ffb3b3}
 
+  /* экран «Подключение с компьютера» */
+  #connInfo{position:fixed;inset:0;z-index:75;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+  #connInfo[hidden]{display:none}
+  .ci-body{flex:1;overflow:auto;padding:14px 18px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;text-align:center}
+  .ci-label{font-size:12.5px;color:var(--mute);margin-top:16px}
+  .ci-url{font-family:ui-monospace,Consolas,monospace;font-size:27px;font-weight:700;color:#dceaff;word-break:break-all;line-height:1.2;margin-top:4px}
+  .ci-url.big{font-size:31px}
+  .ci-qr{margin:16px 0 2px;background:#fff;border-radius:16px;padding:10px;display:none}
+  .ci-qr.on{display:block}
+  #ciQr{display:block;width:min(60vw,230px);height:min(60vw,230px);image-rendering:pixelated}
+  .ci-hint{font-size:12.5px;color:var(--mute);line-height:1.55;max-width:340px;margin-top:14px}
+  .ci-hint b{color:#bcd3ee;font-weight:600}
+
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
     #feed{padding:18px 22px 6px}
@@ -356,6 +369,9 @@
       </button>
     </div>
     <div class="hbtns">
+      <button class="ibtn" id="btnConn" title="Подключение с компьютера" aria-label="Подключение" hidden>
+        <svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.4" fill="currentColor" stroke="none"/></svg>
+      </button>
       <button class="ibtn" id="btnMenu" title="Настройки" aria-label="Настройки">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </button>
@@ -455,12 +471,26 @@
 
     <div class="sep"></div>
     <div class="hint" id="srvRow" hidden>
-      Адрес ПК: <b id="srvShow"></b>
+      <span id="srvLabel">Адрес ПК (пусто — чат хранится на телефоне):</span> <b id="srvShow"></b>
       <div class="row"><input class="inp" id="srvEdit" placeholder="http://192.168.0.10:8080"></div>
       <div class="row"><button class="btn" id="btnReconnect">Подключиться</button>
       <button class="btn" id="btnDiscover2">Найти в сети</button></div>
     </div>
+    <div id="pinRow" hidden>
+      <div class="sep"></div>
+      <div class="hint">Доступ с компьютера через интернет</div>
+      <div class="row"><input class="inp" id="pinEdit" maxlength="12" inputmode="numeric" placeholder="Пароль (например 4821)"></div>
+      <div class="row"><button class="btn" id="btnSavePin">Сохранить пароль</button></div>
+      <div class="hint" id="pubStatus"></div>
+    </div>
+
     <div class="row" id="rowFolder" hidden><button class="btn" id="btnFolder">Открыть папку с файлами</button></div>
+    <div class="hint" id="rowPhoneUrl" hidden style="margin-top:10px">
+      Открыть с другого компьютера в этой сети:<br>
+      <b id="phoneUrl">—</b>
+      <span id="phoneIpUrl" style="color:#8b98a8;display:block;margin-top:2px"></span>
+      <div class="row"><button class="btn" id="btnCopyPhoneUrl">Скопировать адрес</button></div>
+    </div>
     <div class="row"><button class="btn danger" id="btnClear">Очистить историю чата</button></div>
     <div class="sep"></div>
     <div class="hint">Приложение</div>
@@ -522,6 +552,32 @@
       <div class="hint">Заметки этого ПК лежат в папке <code>data\notes.json</code>. Телефон присылает свои и забирает ваши — по кнопкам на телефоне.</div>
       <div class="row"><button class="btn pri" id="btnAskPhone">Попросить телефон прислать заметки</button></div>
       <div class="hint">Запрос увидит приложение на телефоне, когда оно открыто и подключено.</div>
+    </div>
+  </div>
+</div>
+
+<!-- подключение с компьютера -->
+<div id="connInfo" hidden>
+  <div class="ebar">
+    <button class="ebtn" id="ciBack" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="flex:1;font-weight:650;font-size:16px">Подключение с компьютера</div>
+  </div>
+  <div class="ci-body">
+    <div class="ci-label">На компьютере в этой же сети откройте в браузере</div>
+    <div class="ci-url big" id="ciLocal">—</div>
+    <div class="row"><button class="btn" id="ciCopyLocal">Скопировать</button></div>
+
+    <div class="ci-label">или по IP-адресу</div>
+    <div class="ci-url" id="ciIp">—</div>
+    <div class="row"><button class="btn" id="ciCopyIp">Скопировать</button></div>
+
+    <div class="ci-qr" id="ciQrBox"><canvas id="ciQr" width="520" height="520"></canvas></div>
+
+    <div class="ci-hint">
+      Компьютер и телефон должны быть в одной сети.<br>
+      Если устройства не видят друг друга (гостевой Wi-Fi, офис) — включите на телефоне
+      <b>точку доступа</b> и подключите компьютер к ней: адрес телефона тогда не меняется.<br><br>
+      <b>localchat.local</b> не зависит от сети, IP меняется при смене Wi-Fi.
     </div>
   </div>
 </div>
@@ -612,7 +668,15 @@ function uiConfirm(message, okLabel){
 }
 
 /* ============================ платформа ============================ */
-let API = NATIVE ? (LS.get("lc.server", "") || "") : "";
+// На телефоне по умолчанию работаем со своим же сервером (127.0.0.1),
+// чтобы история была одна: и в приложении, и у гостей с компьютера.
+if (NATIVE && LS.get("lc.hub", "") !== "1") {
+  LS.del("lc.server");
+  LS.set("lc.hub", "1");
+}
+const LOCAL_SRV = (NATIVE && window.Native && Native.localServerUrl)
+  ? (Native.localServerUrl() || "") : "";
+let API = LS.get("lc.server", "") || (NATIVE ? LOCAL_SRV : "");
 const origin = () => API || location.origin;
 
 function guessName(){
@@ -630,6 +694,8 @@ const S = {
   last: 0, epoch: 0,
   info: null,
   seen: new Set(),
+  msgs: [],
+  fails: 0,
   running: true,
   lastDay: "", lastAuthor: "",
   offline: false,
@@ -637,6 +703,18 @@ const S = {
 };
 if (!S.id) { S.id = "d" + Math.random().toString(36).slice(2, 10); LS.set("lc.id", S.id); }
 if (!S.name) { S.name = guessName(); LS.set("lc.name", S.name); }
+
+/* пароль можно передать ссылкой со страницы входа: /?pin=1234 */
+(function takePinFromUrl(){
+  try {
+    const m = location.search.match(/[?&]pin=([^&]+)/);
+    if (m) {
+      S.pin = decodeURIComponent(m[1]);
+      LS.set("lc.pin", S.pin);
+      history.replaceState(null, "", location.pathname + location.hash);
+    }
+  } catch(e){}
+})();
 
 function headers(extra){
   return Object.assign({
@@ -678,7 +756,7 @@ const Notes = {
     const body = { title: note.title || "", body: note.body || "", updated: note.updated || now() };
     delete body.id;
     return await api("/api/notes/" + encodeURIComponent(note.id), {
-      method: "PUT", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify(body)
+      method: "PUT", headers: headers({ "Content-Type": "application/json; charset=utf-8" }), body: JSON.stringify(body)
     });
   },
   async remove(id){
@@ -891,7 +969,7 @@ async function doSync(){
         if (n) notes.push({ id: n.id, title: n.title || "", body: n.body || "", updated: n.updated || now() });
       }
       const res = await api("/api/notes/import", {
-        method: "POST", headers: headers({ "Content-Type": "application/json" }),
+        method: "POST", headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
         body: JSON.stringify({ notes: notes })
       });
       toast("Отправлено: новых " + res.added + ", обновлено " + res.updated + (res.skipped ? ", без изменений " + res.skipped : ""));
@@ -915,6 +993,38 @@ async function doSync(){
 
 /* ============================ чат ============================ */
 const feed = $("#feed");
+const MAX_CACHE = 300;
+
+/* история хранится и локально (в браузере), чтобы пережить перезагрузку
+   и показываться, даже если сервер временно недоступен */
+function histKey(){ return "lc.hist:" + (API || "local"); }
+function saveHist(){
+  try {
+    LS.set(histKey(), JSON.stringify({ epoch: S.epoch, last: S.last, msgs: S.msgs.slice(-MAX_CACHE) }));
+  } catch(e){}
+}
+function restoreHist(){
+  try {
+    const raw = LS.get(histKey(), "");
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.msgs) || !d.msgs.length) return false;
+    S.epoch = d.epoch || 0;
+    S.last = d.last || 0;
+    S.msgs = [];
+    S.seen.clear(); S.lastDay = ""; S.lastAuthor = "";
+    feed.querySelectorAll(".msg,.day").forEach(n => n.remove());
+    d.msgs.forEach(m => renderMessage(m));
+    showEmpty(!S.msgs.length);
+    scrollBottom(true);
+    return true;
+  } catch(e){ return false; }
+}
+function resetHist(){
+  S.msgs = [];
+  try { LS.del(histKey()); } catch(e){}
+}
+
 function nearBottom(){ return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140; }
 function scrollBottom(force){ if (force || nearBottom()) feed.scrollTop = feed.scrollHeight; }
 function showEmpty(show){ $("#empty").style.display = show ? "" : "none"; }
@@ -981,6 +1091,7 @@ const ICONS = {
 function renderMessage(m){
   if (S.seen.has(m.id)) return null;
   S.seen.add(m.id);
+  S.msgs.push(m);
   showEmpty(false);
   const own = !!m.fromId && m.fromId === S.id;
   const authorKey = own ? "__own__" : (m.from || "");
@@ -1114,7 +1225,7 @@ function upload(file){
   return new Promise((resolve, reject) => {
     const pb = pendingBubble(file);
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", API + "/api/upload?name=" + encodeURIComponent(file.name));
+    xhr.open("PUT", API + "/api/upload?name=" + encodeURIComponent(file.name));
     const h = headers();
     Object.keys(h).forEach(k => xhr.setRequestHeader(k, h[k]));
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
@@ -1148,10 +1259,11 @@ async function sendText(){
   ta.value = ""; autosize(); updateSend();
   try {
     const m = await api("/api/messages", {
-      method: "POST", headers: headers({ "Content-Type": "application/json" }),
+      method: "POST", headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
       body: JSON.stringify({ text: text })
     });
     renderMessage(m); scrollBottom(true);
+    saveHist();
     pollNow();
   } catch(e) {
     toast(e.message || "Не отправлено", 3500);
@@ -1179,6 +1291,7 @@ async function poll(){
     if (!S.connected) { S.connected = true; hideConnectPanel(); }
     if (r.epoch !== S.epoch) {
       S.epoch = r.epoch; S.last = 0; S.seen.clear(); S.lastDay = ""; S.lastAuthor = "";
+      S.msgs = [];
       feed.querySelectorAll(".msg,.day").forEach(n => n.remove());
       showEmpty(!r.messages.length);
       r.messages.forEach(m => renderMessage(m));
@@ -1195,6 +1308,7 @@ async function poll(){
       }
       if (typeof r.last === "number" && r.last > S.last) S.last = r.last;
     }
+    saveHist();
   } catch(e) {
     if (e && e.name === "AbortError") return;
     if (/PIN/.test(e.message || "")) return;
@@ -1280,7 +1394,7 @@ function updateSend(){ $("#btnSend").disabled = !ta.value.trim(); }
 function openSheet(id){
   $("#sheet").hidden = id !== "sheet";
   $("#qrModal").hidden = id !== "qr";
-  if (id === "sheet") { $("#devName").value = S.name; $("#srvEdit").value = API; refreshAppVer(); }
+  if (id === "sheet") { $("#devName").value = S.name; $("#srvEdit").value = API; $("#pinEdit").value = S.pin || ""; refreshAppVer(); }
   if (id === "qr") drawQr();
 }
 function closeSheets(){ $("#sheet").hidden = true; $("#qrModal").hidden = true; $("#syncSheet").hidden = true; }
@@ -1381,6 +1495,20 @@ function refreshAppVer(){
   if (NATIVE) {
     try { $("#appVer").textContent = Native.versionName() + " (" + Native.versionCode() + ")"; } catch(e){}
     $("#btnCheckUpdate").hidden = false;
+    try {
+      const u = Native.serverUrl ? Native.serverUrl() : "";
+      const uip = Native.serverUrlIp ? Native.serverUrlIp() : "";
+      if (u) {
+        $("#phoneUrl").textContent = u.replace(/^https?:\/\//, "");
+        $("#phoneIpUrl").textContent = uip ? ("или " + uip.replace(/^https?:\/\//, "")) : "";
+        $("#rowPhoneUrl").hidden = false;
+        $("#btnCopyPhoneUrl").onclick = async () => toast(await copyText(u) ? "Адрес скопирован" : "Не удалось");
+      } else if (uip) {
+        $("#phoneUrl").textContent = uip.replace(/^https?:\/\//, "");
+        $("#rowPhoneUrl").hidden = false;
+        $("#btnCopyPhoneUrl").onclick = async () => toast(await copyText(uip) ? "Адрес скопирован" : "Не удалось");
+      }
+    } catch(e){}
   } else {
     $("#appVer").textContent = (S.info && S.info.version) ? S.info.version : "—";
     $("#btnCheckUpdate").hidden = true;
@@ -1501,6 +1629,7 @@ $("#btnClear").addEventListener("click", async () => {
     await api("/api/clear", { method: "POST" });
     S.last = 0; S.seen.clear(); S.lastDay = ""; S.lastAuthor = "";
     feed.querySelectorAll(".msg,.day").forEach(n => n.remove());
+    resetHist();
     showEmpty(true); closeSheets(); toast("История очищена"); pollNow();
   } catch(e){ toast(e.message || "Не получилось"); }
 });
@@ -1531,7 +1660,7 @@ $("#edPush").addEventListener("click", async () => {
   if (!n) return;
   try {
     const res = await api("/api/notes/import", {
-      method: "POST", headers: headers({ "Content-Type": "application/json" }),
+      method: "POST", headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
       body: JSON.stringify({ notes: [{ id: n.id, title: n.title || "", body: n.body || "", updated: n.updated }] })
     });
     toast(res.added ? "Отправлено на ПК" : "На ПК уже есть эта версия");
@@ -1571,7 +1700,29 @@ $("#btnDiscover").addEventListener("click", () => {
 $("#btnDiscover2").addEventListener("click", () => { $("#srvStatus").textContent = "ищу ПК…"; Native.discover(); });
 $("#btnConnect").addEventListener("click", () => connectTo($("#srvInput").value));
 $("#srvInput").addEventListener("keydown", (e) => { if (e.key === "Enter") connectTo($("#srvInput").value); });
-$("#btnReconnect").addEventListener("click", () => { closeSheets(); connectTo($("#srvEdit").value); });
+$("#btnReconnect").addEventListener("click", () => {
+  const v = $("#srvEdit").value.trim();
+  closeSheets();
+  if (!v) {
+    try { Native.setServer(""); } catch(e){}
+    LS.del("lc.server");
+    location.reload();
+    return;
+  }
+  connectTo(v);
+});
+
+$("#btnSavePin").addEventListener("click", () => {
+  const v = $("#pinEdit").value.trim();
+  try { Native.setPin(v); } catch(e){}
+  if (v) LS.set("lc.pin", v); else LS.del("lc.pin");
+  toast(v ? "Пароль сохранён" : "Пароль убран");
+});
+
+window.onPublish = function(ok){
+  const el = $("#pubStatus");
+  if (el) el.textContent = ok ? "адрес для входа опубликован" : "не удалось опубликовать адрес";
+};
 window.onDiscovered = function (json) {
   try {
     const d = typeof json === "string" ? JSON.parse(json) : json;
@@ -1603,19 +1754,56 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", () => pollNow());
 
+/* ============================ экран подключения ============================ */
+function drawConnQr(url){
+  const box = $("#ciQrBox");
+  if (!url || typeof qrcode === "undefined") { box.classList.remove("on"); return; }
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    const n = qr.getModuleCount();
+    const cv = $("#ciQr");
+    const px = Math.floor(cv.width / (n + 8));
+    const off = Math.floor((cv.width - px * n) / 2);
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = "#000";
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        if (qr.isDark(r, c)) ctx.fillRect(off + c * px, off + r * px, px, px);
+    box.classList.add("on");
+  } catch(e) { box.classList.remove("on"); }
+}
+
+function openConnInfo(){
+  if (!NATIVE) return;
+  const u = (Native.serverUrl ? Native.serverUrl() : "") || "";
+  const uip = (Native.serverUrlIp ? Native.serverUrlIp() : "") || "";
+  $("#ciLocal").textContent = u ? u.replace(/^https?:\/\//, "") : "—";
+  $("#ciIp").textContent = uip ? uip.replace(/^https?:\/\//, "") : "—";
+  $("#ciCopyLocal").onclick = async () => toast(await copyText(u) ? "Адрес скопирован" : "Не удалось");
+  $("#ciCopyIp").onclick = async () => toast(await copyText(uip) ? "Адрес скопирован" : "Не удалось");
+  $("#connInfo").hidden = false;
+  drawConnQr(uip || u);
+}
+
+$("#btnConn").addEventListener("click", openConnInfo);
+$("#ciBack").addEventListener("click", () => { $("#connInfo").hidden = true; });
+
 /* ============================ старт ============================ */
-if (NATIVE) { $("#btnQr").hidden = true; $("#pcAddr").hidden = true; $("#srvRow").hidden = false; }
+if (NATIVE) { $("#btnQr").hidden = true; $("#pcAddr").hidden = true; $("#srvRow").hidden = false; $("#btnConn").hidden = false; $("#pinRow").hidden = false; }
 else {
   const link = document.createElement("link");
   link.rel = "manifest"; link.href = "./manifest.webmanifest";
   document.head.appendChild(link);
-  $("#srvRow").hidden = true;
+  $("#srvRow").hidden = false;
+  $("#srvLabel").textContent = "Сервер (пусто — этот компьютер):";
   $("#emptyText").textContent = "Скидывайте сюда ссылки и файлы — они появятся на всех устройствах в этой сети.";
 }
 if (NATIVE) {
-  $("#emptyText").textContent = "Сообщения и файлы, которые вы отправите с телефона, появятся на компьютере.";
-  try { $("#srvShow").textContent = API || "не подключён"; } catch(e){}
-  try { if (NATIVE && Native.getServer) $("#srvShow").textContent = Native.getServer() || API || "не подключён"; } catch(e){}
+  $("#emptyText").textContent = "Сообщения и файлы сохраняются на телефоне — их увидят подключённые компьютеры.";
+  try { $("#srvShow").textContent = (API || "").indexOf("127.0.0.1") >= 0 ? "на телефоне" : (API || "этот компьютер"); } catch(e){}
 }
 
 showEmpty(true);
@@ -1623,6 +1811,7 @@ autosize(); updateSend();
 setTab(TAB);
 loadNotes();
 loadInfo();
+restoreHist();
 poll();
 refreshAppVer();
 
@@ -1661,6 +1850,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
 
 /* системная кнопка «назад» на Android */
 window.onAndroidBack = function(){
+  if (!$("#connInfo").hidden) { $("#connInfo").hidden = true; return true; }
   if (!$("#editor").hidden) { closeEditor(); return true; }
   if (!$("#syncSheet").hidden || !$("#sheet").hidden || !$("#qrModal").hidden) { closeSheets(); return true; }
   if (TAB !== "chat") { setTab("chat"); return true; }

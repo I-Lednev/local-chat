@@ -13,11 +13,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$env:PATH = 'C:\Users\i.lednev\android-tools\git\cmd;C:\Users\i.lednev\android-tools\gh\bin;' + $env:PATH
 $proj = $PSScriptRoot
 $root = Split-Path $proj -Parent
-$gh = 'C:\Users\i.lednev\android-tools\gh\bin\gh.exe'
-$git = 'C:\Users\i.lednev\android-tools\git\cmd\git.exe'
+
+# gh/git ищем в PATH, а если нет — в локальной папке android-tools
+$gh = (Get-Command gh.exe -ErrorAction SilentlyContinue).Source
+if (-not $gh) { $gh = Join-Path $env:USERPROFILE 'android-tools\gh\bin\gh.exe' }
+$git = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
+if (-not $git) { $git = Join-Path $env:USERPROFILE 'android-tools\git\cmd\git.exe' }
 
 $repo = (Get-Content (Join-Path $proj 'update-repo.txt') -Raw).Trim()
 if (-not $repo) { throw 'в android\update-repo.txt не указан репозиторий (owner/name)' }

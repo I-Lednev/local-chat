@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
@@ -32,6 +33,8 @@ import android.widget.Toast;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.provider.Settings;
+
+import fi.iki.elonen.NanoHTTPD;
 
 import org.json.JSONObject;
 
@@ -60,14 +63,22 @@ public class MainActivity extends Activity {
 
     WebView web;
     NotesStore notes;
+    ChatStore chat;
     SharedPreferences prefs;
     ValueCallback<Uri[]> pendingFiles;
+    NotesServer server;
+    MdnsResponder mdns;
+    int serverPort = 0;
+    Handler pubHandler;
+    Runnable pubRun;
+    volatile long lastPublish = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("localchat", MODE_PRIVATE);
         notes = new NotesStore(this);
+        chat = new ChatStore(this);
 
         web = new WebView(this);
         setContentView(web, new ViewGroup.LayoutParams(
@@ -133,13 +144,193 @@ public class MainActivity extends Activity {
         });
 
         CookieManager.getInstance().setAcceptCookie(true);
-        web.loadUrl("file:///android_asset/index.html");
+        // грузим интерфейс со своего же мини-сервера: так работают и QR, и API
+        // (с file:// вложенные assets на Windows-сборке не находятся)
+        startPhoneServer();
+        String startUrl = "file:///android_asset/index.html";
+        if (serverPort > 0) startUrl = phoneServerLocalUrl() + "/";
+        web.loadUrl(startUrl);
+        startPublishing();
+    }
+
+    /** Поднимает мини-сервер и mDNS, чтобы телефон открывался как localchat.local */
+    void startPhoneServer() {
+        NotesServer s = null;
+        int port = 80;
+        try {
+            s = new NotesServer(this, port);
+            s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false);
+        } catch (Exception e) {
+            port = 8080;
+            try {
+                s = new NotesServer(this, port);
+                s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false);
+            } catch (Exception e2) {
+                Log.w(TAG, "сервер не запустился: " + e2);
+                s = null;
+            }
+        }
+        if (s == null) return;
+        server = s;
+        serverPort = port;
+        mdns = new MdnsResponder("localchat.local");
+        mdns.start();
+        Log.i(TAG, "сервер на порту " + port);
+    }
+
+    String phoneServerUrl() {
+        return "http://localchat.local" + (serverPort == 80 ? "" : ":" + serverPort);
+    }
+
+    File chatFilesDir() {
+        File d = new File(getFilesDir(), "files");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    String phoneServerIpUrl() {
+        String ip = MdnsResponder.localIpString();
+        if (ip == null) return "";
+        return "http://" + ip + (serverPort == 80 ? "" : ":" + serverPort);
+    }
+
+    String phoneServerLocalUrl() {
+        if (serverPort <= 0) return "";
+        return "http://127.0.0.1" + (serverPort == 80 ? "" : ":" + serverPort);
+    }
+
+    String pinCode() {
+        return prefs.getString("pin", "");
+    }
+
+    String ntfyTopic() {
+        String t = prefs.getString("topic", "");
+        if (t.length() > 0) return t;
+        try {
+            return getString(R.string.ntfy_topic);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    static String sha256hex(String s) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(s.getBytes("UTF-8"));
+            StringBuilder b = new StringBuilder();
+            for (byte x : d) b.append(String.format("%02x", x));
+            return b.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Публикует адрес телефона в ntfy, чтобы страница входа его нашла. */
+    void publishAddress() {
+        if (!prefs.getBoolean("publish", true)) return;
+        if (serverPort <= 0) return;
+        long now = System.currentTimeMillis();
+        if (now - lastPublish < 60000) return;
+        final String topic = ntfyTopic();
+        final String ip = MdnsResponder.localIpString();
+        if (topic == null || topic.length() == 0 || ip == null) return;
+        lastPublish = now;
+        new Thread(new Runnable() {
+            public void run() {
+                boolean ok = false;
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("ip", ip);
+                    o.put("port", serverPort);
+                    String nm = prefs.getString("name", "");
+                    o.put("name", nm.length() == 0 ? android.os.Build.MODEL : nm);
+                    String pin = pinCode();
+                    o.put("pinHash", pin.length() == 0 ? "" : sha256hex(pin));
+                    o.put("ts", System.currentTimeMillis());
+                    byte[] body = o.toString().getBytes("UTF-8");
+                    HttpURLConnection c = (HttpURLConnection) new URL("https://ntfy.sh/" + topic).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(15000);
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setFixedLengthStreamingMode(body.length);
+                    c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+                    OutputStream os = c.getOutputStream();
+                    os.write(body);
+                    os.close();
+                    ok = c.getResponseCode() == 200;
+                    c.disconnect();
+                } catch (Exception e) {
+                    Log.w(TAG, "publish: " + e);
+                }
+                callJs("window.onPublish(" + ok + ")");
+            }
+        }).start();
+    }
+
+    void startPublishing() {
+        pubHandler = new Handler();
+        pubRun = new Runnable() {
+            public void run() {
+                publishAddress();
+                if (pubHandler != null) pubHandler.postDelayed(this, 5 * 60 * 1000);
+            }
+        };
+        pubHandler.postDelayed(pubRun, 5000);
+    }
+
+    String phoneServerInfoJson() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("app", "Заметки и чат");
+            o.put("version", appVersionName());
+            String nm = prefs.getString("name", "");
+            if (nm.length() == 0) nm = android.os.Build.MODEL;
+            o.put("name", nm);
+            o.put("port", serverPort);
+            org.json.JSONArray urls = new org.json.JSONArray();
+            urls.put(phoneServerUrl());
+            o.put("urls", urls);
+            o.put("pin_required", pinCode().length() > 0);
+            o.put("files_dir", "");
+            o.put("can_open_folder", false);
+            o.put("host_os", "android");
+            o.put("role", "phone");
+            o.put("notes", notes.count());
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    String phoneManifestJson() {
+        return "{\"name\":\"Заметки и чат\",\"short_name\":\"Заметки\",\"start_url\":\"./\","
+                + "\"display\":\"standalone\",\"background_color\":\"#0b0f14\","
+                + "\"theme_color\":\"#0b0f14\",\"icons\":[]}";
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            if (pubHandler != null) pubHandler.removeCallbacks(pubRun);
+        } catch (Exception ignored) {
+        }
+        try {
+            if (mdns != null) mdns.stop();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (server != null) server.stop();
+        } catch (Exception ignored) {
+        }
+        super.onDestroy();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        publishAddress();
     }
 
     @Override
@@ -584,6 +775,44 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void cancelUpdate() {
             MainActivity.this.cancelUpdate();
+        }
+
+        @JavascriptInterface
+        public String serverUrl() {
+            return serverPort > 0 ? phoneServerUrl() : "";
+        }
+
+        @JavascriptInterface
+        public String serverUrlIp() {
+            return serverPort > 0 ? phoneServerIpUrl() : "";
+        }
+
+        @JavascriptInterface
+        public String localServerUrl() {
+            return phoneServerLocalUrl();
+        }
+
+        @JavascriptInterface
+        public String getPin() {
+            return pinCode();
+        }
+
+        @JavascriptInterface
+        public void setPin(String p) {
+            prefs.edit().putString("pin", p == null ? "" : p.trim()).apply();
+            lastPublish = 0;
+            publishAddress();
+        }
+
+        @JavascriptInterface
+        public void publishNow() {
+            lastPublish = 0;
+            publishAddress();
+        }
+
+        @JavascriptInterface
+        public void setName(String name) {
+            prefs.edit().putString("name", name == null ? "" : name).apply();
         }
     }
 

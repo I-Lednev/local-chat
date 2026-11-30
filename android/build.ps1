@@ -4,10 +4,20 @@
 #   .\build.ps1 -Install     — собрать и установить на подключённый по USB телефон
 #
 param(
-    [string]$Sdk = 'C:\Users\i.lednev\android-tools\sdk',
-    [string]$Jdk = 'C:\Users\i.lednev\android-tools\jdk',
+    [string]$Sdk = '',
+    [string]$Jdk = '',
     [switch]$Install
 )
+
+if (-not $Sdk) {
+    if ($env:ANDROID_SDK_ROOT) { $Sdk = $env:ANDROID_SDK_ROOT }
+    elseif ($env:ANDROID_HOME) { $Sdk = $env:ANDROID_HOME }
+    else { $Sdk = Join-Path $env:USERPROFILE 'android-tools\sdk' }
+}
+if (-not $Jdk) {
+    if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\javac.exe'))) { $Jdk = $env:JAVA_HOME }
+    else { $Jdk = Join-Path $env:USERPROFILE 'android-tools\jdk' }
+}
 
 $ErrorActionPreference = 'Stop'
 $proj = $PSScriptRoot
@@ -82,6 +92,15 @@ $updXml = '<?xml version="1.0" encoding="utf-8"?>' + "`r`n" + '<resources>' + "`
     '</resources>' + "`r`n"
 [IO.File]::WriteAllText((Join-Path $work 'res\values\update.xml'), $updXml, (New-Object Text.UTF8Encoding($false)))
 
+# тема ntfy для публикации адреса в интернете
+$topic = ''
+$topicFile = Join-Path $proj 'ntfy-topic.txt'
+if (Test-Path $topicFile) { $topic = (Get-Content $topicFile -Raw).Trim() }
+$pubXml = '<?xml version="1.0" encoding="utf-8"?>' + "`r`n" + '<resources>' + "`r`n" +
+    '    <string name="ntfy_topic" translatable="false">' + $topic + '</string>' + "`r`n" +
+    '</resources>' + "`r`n"
+[IO.File]::WriteAllText((Join-Path $work 'res\values\publish.xml'), $pubXml, (New-Object Text.UTF8Encoding($false)))
+
 Write-Host "== 2/7 ресурсы и assets ==" -ForegroundColor Cyan
 Invoke-Tool (Join-Path $bt 'aapt2.exe') @(
     'compile', '--dir', (Join-Path $work 'res'), '-o', (Join-Path $work 'res.zip')
@@ -100,6 +119,28 @@ Invoke-Tool (Join-Path $bt 'aapt2.exe') @(
     '--version-name', $vName,
     (Join-Path $work 'res.zip')
 ) 'aapt2 link' | Out-Null
+
+# aapt2 на Windows записывает вложенные assets с обратным слэшем
+# (assets\vendor\qrcode.js) — переименовываем записи в нормальные пути,
+# иначе getAssets().open("vendor/qrcode.js") не находит файл, а apksigner
+# считает v1-подпись битой.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$baseApk = Join-Path $work 'base.apk'
+$fixedApk = Join-Path $work 'base-fixed.apk'
+$zipSrc = [System.IO.Compression.ZipFile]::OpenRead($baseApk)
+$zipDst = [System.IO.Compression.ZipFile]::Open($fixedApk, 'Create')
+foreach ($entry in $zipSrc.Entries) {
+    $name = $entry.FullName.Replace('\', '/')
+    $new = $zipDst.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
+    $in = $entry.Open()
+    $out = $new.Open()
+    $in.CopyTo($out)
+    $out.Dispose()
+    $in.Dispose()
+}
+$zipSrc.Dispose()
+$zipDst.Dispose()
+Move-Item $fixedApk $baseApk -Force
 
 Write-Host "== 3/7 java -> class ==" -ForegroundColor Cyan
 $sources = @(Get-ChildItem (Join-Path $work 'gen'), (Join-Path $work 'java') -Recurse -Filter *.java | ForEach-Object { $_.FullName })

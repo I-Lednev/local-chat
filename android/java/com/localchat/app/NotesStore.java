@@ -190,6 +190,60 @@ public class NotesStore {
         }
     }
 
+    public int[] importJson(String json) {
+        int added = 0, updated = 0, skipped = 0;
+        try {
+            JSONObject in = new JSONObject(json);
+            JSONArray arr = in.optJSONArray("notes");
+            if (arr == null) return new int[]{0, 0, 0};
+            synchronized (lock) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject raw = arr.optJSONObject(i);
+                    if (raw == null) {
+                        skipped++;
+                        continue;
+                    }
+                    String id = cleanId(raw.optString("id"));
+                    if (id.length() == 0) id = UUID.randomUUID().toString().replace("-", "");
+                    long upd = raw.optLong("updated", System.currentTimeMillis());
+                    JSONObject old = find(id);
+                    if (old == null) {
+                        JSONObject n = new JSONObject();
+                        n.put("id", id);
+                        n.put("title", trim(raw.optString("title"), 200));
+                        n.put("body", trim(raw.optString("body"), MAX_BODY));
+                        n.put("created", raw.optLong("created", upd));
+                        n.put("updated", upd);
+                        items.put(n);
+                        added++;
+                    } else if (upd > old.optLong("updated", 0)) {
+                        old.put("title", trim(raw.optString("title"), 200));
+                        old.put("body", trim(raw.optString("body"), MAX_BODY));
+                        old.put("updated", upd);
+                        updated++;
+                    } else {
+                        skipped++;
+                    }
+                }
+                if (added + updated > 0) write();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "importJson: " + e.getMessage());
+        }
+        return new int[]{added, updated, skipped};
+    }
+
+    public String exportJson() {
+        synchronized (lock) {
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject n = items.optJSONObject(i);
+                if (n != null) out.put(n);
+            }
+            return out.toString();
+        }
+    }
+
     public int count() {
         synchronized (lock) { return items.length(); }
     }
