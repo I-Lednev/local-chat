@@ -3,6 +3,7 @@ package com.localchat.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -29,15 +30,18 @@ import android.widget.EditText;
 import android.widget.Toast;
 
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.provider.Settings;
 
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
@@ -336,14 +340,38 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Скачивает APK и отдаёт системному установщику. */
+    volatile boolean updateCancel = false;
+
+    void sendStage(String stage, int pct, long done, long total) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("stage", stage);
+            o.put("pct", pct);
+            o.put("done", done);
+            o.put("total", total);
+            callJs("window.onUpdateProgress(" + JSONObject.quote(o.toString()) + ")");
+        } catch (Exception ignored) {
+        }
+    }
+
+    void cancelUpdate() {
+        updateCancel = true;
+    }
+
+    /** Скачивает APK, показывает этапы и передаёт файл системному установщику. */
     void installUpdate(final String url) {
+        updateCancel = false;
         new Thread(new Runnable() {
             public void run() {
                 HttpURLConnection c = null;
+                File out = new File(getCacheDir(), "update.apk");
                 try {
-                    File out = new File(getCacheDir(), "update.apk");
+                    sendStage("preparing", -1, 0, 0);
                     if (out.exists() && !out.delete()) throw new IOException("не удалось заменить старый файл");
+                    if (updateCancel) {
+                        sendStage("cancelled", 0, 0, 0);
+                        return;
+                    }
                     c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(30000);
@@ -356,21 +384,35 @@ public class MainActivity extends Activity {
                     FileOutputStream fos = new FileOutputStream(out);
                     byte[] buf = new byte[65536];
                     long done = 0;
-                    int last = -2;
+                    long lastSend = 0;
                     int n;
+                    sendStage("download", total > 0 ? 0 : -1, 0, total);
                     while ((n = in.read(buf)) > 0) {
+                        if (updateCancel) {
+                            fos.close();
+                            in.close();
+                            out.delete();
+                            sendStage("cancelled", 0, done, total);
+                            return;
+                        }
                         fos.write(buf, 0, n);
                         done += n;
-                        int pct = total > 0 ? (int) (done * 100 / total) : -1;
-                        if (pct != last) {
-                            last = pct;
-                            callJs("window.onUpdateProgress(" + pct + ")");
+                        long now = System.currentTimeMillis();
+                        if (now - lastSend > 120 || (total > 0 && done >= total)) {
+                            lastSend = now;
+                            sendStage("download", total > 0 ? (int) (done * 100 / total) : -1, done, total);
                         }
                     }
                     fos.close();
                     in.close();
                     if (total > 0 && done < total) throw new IOException("файл скачался не полностью");
-                    callJs("window.onUpdateProgress(100)");
+                    sendStage("verify", 100, done, total);
+                    FileInputStream chk = new FileInputStream(out);
+                    int b1 = chk.read();
+                    int b2 = chk.read();
+                    chk.close();
+                    if (b1 != 'P' || b2 != 'K') throw new IOException("скачался не APK");
+                    sendStage("install", 100, done, total);
                     launchInstaller();
                 } catch (Exception e) {
                     callJs("window.onUpdateError(" + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
@@ -385,19 +427,45 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             public void run() {
                 try {
+                    File apk = new File(getCacheDir(), "update.apk");
+                    if (!apk.exists()) {
+                        toast("Файл обновления не найден");
+                        return;
+                    }
                     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-                        toast("Разрешите установку из «Заметки и чат» и нажмите ещё раз");
+                        toast("Разрешите установку из «Заметки и чат» и нажмите «Скачать» ещё раз");
+                        callJs("window.onUpdateNeedPermission()");
                         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:" + getPackageName())));
                         return;
                     }
-                    Uri uri = Uri.parse("content://" + UpdateProvider.AUTHORITY + "/update.apk");
-                    Intent i = new Intent(Intent.ACTION_VIEW);
-                    i.setDataAndType(uri, "application/vnd.android.package-archive");
-                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
+                    PackageInstaller installer = getPackageManager().getPackageInstaller();
+                    PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                            PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                    params.setAppPackageName(getPackageName());
+                    int sessionId = installer.createSession(params);
+                    PackageInstaller.Session session = installer.openSession(sessionId);
+                    try {
+                        OutputStream os = session.openWrite("update.apk", 0, apk.length());
+                        FileInputStream in = new FileInputStream(apk);
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                        in.close();
+                        session.fsync(os);
+                        os.close();
+                    } finally {
+                        session.close();
+                    }
+                    Intent result = new Intent(MainActivity.this, InstallResultReceiver.class);
+                    result.setAction(InstallResultReceiver.ACTION);
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+                    PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, sessionId, result, flags);
+                    session.commit(pi.getIntentSender());
                 } catch (Exception e) {
                     toast("Не удалось запустить установку: " + e.getMessage());
+                    callJs("window.onUpdateError(" + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
                 }
             }
         });
@@ -504,6 +572,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void installUpdate(String url) {
             MainActivity.this.installUpdate(url);
+        }
+
+        @JavascriptInterface
+        public void cancelUpdate() {
+            MainActivity.this.cancelUpdate();
         }
     }
 

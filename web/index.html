@@ -312,6 +312,16 @@
   #confirm .msg{font-size:14.5px;margin-bottom:16px;line-height:1.45}
   #confirm .btns{display:flex;gap:8px;justify-content:flex-end}
 
+  /* обновление */
+  .updver{font-size:14px;margin:6px 0 4px}
+  .updver b{color:#bcd3ee}
+  .updbar{height:8px;background:#1b2634;border-radius:99px;overflow:hidden;margin:10px 0 6px;position:relative}
+  .updbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4c9aff,#8ac6ff);border-radius:99px;transition:width .25s}
+  .updbar.indet i{width:35%;animation:indet 1.15s ease-in-out infinite}
+  @keyframes indet{0%{margin-left:-35%}100%{margin-left:100%}}
+  .updstate{font-size:12.5px;color:#9fb0c4;line-height:1.45;min-height:18px}
+  .updstate.err{color:#ffb3b3}
+
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
     #feed{padding:18px 22px 6px}
@@ -460,8 +470,14 @@
     </div>
     <div class="hint" id="updStatus"></div>
     <div id="updBox" hidden>
-      <div class="row"><button class="btn pri" id="btnDoUpdate" style="flex:1">Скачать и установить</button></div>
+      <div class="updver">Обновление до <b id="updVerName">—</b></div>
       <div class="hint" id="updNotes"></div>
+      <div class="updbar" id="updBarWrap"><i id="updBar"></i></div>
+      <div class="updstate" id="updState"></div>
+      <div class="row">
+        <button class="btn pri" id="btnDoUpdate" style="flex:1">Скачать и установить</button>
+        <button class="btn" id="btnCancelUpdate" hidden>Отмена</button>
+      </div>
     </div>
     <div class="hint" id="about">Личный чат</div>
   </div>
@@ -1359,6 +1375,8 @@ $("#btnFolder").addEventListener("click", async () => {
 });
 /* версия и обновления */
 let updInfo = null;
+let updBusy = false;
+
 function refreshAppVer(){
   if (NATIVE) {
     try { $("#appVer").textContent = Native.versionName() + " (" + Native.versionCode() + ")"; } catch(e){}
@@ -1369,19 +1387,39 @@ function refreshAppVer(){
     $("#updStatus").textContent = "Новые версии выкладываются в релизы на GitHub.";
   }
 }
+
+function updSetBar(kind, pct){
+  const wrap = $("#updBarWrap");
+  wrap.classList.toggle("indet", kind === "indet");
+  $("#updBar").style.width = (kind === "indet") ? "35%" : ((pct >= 0 ? pct : 0) + "%");
+}
+
 $("#btnCheckUpdate").addEventListener("click", () => {
-  if (!NATIVE) return;
+  if (!NATIVE || updBusy) return;
   updInfo = null;
   $("#updBox").hidden = true;
   $("#updStatus").textContent = "проверяю…";
   try { Native.checkUpdate(); } catch(e){ $("#updStatus").textContent = "недоступно"; }
 });
+
 $("#btnDoUpdate").addEventListener("click", () => {
-  if (!updInfo || !updInfo.url) return;
+  if (!updInfo || !updInfo.url || updBusy) return;
+  updBusy = true;
   $("#btnDoUpdate").disabled = true;
-  $("#updStatus").textContent = "загрузка…";
-  try { Native.installUpdate(updInfo.url); } catch(e){ $("#updStatus").textContent = "не удалось начать загрузку"; }
+  $("#btnCancelUpdate").hidden = false;
+  $("#updState").classList.remove("err");
+  $("#updStatus").textContent = "";
+  updSetBar("indet", -1);
+  $("#updState").textContent = "Подключение к GitHub…";
+  try { Native.installUpdate(updInfo.url); }
+  catch(e){ updBusy = false; $("#updState").textContent = "Не удалось начать загрузку"; }
 });
+
+$("#btnCancelUpdate").addEventListener("click", () => {
+  try { Native.cancelUpdate(); } catch(e){}
+  $("#updState").textContent = "Отменяю…";
+});
+
 window.onUpdateInfo = function(json){
   let d = null;
   try { d = typeof json === "string" ? JSON.parse(json) : json; } catch(e){}
@@ -1392,17 +1430,68 @@ window.onUpdateInfo = function(json){
     return;
   }
   updInfo = d;
-  $("#updStatus").textContent = "доступна версия " + d.versionName;
+  updBusy = false;
+  $("#updStatus").textContent = "";
+  $("#updVerName").textContent = d.versionName;
   $("#updNotes").textContent = d.notes || "";
   $("#btnDoUpdate").textContent = "Скачать " + d.versionName + " и установить";
   $("#btnDoUpdate").disabled = false;
+  $("#btnCancelUpdate").hidden = true;
   $("#updBox").hidden = false;
+  updSetBar("pct", 0);
+  $("#updState").classList.remove("err");
+  $("#updState").textContent = "Готово к загрузке";
 };
-window.onUpdateProgress = function(p){
-  $("#updStatus").textContent = (p >= 0) ? ("загрузка " + p + "%") : "загрузка…";
+
+window.onUpdateProgress = function(json){
+  let d = null;
+  try { d = (typeof json === "string") ? JSON.parse(json) : json; } catch(e){ d = { stage: "download", pct: Number(json) }; }
+  const stage = d.stage || "download";
+  const st = $("#updState");
+  st.classList.remove("err");
+  if (stage === "preparing") {
+    updSetBar("indet", -1);
+    st.textContent = "Подключение к GitHub…";
+  } else if (stage === "download") {
+    const pct = (typeof d.pct === "number") ? d.pct : -1;
+    updSetBar(pct >= 0 ? "pct" : "indet", pct);
+    st.textContent = "Скачивание · " + fmtSize(d.done || 0) +
+      (d.total ? " из " + fmtSize(d.total) : "") +
+      (pct >= 0 ? " · " + pct + "%" : "");
+  } else if (stage === "verify") {
+    updSetBar("indet", -1);
+    st.textContent = "Проверяю скачанный файл…";
+  } else if (stage === "install") {
+    updSetBar("pct", 100);
+    st.textContent = "Открываю установщик. Подтвердите установку в системном окне — приложение перезапустится. Если Play Защита предупредит, выберите «Всё равно установить».";
+    $("#btnCancelUpdate").hidden = true;
+  } else if (stage === "cancelled") {
+    updBusy = false;
+    updSetBar("pct", 0);
+    st.textContent = "Загрузка отменена";
+    $("#btnCancelUpdate").hidden = true;
+    $("#btnDoUpdate").disabled = false;
+  } else if (stage === "done") {
+    updBusy = false;
+    updSetBar("pct", 100);
+    st.textContent = "Готово";
+  }
 };
+
 window.onUpdateError = function(m){
-  $("#updStatus").textContent = "ошибка: " + m;
+  updBusy = false;
+  const st = $("#updState");
+  st.classList.add("err");
+  st.textContent = "Ошибка: " + m;
+  updSetBar("pct", 0);
+  $("#btnCancelUpdate").hidden = true;
+  $("#btnDoUpdate").disabled = false;
+};
+
+window.onUpdateNeedPermission = function(){
+  updBusy = false;
+  $("#updState").textContent = "Разрешите установку из «Заметки и чат», вернитесь назад и нажмите «Скачать и установить» ещё раз.";
+  $("#btnCancelUpdate").hidden = true;
   $("#btnDoUpdate").disabled = false;
 };
 

@@ -28,6 +28,12 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <receiver android:name=".InstallResultReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.localchat.app.INSTALL_RESULT" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

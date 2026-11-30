@@ -68,6 +68,14 @@ Copy-Item (Join-Path $proj 'java') (Join-Path $work 'java') -Recurse -Force
 Copy-Item (Join-Path $root 'web\*') (Join-Path $work 'assets') -Recurse -Force
 Get-ChildItem (Join-Path $work 'assets') -Filter '_*' -File | Remove-Item -Force
 
+# номер версии проставляем прямо в копию манифеста: aapt2 --version-code
+# не переопределяет значение, если оно уже указано в манифесте
+$maniPath = Join-Path $work 'AndroidManifest.xml'
+$mani = [IO.File]::ReadAllText($maniPath)
+$mani = [regex]::Replace($mani, 'android:versionCode="[^"]*"', 'android:versionCode="' + $vCode + '"')
+$mani = [regex]::Replace($mani, 'android:versionName="[^"]*"', 'android:versionName="' + $vName + '"')
+[IO.File]::WriteAllText($maniPath, $mani, (New-Object Text.UTF8Encoding($false)))
+
 # адрес проверки обновлений зашивается в ресурсы
 $updXml = '<?xml version="1.0" encoding="utf-8"?>' + "`r`n" + '<resources>' + "`r`n" +
     '    <string name="update_url" translatable="false">' + $updUrl + '</string>' + "`r`n" +
