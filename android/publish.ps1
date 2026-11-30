@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$env:PATH = 'C:\Users\i.lednev\android-tools\git\cmd;C:\Users\i.lednev\android-tools\gh\bin;' + $env:PATH
 $proj = $PSScriptRoot
 $root = Split-Path $proj -Parent
 $gh = 'C:\Users\i.lednev\android-tools\gh\bin\gh.exe'
