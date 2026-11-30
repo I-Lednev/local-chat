@@ -310,10 +310,15 @@ public class MainActivity extends Activity {
                 try {
                     String url = getString(R.string.update_url);
                     if (url == null || url.trim().length() == 0) throw new IOException("адрес обновлений не задан");
-                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    // обход кэша: GitHub отдаёт редирект с max-age, иначе телефон
+                    // может «видеть» старую версию ещё несколько минут
+                    String bust = url + (url.indexOf('?') >= 0 ? "&" : "?") + "t=" + System.currentTimeMillis();
+                    HttpURLConnection c = (HttpURLConnection) new URL(bust).openConnection();
+                    c.setUseCaches(false);
                     c.setConnectTimeout(12000);
                     c.setReadTimeout(15000);
                     c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("Cache-Control", "no-cache");
                     c.setRequestProperty("User-Agent", "LocalChat-Android");
                     int code = c.getResponseCode();
                     if (code != 200) throw new IOException("HTTP " + code);
@@ -372,10 +377,12 @@ public class MainActivity extends Activity {
                         sendStage("cancelled", 0, 0, 0);
                         return;
                     }
-                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c = (HttpURLConnection) new URL(url + (url.indexOf('?') >= 0 ? "&" : "?") + "t=" + System.currentTimeMillis()).openConnection();
+                    c.setUseCaches(false);
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(30000);
                     c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("Cache-Control", "no-cache");
                     c.setRequestProperty("User-Agent", "LocalChat-Android");
                     int code = c.getResponseCode();
                     if (code != 200) throw new IOException("HTTP " + code);
