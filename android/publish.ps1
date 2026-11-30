@@ -39,9 +39,8 @@ if (-not $SkipBuild) {
 $apk = Join-Path $proj 'localchat.apk'
 if (-not (Test-Path $apk)) { throw "нет файла $apk" }
 
-$out = Join-Path $env:TEMP 'lc-release'
-if (Test-Path $out) { Remove-Item $out -Recurse -Force }
-New-Item -ItemType Directory -Force $out | Out-Null
+$out = Join-Path $env:TEMP ("lc-release-" + (Get-Date).ToString('yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 Copy-Item $apk (Join-Path $out 'LocalChat.apk') -Force
 
@@ -78,21 +77,25 @@ if (-not $SkipPc) {
 
 # --- git ---
 if (Test-Path (Join-Path $root '.git')) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     Push-Location $root
-    try {
-        & $git add -A
-        & $git -c user.name='LocalChat' -c user.email='localchat@local' commit -m "Версия $name" 2>&1 | Out-Null
-        & $git push origin HEAD 2>&1 | Out-Null
-        Write-Host "  исходники отправлены в git" -ForegroundColor DarkGray
-    } catch { Write-Host "  git: пропускаю ($($_.Exception.Message))" -ForegroundColor Yellow }
+    & $git add -A
+    & $git -c user.name='LocalChat' -c user.email='localchat@local' commit -m "Версия $name" | Out-Null
+    & $git push origin HEAD | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Host "  исходники отправлены в git" -ForegroundColor DarkGray }
+    else { Write-Host "  git push не удался" -ForegroundColor Yellow }
     Pop-Location
+    $ErrorActionPreference = $prevEap
 }
 
 # --- релиз ---
-& $gh release view "v$name" -R $repo 2>$null | Out-Null
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+& $gh release view "v$name" -R $repo 2>&1 | Out-Null
 if ($LASTEXITCODE -eq 0) {
     Write-Host "  релиз v$name уже есть — перезаписываю"
-    & $gh release delete "v$name" -R $repo --yes --cleanup-tag | Out-Null
+    & $gh release delete "v$name" -R $repo --yes --cleanup-tag 2>&1 | Out-Null
 }
 
 $releaseArgs = @('release', 'create', "v$name") + $assets + @(
@@ -101,8 +104,13 @@ $releaseArgs = @('release', 'create', "v$name") + $assets + @(
     '--notes-file', (Join-Path $out 'notes.md'),
     '--latest'
 )
-& $gh @releaseArgs
-if ($LASTEXITCODE -ne 0) { throw 'не удалось создать релиз' }
+$outLines = & $gh @releaseArgs 2>&1
+$releaseCode = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+if ($releaseCode -ne 0) {
+    $outLines | ForEach-Object { Write-Host $_ }
+    throw 'не удалось создать релиз'
+}
 
 Write-Host ""
 Write-Host "  Готово: https://github.com/$repo/releases/tag/v$name" -ForegroundColor Green
