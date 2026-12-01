@@ -161,9 +161,22 @@ public class MainActivity extends Activity implements ServerHost {
         AppCtx.init(this);
         chat = AppCtx.chat();
         notes = AppCtx.notes();
+        askNotificationPermission();
         startServerService();
         registerNetworkWatch();
         handleShareIntent(getIntent());
+    }
+
+    /** Android 13+: без разрешения не показываются уведомления о запросах доступа. */
+    void askNotificationPermission() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     /** Телевизор (Android TV / Google TV): другой стиль интерфейса и управление пультом. */

@@ -16,6 +16,8 @@ class Devices {
     private final File file;
     private final JSONArray approved = new JSONArray();
     private final JSONArray pending = new JSONArray();
+    /** недавно отклонённые: не спрашиваем повторно каждые пару секунд */
+    private final java.util.HashMap<String, Long> denied = new java.util.HashMap<String, Long>();
 
     Devices(File dir) {
         file = new File(dir, "devices.json");
@@ -73,6 +75,8 @@ class Devices {
     synchronized boolean request(String id, String name) {
         if (id == null || id.length() == 0) return false;
         if (isApproved(id)) return false;
+        Long blocked = denied.get(id);
+        if (blocked != null && System.currentTimeMillis() - blocked < 5 * 60 * 1000L) return false;
         for (int i = 0; i < pending.length(); i++) {
             JSONObject o = pending.optJSONObject(i);
             if (id.equals(o.optString("id"))) {
@@ -106,15 +110,20 @@ class Devices {
                 pending.remove(i);
             }
         }
-        if (allow && !isApproved(id)) {
-            JSONObject o = new JSONObject();
-            try {
-                o.put("id", id);
-                o.put("name", name);
-                o.put("ts", System.currentTimeMillis());
-            } catch (Exception ignored) {
+        if (allow) {
+            denied.remove(id);
+            if (!isApproved(id)) {
+                JSONObject o = new JSONObject();
+                try {
+                    o.put("id", id);
+                    o.put("name", name);
+                    o.put("ts", System.currentTimeMillis());
+                } catch (Exception ignored) {
+                }
+                approved.put(o);
             }
-            approved.put(o);
+        } else {
+            denied.put(id, System.currentTimeMillis());
         }
         save();
         return true;
