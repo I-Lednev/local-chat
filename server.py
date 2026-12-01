@@ -58,6 +58,7 @@ def load_config():
         "port": 8080,
         "pin": "",
         "max_upload_mb": 4096,
+        "public_url": "",
     }
     try:
         with open(CONFIG_PATH, "r", encoding="utf-8-sig") as f:
@@ -551,8 +552,17 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _pin_ok(self):
-        # пароль больше не используется: доступ даёт подтверждение на телефоне
-        return True
+        # PIN включается только если задан в config.json (например, облачный
+        # сервер в интернете). Гостю с одноразовой ссылкой пароль не нужен.
+        if getattr(self, "guest", None):
+            return True
+        pin = str(CFG.get("pin") or "")
+        if not pin:
+            return True
+        given = self.headers.get("X-Pin", "")
+        if not given:
+            given = (parse_qs(urlsplit(self.path).query).get("pin") or [""])[0]
+        return secrets.compare_digest(given.strip(), pin)
 
     def _client_name(self):
         raw = self.headers.get("X-Device-Name", "")
@@ -573,6 +583,8 @@ class Handler(BaseHTTPRequestHandler):
             return ""
 
     def _host_user(self):
+        if not sys.platform.startswith("win"):
+            return ""
         try:
             return getpass.getuser()[:40]
         except Exception:  # noqa: BLE001
@@ -728,13 +740,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(401, "нужен PIN")
             port = CFG["port"]
             ips = local_ips()
+            public = str(CFG.get("public_url") or "").strip().rstrip("/")
             g = getattr(self, "guest", None)
             info = {
                 "app": "CleanLink",
                 "version": VERSION,
                 "name": CFG["name"],
                 "port": port,
-                "urls": ["http://%s:%d" % (ip, port) for ip in ips],
+                "urls": [public] if public else ["http://%s:%d" % (ip, port) for ip in ips],
                 "pin_required": False if g else bool(CFG.get("pin")),
                 "files_dir": FILES_DIR,
                 "can_open_folder": sys.platform.startswith("win") and self._is_local(),

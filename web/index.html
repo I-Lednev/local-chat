@@ -1050,14 +1050,31 @@ const TOKEN = (function(){
   } catch(e){ return ""; }
 })();
 
-/* пароль можно передать ссылкой со страницы входа: /?pin=1234 */
+/* PIN можно передать ссылкой: /?pin=... */
+(function takePinFromUrl(){
+  try {
+    const m = location.search.match(/[?&]pin=([^&]+)/);
+    if (m) {
+      S.pin = decodeURIComponent(m[1]);
+      LS.set("lc.pin", S.pin);
+      history.replaceState(null, "", location.pathname + location.hash);
+    }
+  } catch(e){}
+})();
+
 function headers(extra){
   return Object.assign({
     "X-Device-Id": S.id,
     "X-Device-Name": encodeURIComponent(S.name),
     "X-Device-Info": encodeURIComponent(DEVINFO || ""),
+    "X-Pin": S.pin || "",
     "X-Token": TOKEN || ""
   }, extra || {});
+}
+
+function askPin(){
+  const p = prompt("Введите PIN для этого чата:");
+  if (p !== null && p.trim()) { S.pin = p.trim(); LS.set("lc.pin", S.pin); location.reload(); }
 }
 
 /* --- допуск устройств: вместо пароля подтверждение на телефоне --- */
@@ -1085,6 +1102,7 @@ async function api(path, opts, signal){
   const init = Object.assign({ headers: headers() }, opts || {});
   if (signal) init.signal = signal;
   const r = await fetch(API + path, init);
+  if (r.status === 401) { askPin(); throw new Error("нужен PIN"); }
   if (!r.ok) {
     let msg = "Ошибка " + r.status, code = "";
     try { const j = await r.json(); if (j && j.error) { msg = j.error; code = j.error; } } catch(e){}
@@ -1641,6 +1659,7 @@ function upload(file){
       else {
         let msg = "ошибка " + xhr.status;
         try { const j = JSON.parse(xhr.responseText); if (j.error) msg = j.error; } catch(e){}
+        if (xhr.status === 401) askPin();
         if (xhr.status === 403 && msg === "approval_required") showApprovalWait();
         pb.fail(msg === "approval_required" ? "ждём подтверждения" : msg);
         reject(new Error(msg));
@@ -1755,6 +1774,7 @@ function renderInfo(){
     row.appendChild(b); urls.appendChild(row);
   });
   if (info.approved === false) showApprovalWait();
+  if (!S.pin && info.pin_required) askPin();
 }
 async function loadInfo(){
   if (NATIVE && !API) return;
