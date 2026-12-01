@@ -1709,7 +1709,7 @@ let updBusy = false;
 
 function refreshAppVer(){
   if (NATIVE) {
-    try { $("#appVer").textContent = Native.versionName() + " (" + Native.versionCode() + ")"; } catch(e){}
+    try { $("#appVer").textContent = Native.versionName(); } catch(e){}
     $("#btnCheckUpdate").hidden = false;
     try {
       const u = Native.serverUrl ? Native.serverUrl() : "";
