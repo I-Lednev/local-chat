@@ -324,12 +324,32 @@ public class NotesServer extends NanoHTTPD {
             int dot = name.lastIndexOf('.');
             if (dot >= 0) {
                 String ext = name.substring(dot + 1).toLowerCase();
+                // профили OpenVPN и конфиги Android обычно не знает
+                if (ext.equals("ovpn")) return "application/x-openvpn-profile";
+                if (ext.equals("conf")) return "text/plain";
                 String m = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
                 if (m != null) return m;
             }
         } catch (Exception ignored) {
         }
         return "application/octet-stream";
+    }
+
+    /**
+     * Имя файла для Content-Disposition. Старые браузеры (в т.ч. на ТВ) не понимают
+     * filename*=UTF-8''… и берут имя из URL — поэтому отдаём и обычное filename="…".
+     */
+    private static String contentDisposition(String name) throws Exception {
+        StringBuilder ascii = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c >= 32 && c < 127 && c != '"' && c != '\\') ascii.append(c);
+            else ascii.append('_');
+        }
+        String plain = ascii.toString().trim();
+        if (plain.length() == 0) plain = "file";
+        String encoded = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20");
+        return "attachment; filename=\"" + plain + "\"; filename*=UTF-8''" + encoded;
     }
 
     private void deleteStored(String stored) {
@@ -394,8 +414,8 @@ public class NotesServer extends NanoHTTPD {
         String mime = f.optString("mime", "application/octet-stream");
         Response r = newFixedLengthResponse(Response.Status.OK, mime,
                 new java.io.FileInputStream(file), file.length());
-        r.addHeader("Content-Disposition", "attachment; filename*=UTF-8''"
-                + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"));
+        r.addHeader("Content-Disposition", contentDisposition(name));
+        r.addHeader("X-Content-Type-Options", "nosniff");
         r.addHeader("Cache-Control", "public, max-age=31536000");
         return r;
     }

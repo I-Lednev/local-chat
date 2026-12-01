@@ -43,6 +43,11 @@ MAX_NOTE = 2 * 1024 * 1024
 DISCOVERY_PORT = 8099
 CHUNK = 256 * 1024
 
+# типы, которых нет в системной таблице Windows: иначе браузеры на ТВ
+# сохраняют файл как «29.bin» вместо исходного имени с расширением
+mimetypes.add_type("application/x-openvpn-profile", ".ovpn")
+mimetypes.add_type("text/plain", ".conf")
+
 
 # ---------------------------------------------------------------- настройки
 

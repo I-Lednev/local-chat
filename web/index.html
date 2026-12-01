@@ -1398,7 +1398,9 @@ function renderMessage(m){
   }
   const b = document.createElement("div");
   b.className = "bubble solo";
-  const fileUrl = (id2) => API + "/files/" + id2;
+  // имя файла дублируем в URL: браузеры на ТВ игнорируют Content-Disposition
+  // и сохраняют файл как "29.bin", если в адресе нет расширения
+  const fileUrl = (id2, name) => API + "/files/" + id2 + (name ? "/" + encodeURIComponent(name) : "");
 
   if (m.kind === "file") {
     const f = m.file || {};
@@ -1409,18 +1411,18 @@ function renderMessage(m){
     if (isImg && f.size < 30 * 1024 * 1024) {
       const img = document.createElement("img");
       img.className = "thumb"; img.loading = "lazy"; img.alt = f.name || "image";
-      img.src = fileUrl(m.id) + "?inline=1";
-      img.addEventListener("click", () => openImage(fileUrl(m.id) + "?inline=1", fileUrl(m.id), f.name || "image"));
+      img.src = fileUrl(m.id, f.name) + "?inline=1";
+      img.addEventListener("click", () => openImage(fileUrl(m.id, f.name) + "?inline=1", fileUrl(m.id, f.name), f.name || "image"));
       b.appendChild(img);
     } else if (isVid) {
       const v = document.createElement("video");
       v.className = "thumb"; v.controls = true; v.preload = "metadata";
-      v.src = fileUrl(m.id) + "?inline=1";
+      v.src = fileUrl(m.id, f.name) + "?inline=1";
       b.appendChild(v);
     } else if (isAud) {
       const a = document.createElement("audio");
       a.controls = true; a.preload = "metadata";
-      a.src = fileUrl(m.id) + "?inline=1";
+      a.src = fileUrl(m.id, f.name) + "?inline=1";
       a.style.width = "100%";
       b.appendChild(a);
     }
@@ -1431,9 +1433,10 @@ function renderMessage(m){
       '<div style="min-width:0;flex:1"><div class="fname">' + esc(f.name || "файл") + "</div>" +
       '<div class="fsize">' + fmtSize(f.size) + "</div></div>";
     const dl = document.createElement("a");
-    dl.className = "fdl"; dl.href = fileUrl(m.id); dl.title = "Скачать";
+    dl.className = "fdl"; dl.href = fileUrl(m.id, f.name); dl.title = "Скачать";
+    dl.setAttribute("download", f.name || "file");
     dl.innerHTML = ICONS.down;
-    if (NATIVE) dl.addEventListener("click", (e) => { e.preventDefault(); Native.download(fileUrl(m.id), f.name || "file"); });
+    if (NATIVE) dl.addEventListener("click", (e) => { e.preventDefault(); Native.download(fileUrl(m.id, f.name), f.name || "file"); });
     card.appendChild(dl);
     b.appendChild(card);
   } else {
@@ -1459,7 +1462,8 @@ function renderMessage(m){
   btnCopy.textContent = m.kind === "file" ? "Скопировать ссылку" : "Копировать";
   btnCopy.addEventListener("click", async (ev) => {
     ev.stopPropagation();
-    const val = m.kind === "file" ? origin() + "/files/" + m.id : (m.text || "");
+    const fn = (m.file && m.file.name) ? "/" + encodeURIComponent(m.file.name) : "";
+    const val = m.kind === "file" ? origin() + "/files/" + m.id + fn : (m.text || "");
     toast(await copyText(val) ? "Скопировано" : "Не удалось скопировать");
   });
   acts.appendChild(btnCopy);
