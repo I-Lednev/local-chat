@@ -800,7 +800,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header(
             "Access-Control-Allow-Headers",
-            "Content-Type, X-Device-Id, X-Device-Name, X-Device-Info, X-Token, X-Pin",
+            "Content-Type, Authorization, X-Device-Id, X-Device-Name, X-Device-Info, X-Token, X-Pin",
         )
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
         self.send_header("Access-Control-Max-Age", "86400")
@@ -906,6 +906,11 @@ class Handler(BaseHTTPRequestHandler):
         if not CFG.get("auth") or ACCOUNTS is None:
             return None
         token = self._cookie_token() or self._bearer_token()
+        if not token:
+            try:
+                token = (parse_qs(urlsplit(self.path).query).get("atoken") or [""])[0]
+            except Exception:  # noqa: BLE001
+                token = ""
         return ACCOUNTS.session(token) if token else None
 
     def _account_id(self):

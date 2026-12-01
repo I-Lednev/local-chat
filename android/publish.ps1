@@ -45,27 +45,19 @@ if (-not (Test-Path $apk)) { throw "нет файла $apk" }
 $out = Join-Path $env:TEMP ("lc-release-" + (Get-Date).ToString('yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-Copy-Item $apk (Join-Path $out 'LocalChat.apk') -Force
+Copy-Item $apk (Join-Path $out 'CleanLink-Server.apk') -Force
 
 $ver = [ordered]@{
     versionCode = $code
     versionName = $name
-    apk         = 'LocalChat.apk'
+    apk         = 'CleanLink-Server.apk'
     notes       = $Notes
     published   = (Get-Date).ToString('yyyy-MM-dd HH:mm')
 } | ConvertTo-Json
 [IO.File]::WriteAllText((Join-Path $out 'version.json'), $ver, (New-Object Text.UTF8Encoding($false)))
 [IO.File]::WriteAllText((Join-Path $out 'notes.md'), $Notes, (New-Object Text.UTF8Encoding($false)))
 
-$assets = @((Join-Path $out 'LocalChat.apk'), (Join-Path $out 'version.json'))
-
-# клиент для телевизора — отдельное приложение
-$tvApk = Join-Path $root 'android-client\CleanLink-TV.apk'
-if (Test-Path $tvApk) {
-    Copy-Item $tvApk (Join-Path $out 'CleanLink-TV.apk') -Force
-    $assets += (Join-Path $out 'CleanLink-TV.apk')
-    Write-Host "  клиент ТВ: CleanLink-TV.apk" -ForegroundColor DarkGray
-}
+$assets = @((Join-Path $out 'CleanLink-Server.apk'), (Join-Path $out 'version.json'))
 
 if (-not $SkipPc) {
     $pcDir = Join-Path $out 'pc'
@@ -103,15 +95,16 @@ if (Test-Path (Join-Path $root '.git')) {
 # --- релиз ---
 $prevEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
-& $gh release view "v$name" -R $repo 2>&1 | Out-Null
+$tag = "server-v$name"
+& $gh release view $tag -R $repo 2>&1 | Out-Null
 if ($LASTEXITCODE -eq 0) {
-    Write-Host "  релиз v$name уже есть — перезаписываю"
-    & $gh release delete "v$name" -R $repo --yes --cleanup-tag 2>&1 | Out-Null
+    Write-Host "  релиз $tag уже есть — перезаписываю"
+    & $gh release delete $tag -R $repo --yes --cleanup-tag 2>&1 | Out-Null
 }
 
-$releaseArgs = @('release', 'create', "v$name") + $assets + @(
+$releaseArgs = @('release', 'create', $tag) + $assets + @(
     '-R', $repo,
-    '--title', "Версия $name",
+    '--title', "CleanLink Server $name",
     '--notes-file', (Join-Path $out 'notes.md'),
     '--latest'
 )
@@ -124,6 +117,6 @@ if ($releaseCode -ne 0) {
 }
 
 Write-Host ""
-Write-Host "  Готово: https://github.com/$repo/releases/tag/v$name" -ForegroundColor Green
+Write-Host "  Готово: https://github.com/$repo/releases/tag/$tag" -ForegroundColor Green
 Write-Host "  Телефон увидит версию $name в настройках → «Проверить обновления»." -ForegroundColor Green
 Write-Host ""

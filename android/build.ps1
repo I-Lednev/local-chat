@@ -77,7 +77,8 @@ Copy-Item (Join-Path $proj 'res\*') (Join-Path $work 'res') -Recurse -Force
 Copy-Item (Join-Path $proj 'java') (Join-Path $work 'java') -Recurse -Force
 Copy-Item (Join-Path $root 'web\*') (Join-Path $work 'assets') -Recurse -Force
 # установщик клиента для ТВ раздаётся телефоном как /app.apk
-$clientApk = Join-Path $root 'android-client\CleanLink-TV.apk'
+$clientApk = Join-Path $root 'android-client\CleanLink-Client-TV.apk'
+if (-not (Test-Path $clientApk)) { $clientApk = Join-Path $root 'android-client\CleanLink-TV.apk' }
 if (Test-Path $clientApk) {
     Copy-Item $clientApk (Join-Path $work 'assets\client.apk') -Force
     Write-Host "   клиент ТВ: $(Split-Path $clientApk -Leaf)"
@@ -255,13 +256,14 @@ Invoke-Tool (Join-Path $bt 'apksigner.bat') @('verify', (Join-Path $work 'app.ap
 
 $apkOut = Join-Path $proj 'localchat.apk'
 Copy-Item (Join-Path $work 'app.apk') $apkOut -Force
+Copy-Item (Join-Path $work 'app.apk') (Join-Path $root 'CleanLink-Server.apk') -Force
 Copy-Item (Join-Path $work 'app.apk') (Join-Path $root 'CleanLink.apk') -Force
 Copy-Item (Join-Path $work 'app.apk') (Join-Path $root 'localchat.apk') -Force
 
 $size = [math]::Round((Get-Item $apkOut).Length / 1KB)
 Write-Host ""
 Write-Host "  Готово: $apkOut ($size КБ)" -ForegroundColor Green
-Write-Host "  Копия:  $(Join-Path $root 'CleanLink.apk')" -ForegroundColor Green
+Write-Host "  Копия:  $(Join-Path $root 'CleanLink-Server.apk')" -ForegroundColor Green
 
 if ($Install) {
     $adb = Join-Path $Sdk 'platform-tools\adb.exe'

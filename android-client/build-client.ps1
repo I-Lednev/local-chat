@@ -53,9 +53,15 @@ if (-not (Test-Path (Join-Path $Jdk 'bin\javac.exe'))) { Fail "не найден
 $env:JAVA_HOME = $Jdk
 $vCode = '1'
 $vName = '1.0'
+$verFile = Join-Path $proj 'version.txt'
+if (Test-Path $verFile) {
+    $vl = @(Get-Content $verFile | Where-Object { $_.Trim().Length -gt 0 } | ForEach-Object { $_.Trim() })
+    if ($vl.Count -ge 1) { $vCode = $vl[0] }
+    if ($vl.Count -ge 2) { $vName = $vl[1] }
+}
 
 Write-Host "`n== 1/5 подготовка ==" -ForegroundColor Cyan
-Write-Host "   CleanLink TV $vName ($vCode)"
+Write-Host "   CleanLink Client $vName ($vCode)"
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 foreach ($d in 'res', 'gen', 'classes', 'dex') { New-Item -ItemType Directory -Force (Join-Path $work $d) | Out-Null }
 Copy-Item (Join-Path $proj 'AndroidManifest.xml') $work
@@ -122,8 +128,9 @@ Invoke-Tool (Join-Path $bt 'apksigner.bat') @(
 ) 'apksigner sign' | Out-Null
 Invoke-Tool (Join-Path $bt 'apksigner.bat') @('verify', (Join-Path $work 'app.apk')) 'apksigner verify' | Out-Null
 
-$out = Join-Path $proj 'CleanLink-TV.apk'
+$out = Join-Path $proj 'CleanLink-Client-TV.apk'
 Copy-Item (Join-Path $work 'app.apk') $out -Force
+Copy-Item (Join-Path $work 'app.apk') (Join-Path $proj 'CleanLink-TV.apk') -Force
 $size = [math]::Round((Get-Item $out).Length / 1KB)
 Write-Host ""
 Write-Host "  Готово: $out ($size КБ)" -ForegroundColor Green

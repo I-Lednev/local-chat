@@ -444,6 +444,11 @@
   .guestrow .gn{min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .guestrow .gd{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .guestrow .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
+  .dcloudname{font-size:11px;color:var(--mute);padding:0 16px 7px}
+  body.cloudmode #dNotes, body.cloudmode #notesBtns, body.cloudmode #dNews {display:none !important}
+  body.cloudmode #dCloudChats .chatrow{background:rgba(76,154,255,.05)}
+  body.cloudmode #dCloudChats .chatrow.on{background:rgba(76,154,255,.14)}
+  body.cloud #dCloudBox{display:none !important}
 
   /* вход в облако */
   #authScreen{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
@@ -606,6 +611,16 @@
     <div class="dsep"></div>
     <div class="dlabel"><span>Чаты</span><button id="dNew">+ Новый</button></div>
     <div id="dChats"></div>
+    <div id="dCloudBox">
+      <div class="dsep"></div>
+      <div class="dlabel"><span>Облако</span><button id="dCloudLogin">Войти</button></div>
+      <div class="dcloudname" id="dCloudName">вход по логину</div>
+      <div id="dCloudChats"></div>
+      <button class="ditem" id="dCloudOut" hidden>
+        <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>
+        <span>Выйти из облака</span>
+      </button>
+    </div>
     <div class="dsep"></div>
     <button class="ditem" id="dInstall">
       <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 9v5M9.5 11.5L12 14l2.5-2.5"/></svg>
@@ -783,6 +798,20 @@
       <div class="row"><button class="btn pri" id="btnAskPhone">Попросить телефон прислать заметки</button></div>
       <div class="hint">Запрос увидит приложение на телефоне, когда оно открыто и подключено.</div>
     </div>
+  </div>
+</div>
+
+<!-- вход в облако -->
+<div class="sheet-wrap" id="cloudSheet" hidden>
+  <div class="scrim" data-close="1"></div>
+  <div class="sheet">
+    <h3>Облако CleanLink <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <div class="hint">Вход по логину и паролю. Облачные чаты появятся в шторке ниже локальных и будут доступны без телефона.</div>
+    <input class="inp" id="cloudUrl" placeholder="https://chat.l-chat.ru" inputmode="url" autocomplete="off">
+    <input class="inp" id="cloudLogin" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <input class="inp" id="cloudPass" type="password" placeholder="Пароль" autocomplete="current-password">
+    <div class="row"><button class="btn pri" id="cloudDoLogin" style="flex:1">Войти в облако</button></div>
+    <div class="authErr" id="cloudErr"></div>
   </div>
 </div>
 
@@ -1262,25 +1291,51 @@ function showApprovalWait(){
   }, 2000);
 }
 
-async function api(path, opts, signal){
-  const init = Object.assign({ headers: headers() }, opts || {});
+function cloudHeaders(){
+  return {
+    "Authorization": "Bearer " + CLOUD.token,
+    "X-Device-Id": S.id,
+    "X-Device-Name": encodeURIComponent(S.name),
+    "X-Device-Info": encodeURIComponent(DEVINFO || "")
+  };
+}
+function reqBase(){ return MODE === "cloud" ? CLOUD.base : API; }
+function reqHeaders(){ return MODE === "cloud" ? cloudHeaders() : headers(); }
+function jsonHeaders(){
+  return MODE === "cloud"
+    ? Object.assign({ "Content-Type": "application/json; charset=utf-8" }, cloudHeaders())
+    : headers({ "Content-Type": "application/json; charset=utf-8" });
+}
+async function requestJson(base, hdrs, path, opts, signal, cloud){
+  const init = Object.assign({}, opts || {});
+  init.headers = Object.assign({}, hdrs, (opts && opts.headers) || {});
   if (signal) init.signal = signal;
-  const r = await fetch(API + path, init);
+  const r = await fetch(base + path, init);
   if (r.status === 401) {
-    if (S.account || (S.info && S.info.cloud)) { S.running = false; showAuth("login"); }
+    if (cloud) { cloudNeedLogin(); }
+    else if (S.account || (S.info && S.info.cloud)) { S.running = false; showAuth("login"); }
     else { askPin(); }
     throw new Error("нужен вход");
   }
   if (!r.ok) {
     let msg = "Ошибка " + r.status, code = "";
     try { const j = await r.json(); if (j && j.error) { msg = j.error; code = j.error; } } catch(e){}
-    if (r.status === 403 && code === "approval_required") {
+    if (!cloud && r.status === 403 && code === "approval_required") {
       showApprovalWait();
       throw new Error("ждём подтверждения на телефоне");
     }
     throw new Error(msg);
   }
   return r.json();
+}
+async function api(path, opts, signal){
+  return requestJson(reqBase(), reqHeaders(), path, opts, signal, MODE === "cloud");
+}
+async function localApi(path, opts, signal){
+  return requestJson(API, headers(), path, opts, signal, false);
+}
+async function cloudApi(path, opts, signal){
+  return requestJson(CLOUD.base, cloudHeaders(), path, opts, signal, true);
 }
 
 /* ============================ заметки ============================ */
@@ -1318,6 +1373,7 @@ function noteSnippet(body){
 async function loadNotes(force){
   if (TOKEN) return; // гостю заметки недоступны
   if (S.info && S.info.cloud) return; // в облаке заметок нет
+  if (MODE === "cloud") return; // смотрим облачный чат — заметки локальные
   try {
     N.meta = await Notes.list();
     LS.set("lc.notesCache", JSON.stringify(N.meta));
@@ -1542,7 +1598,10 @@ const MAX_CACHE = 300;
 
 /* история хранится и локально (в браузере), чтобы пережить перезагрузку
    и показываться, даже если сервер временно недоступен */
-function histKey(){ return "lc.hist:" + (API || "local") + ":" + C.id; }
+function histKey(){
+  if (MODE === "cloud") return "lc.hist:cloud:" + CLOUD.base + ":" + C.id;
+  return "lc.hist:" + (API || "local") + ":" + C.id;
+}
 function saveHist(){
   try {
     LS.set(histKey(), JSON.stringify({ epoch: S.epoch, last: S.last, msgs: S.msgs.slice(-MAX_CACHE) }));
@@ -1664,7 +1723,13 @@ function renderMessage(m){
   b.className = "bubble solo";
   // имя файла дублируем в URL: браузеры на ТВ игнорируют Content-Disposition
   // и сохраняют файл как "29.bin", если в адресе нет расширения
-  const fileUrl = (id2, name) => API + "/files/" + id2 + (name ? "/" + encodeURIComponent(name) : "");
+  const fileUrl = (id2, name) => {
+    const tail = name ? "/" + encodeURIComponent(name) : "";
+    let q = "";
+    if (MODE === "cloud" && CLOUD.token) q = "?atoken=" + encodeURIComponent(CLOUD.token);
+    else if (TOKEN) q = "?token=" + encodeURIComponent(TOKEN);
+    return reqBase() + "/files/" + id2 + tail + q;
+  };
 
   if (m.kind === "file") {
     const f = m.file || {};
@@ -1818,8 +1883,8 @@ function upload(file){
   return new Promise((resolve, reject) => {
     const pb = pendingBubble(file);
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", API + "/api/upload?chat=" + encodeURIComponent(C.id) + "&name=" + encodeURIComponent(file.name));
-    const h = headers();
+    xhr.open("PUT", reqBase() + "/api/upload?chat=" + encodeURIComponent(C.id) + "&name=" + encodeURIComponent(file.name));
+    const h = reqHeaders();
     Object.keys(h).forEach(k => xhr.setRequestHeader(k, h[k]));
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) pb.set(e.loaded / e.total * 100); };
@@ -2146,22 +2211,24 @@ function renderGuests(gs){
 
 async function openShare(){
   try {
-    await loadInfo();
+    if (MODE !== "cloud") await loadInfo();
     const r = await api("/api/chats/" + encodeURIComponent(C.id) + "/share", { method: "POST" });
     currentToken = r.token;
-    const urls = (S.info && S.info.urls) || [];
+    const urls = MODE === "cloud" ? [CLOUD.base] : ((S.info && S.info.urls) || []);
     let base = urls.find(u => !/\.local/i.test(u)) || urls[0] || "";
     if (!base || /\.local/i.test(base)) base = origin();
     base = base.replace(/\/+$/, "");
     const url = base + "/?token=" + encodeURIComponent(r.token);
     currentShareUrl = url;
     $("#shareChatName").textContent = chatName(C.id) || C.name || "чат";
-    $("#shareHint").textContent = NATIVE
-      ? "Ссылка одноразовая: откройте её у гостя (или отсканируйте QR). Он увидит только этот чат. После подключения ссылка перестаёт работать."
-      : "Ссылка одноразовая: откройте её у гостя. Он увидит только этот чат, и после подключения ссылка перестаёт работать.";
+    $("#shareHint").textContent = MODE === "cloud"
+      ? "Ссылка одноразовая: гость откроет её в браузере и увидит только этот облачный чат — без аккаунта и без телефона."
+      : (NATIVE
+        ? "Ссылка одноразовая: откройте её у гостя (или отсканируйте QR). Он увидит только этот чат. После подключения ссылка перестаёт работать."
+        : "Ссылка одноразовая: откройте её у гостя. Он увидит только этот чат, и после подключения ссылка перестаёт работать.");
     $("#shareUrl").textContent = url.replace(/^https?:\/\//, "");
     drawQrTo($("#shareQr"), url);
-    $("#shareRowHotspot").hidden = !NATIVE;
+    $("#shareRowHotspot").hidden = MODE !== "local" || !NATIVE;
     $("#hotspotBox").hidden = true;
     $("#shareSheet").hidden = false;
     loadGuests();
@@ -2171,6 +2238,15 @@ async function openShare(){
 /* ---------- вид, чаты и шторка ---------- */
 let VIEW = "chat";
 const C = { id: LS.get("lc.chat", "main"), name: "", list: [] };
+let MODE = "local";
+const CLOUD = {
+  base: LS.get("lc.cloud.url", "https://chat.l-chat.ru"),
+  token: LS.get("lc.cloud.token", ""),
+  account: (function(){ try { return JSON.parse(LS.get("lc.cloud.account", "null")); } catch(e){ return null; } })(),
+  info: null,
+  chats: (function(){ try { return JSON.parse(LS.get("lc.cloud.chats", "[]")); } catch(e){ return []; } })(),
+  lastChat: LS.get("lc.cloud.chat", "")
+};
 // в браузере на широком экране шторка закреплена слева
 const DOCKED = !NATIVE && window.innerWidth >= 760;
 if (DOCKED) document.body.classList.add("docked");
@@ -2179,7 +2255,11 @@ if (DOCKED) document.body.classList.add("docked");
 const NEWS_URL = "https://i-lednev.github.io/mbnp/";
 let newsLoaded = false;
 
-function chatName(id){ const c = C.list.find(x => x.id === id); return c ? c.name : ""; }
+function chatName(id){
+  const list = MODE === "cloud" ? CLOUD.chats : C.list;
+  const c = list.find(x => x.id === id);
+  return c ? c.name : "";
+}
 function openDrawer(){
   if (DOCKED) return;
   renderChats(); loadChats();
@@ -2201,6 +2281,13 @@ function updateHeader(){
     $("#titleText").textContent = C.name || "Чат";
     $("#dot").style.display = "";
     $("#sub").textContent = "CleanLink · гостевой доступ";
+    return;
+  }
+  if (MODE === "cloud") {
+    $("#dot").style.display = "";
+    $("#titleText").textContent = C.name || "Облако";
+    const who = CLOUD.account ? (CLOUD.account.name + " · ") : "";
+    $("#sub").textContent = who + "CleanLink Cloud · " + CLOUD.base.replace(/^https?:\/\//, "");
     return;
   }
   if (VIEW === "notes") {
@@ -2260,12 +2347,13 @@ function openNews(){
 
 async function loadChats(){
   try {
-    const r = await api("/api/chats");
+    const r = await localApi("/api/chats");
     C.list = r.chats || [];
-    if (!C.list.length) { renderChats(); return; }
-    if (!C.list.some(c => c.id === C.id)) { await openChat(C.list[0].id); return; }
     renderChats();
-    updateHeader();
+    if (MODE !== "cloud") {
+      if (C.list.length && !C.list.some(c => c.id === C.id)) { await openChat(C.list[0].id); return; }
+      updateHeader();
+    }
   } catch(e) { /* нет связи — оставляем прежний список */ }
 }
 
@@ -2275,7 +2363,7 @@ function renderChats(){
   box.innerHTML = "";
   C.list.forEach(c => {
     const row = document.createElement("div");
-    row.className = "chatrow" + (c.id === C.id ? " on" : "");
+    row.className = "chatrow" + (MODE === "local" && c.id === C.id ? " on" : "");
     const cn = document.createElement("div");
     cn.className = "cn";
     const ct = document.createElement("div");
@@ -2290,10 +2378,10 @@ function renderChats(){
     more.className = "cm";
     more.textContent = "⋯";
     more.title = "Переименовать или удалить";
-    more.addEventListener("click", (ev) => { ev.stopPropagation(); chatMenu(c); });
+    more.addEventListener("click", (ev) => { ev.stopPropagation(); MODE = "local"; document.body.classList.remove("cloudmode"); chatMenu(c); });
     row.appendChild(cn);
     row.appendChild(more);
-    row.addEventListener("click", () => { openChat(c.id); closeDrawer(); });
+    row.addEventListener("click", () => { MODE = "local"; document.body.classList.remove("cloudmode"); openChat(c.id); closeDrawer(); });
     box.appendChild(row);
   });
   $("#dNotesCount").textContent = N.meta.length ? String(N.meta.length) : "";
@@ -2305,7 +2393,8 @@ function renderChats(){
 async function openChat(id){
   if (!id) return;
   C.id = id;
-  LS.set("lc.chat", id);
+  if (MODE === "cloud") { CLOUD.lastChat = id; LS.set("lc.cloud.chat", id); }
+  else { LS.set("lc.chat", id); }
   C.name = chatName(id) || "Чат";
   S.last = 0; S.epoch = 0; S.seen.clear(); S.lastDay = ""; S.lastAuthor = ""; S.msgs = [];
   feed.querySelectorAll(".msg,.day").forEach(n => n.remove());
@@ -2315,13 +2404,17 @@ async function openChat(id){
   scrollBottom(true);
   pollNow();
   loadGuests();
+  renderChats();
+  renderCloudChats();
 }
 
 async function newChat(){
+  MODE = "local";
+  document.body.classList.remove("cloudmode");
   const name = await uiPrompt("Новый чат", "", "например: Работа");
   if (name == null) return;
   try {
-    const c = await api("/api/chats", {
+    const c = await localApi("/api/chats", {
       method: "POST",
       headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
       body: JSON.stringify({ name: (name || "").trim() || "Новый чат" })
@@ -2334,6 +2427,7 @@ async function newChat(){
 }
 
 async function chatMenu(c){
+  const cloud = MODE === "cloud";
   const act = await uiChoice(c.name || "Чат", [
     { id: "rename", label: "Переименовать" },
     { id: "delete", label: "Удалить чат", danger: true }
@@ -2344,10 +2438,10 @@ async function chatMenu(c){
     try {
       await api("/api/chats/" + encodeURIComponent(c.id), {
         method: "PUT",
-        headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
+        headers: jsonHeaders(),
         body: JSON.stringify({ name: name.trim() })
       });
-      await loadChats();
+      if (cloud) { await loadCloudChats(); } else { await loadChats(); }
       if (C.id === c.id) { C.name = name.trim(); updateHeader(); }
       toast("Переименовано");
     } catch(e) { toast(e.message || "Не получилось"); }
@@ -2355,13 +2449,170 @@ async function chatMenu(c){
     if (!await uiConfirm("Удалить чат «" + (c.name || "Чат") + "» со всей перепиской?", "Удалить")) return;
     try {
       await api("/api/chats/" + encodeURIComponent(c.id), { method: "DELETE" });
-      C.list = C.list.filter(x => x.id !== c.id);
-      if (C.id === c.id) { await openChat(C.list.length ? C.list[0].id : "main"); }
-      else renderChats();
+      if (cloud) {
+        CLOUD.chats = CLOUD.chats.filter(x => x.id !== c.id);
+        if (C.id === c.id) { await openCloudChat(CLOUD.chats.length ? CLOUD.chats[0].id : ""); }
+        else renderCloudChats();
+      } else {
+        C.list = C.list.filter(x => x.id !== c.id);
+        if (C.id === c.id) { await openChat(C.list.length ? C.list[0].id : "main"); }
+        else renderChats();
+      }
       toast("Чат удалён");
     } catch(e) { toast(e.message || "Не получилось"); }
   }
 }
+
+/* ============================ облако ============================ */
+function openCloudSheet(){
+  $("#cloudSheet").hidden = false;
+  $("#cloudErr").textContent = "";
+  $("#cloudUrl").value = CLOUD.base;
+  $("#cloudLogin").value = LS.get("lc.cloud.login", "");
+  setTimeout(() => { try { $("#cloudLogin").focus(); } catch(e){} }, 60);
+}
+function cloudNeedLogin(){
+  S.running = false;
+  CLOUD.token = ""; CLOUD.account = null; CLOUD.info = null; CLOUD.chats = [];
+  LS.del("lc.cloud.token");
+  LS.del("lc.cloud.account");
+  LS.del("lc.cloud.chats");
+  renderCloudChats();
+  openCloudSheet();
+  toast("Войдите в облако заново");
+}
+async function cloudLoginSubmit(){
+  const base = ($("#cloudUrl").value || "").trim().replace(/\/+$/, "");
+  const login = ($("#cloudLogin").value || "").trim();
+  const pass = $("#cloudPass").value || "";
+  if (!base || !login || !pass) { $("#cloudErr").textContent = "Заполните адрес, логин и пароль"; return; }
+  $("#cloudErr").textContent = "";
+  try {
+    const r = await fetch(base + "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ login, password: pass })
+    });
+    let j = {};
+    try { j = await r.json(); } catch(e){}
+    if (!r.ok) { $("#cloudErr").textContent = j.error || "Не удалось войти"; return; }
+    CLOUD.base = base;
+    CLOUD.token = j.token || "";
+    CLOUD.account = j.account || null;
+    LS.set("lc.cloud.url", CLOUD.base);
+    LS.set("lc.cloud.token", CLOUD.token);
+    LS.set("lc.cloud.account", JSON.stringify(CLOUD.account || null));
+    LS.set("lc.cloud.login", login);
+    $("#cloudSheet").hidden = true;
+    await loadCloudInfo();
+    await loadCloudChats();
+    S.running = true;
+    toast("Облако подключено");
+    if (CLOUD.lastChat && CLOUD.chats.some(c => c.id === CLOUD.lastChat)) await openCloudChat(CLOUD.lastChat);
+  } catch(e) {
+    $("#cloudErr").textContent = "Нет связи с облаком";
+  }
+}
+async function loadCloudInfo(){
+  try {
+    CLOUD.info = await cloudApi("/api/info");
+    if (CLOUD.info.account) {
+      CLOUD.account = CLOUD.info.account;
+      LS.set("lc.cloud.account", JSON.stringify(CLOUD.account));
+    }
+  } catch(e){}
+}
+async function loadCloudChats(){
+  if (!CLOUD.token) { renderCloudChats(); return; }
+  try {
+    const r = await cloudApi("/api/chats");
+    CLOUD.chats = r.chats || [];
+    LS.set("lc.cloud.chats", JSON.stringify(CLOUD.chats.slice(0, 100)));
+  } catch(e) { /* оставляем кэш */ }
+  renderCloudChats();
+}
+function renderCloudChats(){
+  const box = $("#dCloudChats");
+  if (!box) return;
+  const logged = !!CLOUD.token;
+  $("#dCloudLogin").textContent = logged ? "+ Новый" : "Войти";
+  $("#dCloudLogin").onclick = logged ? newCloudChat : openCloudSheet;
+  $("#dCloudName").textContent = logged
+    ? (CLOUD.account ? (CLOUD.account.name + " · @" + CLOUD.account.login) : "облако")
+    : "вход по логину";
+  $("#dCloudOut").hidden = !logged;
+  box.innerHTML = "";
+  if (!logged) {
+    box.innerHTML = '<div class="hint" style="padding:2px 4px 8px">Облачный чат работает без телефона и ПК.</div>';
+    return;
+  }
+  if (!CLOUD.chats.length) {
+    box.innerHTML = '<div class="hint" style="padding:2px 4px 8px">Чатов пока нет — нажмите «+ Новый».</div>';
+    return;
+  }
+  CLOUD.chats.forEach(c => {
+    const row = document.createElement("div");
+    row.className = "chatrow" + (MODE === "cloud" && c.id === C.id ? " on" : "");
+    const cn = document.createElement("div");
+    cn.className = "cn";
+    const ct = document.createElement("div");
+    ct.className = "ct";
+    ct.textContent = c.name || "Чат";
+    const cs = document.createElement("div");
+    cs.className = "cs";
+    cs.textContent = (c.count ? (c.count + " сообщ.") : "пусто") + " · облако";
+    cn.appendChild(ct); cn.appendChild(cs);
+    const more = document.createElement("button");
+    more.className = "cm";
+    more.textContent = "⋯";
+    more.title = "Переименовать или удалить";
+    more.addEventListener("click", (ev) => { ev.stopPropagation(); MODE = "cloud"; document.body.classList.add("cloudmode"); chatMenu(c); });
+    row.appendChild(cn); row.appendChild(more);
+    row.addEventListener("click", () => { openCloudChat(c.id); closeDrawer(); });
+    box.appendChild(row);
+  });
+}
+async function openCloudChat(id){
+  if (!id) {
+    MODE = "local";
+    document.body.classList.remove("cloudmode");
+    updateHeader();
+    return;
+  }
+  MODE = "cloud";
+  document.body.classList.add("cloudmode");
+  await openChat(id);
+}
+async function newCloudChat(){
+  if (!CLOUD.token) { openCloudSheet(); return; }
+  const name = await uiPrompt("Новый облачный чат", "", "например: Работа");
+  if (name == null) return;
+  try {
+    const c = await cloudApi("/api/chats", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ name: (name || "").trim() || "Новый чат" })
+    });
+    await loadCloudChats();
+    await openCloudChat(c.id);
+    closeDrawer();
+    toast("Облачный чат создан");
+  } catch(e) { toast(e.message || "Не получилось"); }
+}
+function cloudLogout(){
+  CLOUD.token = ""; CLOUD.account = null; CLOUD.info = null; CLOUD.chats = [];
+  LS.del("lc.cloud.token");
+  LS.del("lc.cloud.account");
+  LS.del("lc.cloud.chats");
+  MODE = "local";
+  document.body.classList.remove("cloudmode");
+  renderCloudChats();
+  loadChats();
+  toast("Вы вышли из облака");
+}
+$("#cloudDoLogin").addEventListener("click", cloudLoginSubmit);
+$("#cloudPass").addEventListener("keydown", (e) => { if (e.key === "Enter") cloudLoginSubmit(); });
+$("#dCloudOut").addEventListener("click", cloudLogout);
 
 /* ============================ события ============================ */
 $("#btnSend").addEventListener("click", sendText);
@@ -2845,6 +3096,8 @@ async function startApp(){
   setView("chat");
   await loadInfo();
   await loadChats();
+  renderCloudChats();
+  if (CLOUD.token) { loadCloudInfo(); loadCloudChats(); }
   loadNotes();
   refreshAppVer();
   loadGuests();
@@ -2860,6 +3113,7 @@ async function startApp(){
   setInterval(async () => {
     if (!NATIVE || !S.connected || !API) return;
     if (S.info && S.info.cloud) return;
+    if (MODE === "cloud") return;
     try {
       const r = await api("/api/sync/ask");
       if (r && r.pending && r.askedAt !== askSeen) {
