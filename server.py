@@ -232,24 +232,88 @@ class Store:
             return removed
 
     def ensure_token(self, cid):
-        """Гостевой токен для доступа только к одному чату."""
+        """Новое одноразовое приглашение в чат."""
         with self.cond:
             for c in self.chats:
                 if c["id"] == cid:
-                    if not c.get("token"):
-                        c["token"] = secrets.token_hex(12)
-                        self._save_locked()
-                    return c["token"]
+                    now = int(time.time() * 1000)
+                    ttl = 3_600_000
+                    guests = [
+                        g for g in c.get("guests", [])
+                        if g.get("revoked") or g.get("deviceId")
+                        or now - int(g.get("created", 0)) < ttl
+                    ]
+                    tok = secrets.token_urlsafe(9)
+                    guests.append({
+                        "token": tok,
+                        "deviceId": "",
+                        "name": "",
+                        "created": now,
+                        "last": 0,
+                    })
+                    c["guests"] = guests
+                    self._save_locked()
+                    return tok
         return None
 
-    def chat_by_token(self, token):
+    def chat_by_token(self, token, device_id="", device_name=""):
+        """Возвращает (chat, status): status = ok / used / None."""
         if not token:
-            return None
+            return None, None
+        with self.cond:
+            now = int(time.time() * 1000)
+            for c in self.chats:
+                for g in c.get("guests", []):
+                    if not secrets.compare_digest(str(g.get("token", "")), str(token)):
+                        continue
+                    if g.get("revoked"):
+                        return None, "used"
+                    if not g.get("deviceId"):
+                        g["deviceId"] = device_id or "unknown"
+                        g["name"] = device_name or "Гость"
+                        g["last"] = now
+                        self._save_locked()
+                        return {"id": c["id"], "name": c.get("name", "Чат")}, "ok"
+                    if g.get("deviceId") != device_id:
+                        return None, "used"
+                    g["last"] = now
+                    if device_name:
+                        g["name"] = device_name
+                    return {"id": c["id"], "name": c.get("name", "Чат")}, "ok"
+        return None, None
+
+    def guests(self, cid):
+        now = int(time.time() * 1000)
+        out = []
         with self.cond:
             for c in self.chats:
-                if c.get("token") and secrets.compare_digest(str(c["token"]), str(token)):
-                    return {"id": c["id"], "name": c.get("name", "Чат")}
-        return None
+                if c["id"] != cid:
+                    continue
+                for g in c.get("guests", []):
+                    if not g.get("deviceId"):
+                        continue
+                    out.append({
+                        "deviceId": g["deviceId"],
+                        "name": g.get("name") or "Гость",
+                        "last": int(g.get("last", 0)),
+                        "online": now - int(g.get("last", 0)) < 60000,
+                    })
+        out.sort(key=lambda x: -x["last"])
+        return out
+
+    def remove_guest(self, cid, device_id):
+        with self.cond:
+            for c in self.chats:
+                if c["id"] != cid:
+                    continue
+                for g in c.get("guests", []):
+                    if g.get("deviceId") == device_id:
+                        g["revoked"] = True
+                        g["deviceId"] = ""
+                        g["last"] = 0
+                        self._save_locked()
+                        return True
+        return False
 
     # --- сообщения ----------------------------------------------------
 
@@ -588,12 +652,18 @@ class Handler(BaseHTTPRequestHandler):
                 tok = (parse_qs(urlsplit(self.path).query).get("token") or [""])[0]
             except Exception:  # noqa: BLE001
                 tok = ""
-        return STORE.chat_by_token(tok) if tok else None
+        if not tok:
+            return None, None
+        return STORE.chat_by_token(tok, self._client_id(), self._client_name())
 
     def _guest_guard(self, path, method):
         """Гость с токеном видит только свой чат."""
-        g = self._guest_chat()
+        g, status = self._guest_chat()
         self.guest = g
+        if status == "used":
+            self._err(403, "ссылка уже использована — попросите новое приглашение")
+            self.guest = "deny"
+            return "deny"
         if not g:
             return None
         # ограничения — только для API и файлов; статика (html/js) пусть грузится
@@ -679,6 +749,12 @@ class Handler(BaseHTTPRequestHandler):
             if g:
                 chats = [c for c in chats if c["id"] == g["id"]]
             return self._json({"chats": chats})
+
+        if path.startswith("/api/chats/") and path.endswith("/guests"):
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            cid = unquote(path[len("/api/chats/"):-len("/guests")])
+            return self._json({"guests": STORE.guests(cid)})
 
         if path == "/api/notes":
             if not self._pin_ok():
@@ -1059,6 +1135,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._pin_ok():
             return self._err(401, "нужен PIN")
+
+        if path.startswith("/api/chats/") and "/guests/" in path:
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            rest = path[len("/api/chats/"):]
+            cid, dev = rest.split("/guests/", 1)
+            ok = STORE.remove_guest(unquote(cid), unquote(dev))
+            if not ok:
+                return self._err(404, "гость не найден")
+            return self._json({"ok": True})
 
         if path.startswith("/api/chats/"):
             cid = unquote(path[11:].split("/")[0])

@@ -132,36 +132,138 @@ public class ChatStore {
 
     // --- чаты ---------------------------------------------------------
 
-    /** Гостевой токен для доступа только к одному чату. */
+    /** Новое одноразовое приглашение в чат. */
     public String ensureToken(String cid) {
         synchronized (lock) {
             for (JSONObject c : chats) {
                 if (cid != null && cid.equals(c.optString("id"))) {
-                    String t = c.optString("token");
-                    if (t == null || t.length() == 0) {
-                        t = UUID.randomUUID().toString().replace("-", "").substring(0, 24);
-                        try {
-                            c.put("token", t);
-                        } catch (Exception ignored) {
-                        }
-                        writeLocked();
+                    long now = System.currentTimeMillis();
+                    long ttl = 3600_000L;
+                    JSONArray old = c.optJSONArray("guests");
+                    JSONArray gs = new JSONArray();
+                    for (int i = 0; old != null && i < old.length(); i++) {
+                        JSONObject g = old.optJSONObject(i);
+                        if (g == null) continue;
+                        boolean revoked = g.optBoolean("revoked");
+                        boolean bound = g.optString("deviceId").length() > 0;
+                        if (revoked || bound || now - g.optLong("created", 0) < ttl) gs.put(g);
                     }
-                    return t;
+                    try {
+                        JSONObject g = new JSONObject();
+                        String tok = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+                        g.put("token", tok);
+                        g.put("deviceId", "");
+                        g.put("name", "");
+                        g.put("created", now);
+                        g.put("last", 0);
+                        gs.put(g);
+                        c.put("guests", gs);
+                        writeLocked();
+                        return tok;
+                    } catch (Exception e) {
+                        return null;
+                    }
                 }
             }
         }
         return null;
     }
 
-    public JSONObject chatByToken(String token) {
+    /**
+     * Проверяет гостевой токен и привязывает его к устройству.
+     * Возвращает {id, name, status} где status = ok / used, или null.
+     */
+    public JSONObject chatByToken(String token, String deviceId, String deviceName) {
         if (token == null || token.length() == 0) return null;
         synchronized (lock) {
-            for (JSONObject c : chats) {
-                String t = c.optString("token");
-                if (t.length() > 0 && t.equals(token)) return c;
+            try {
+                long now = System.currentTimeMillis();
+                for (JSONObject c : chats) {
+                    JSONArray gs = c.optJSONArray("guests");
+                    for (int i = 0; gs != null && i < gs.length(); i++) {
+                        JSONObject g = gs.optJSONObject(i);
+                        if (g == null || !token.equals(g.optString("token"))) continue;
+                        if (g.optBoolean("revoked")) return guestResult(c, "used");
+                        String dev = g.optString("deviceId");
+                        if (dev.length() == 0) {
+                            g.put("deviceId", deviceId == null || deviceId.length() == 0 ? "unknown" : deviceId);
+                            g.put("name", deviceName == null || deviceName.length() == 0 ? "Гость" : deviceName);
+                            g.put("last", now);
+                            writeLocked();
+                            return guestResult(c, "ok");
+                        }
+                        if (!dev.equals(deviceId)) return guestResult(c, "used");
+                        g.put("last", now);
+                        if (deviceName != null && deviceName.length() > 0) g.put("name", deviceName);
+                        return guestResult(c, "ok");
+                    }
+                }
+            } catch (Exception e) {
+                return null;
             }
         }
         return null;
+    }
+
+    private static JSONObject guestResult(JSONObject chat, String status) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", chat.optString("id"));
+            o.put("name", chat.optString("name", "Чат"));
+            o.put("status", status);
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    public JSONArray guests(String cid) {
+        JSONArray out = new JSONArray();
+        long now = System.currentTimeMillis();
+        synchronized (lock) {
+            for (JSONObject c : chats) {
+                if (!cid.equals(c.optString("id"))) continue;
+                JSONArray gs = c.optJSONArray("guests");
+                for (int i = 0; gs != null && i < gs.length(); i++) {
+                    JSONObject g = gs.optJSONObject(i);
+                    if (g == null) continue;
+                    String dev = g.optString("deviceId");
+                    if (dev.length() == 0 || g.optBoolean("revoked")) continue;
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("deviceId", dev);
+                        o.put("name", g.optString("name", "Гость"));
+                        o.put("last", g.optLong("last", 0));
+                        o.put("online", now - g.optLong("last", 0) < 60000);
+                        out.put(o);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    public boolean removeGuest(String cid, String deviceId) {
+        synchronized (lock) {
+            for (JSONObject c : chats) {
+                if (!cid.equals(c.optString("id"))) continue;
+                JSONArray gs = c.optJSONArray("guests");
+                for (int i = 0; gs != null && i < gs.length(); i++) {
+                    JSONObject g = gs.optJSONObject(i);
+                    if (g != null && deviceId.equals(g.optString("deviceId"))) {
+                        try {
+                            g.put("revoked", true);
+                            g.put("deviceId", "");
+                            g.put("last", 0);
+                        } catch (Exception ignored) {
+                        }
+                        writeLocked();
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public JSONObject getChat(String cid) {

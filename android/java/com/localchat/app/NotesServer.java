@@ -45,8 +45,13 @@ public class NotesServer extends NanoHTTPD {
             // гостевой токен: доступ только к одному чату
             String tok = s.getHeaders().get("x-token");
             if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
-            JSONObject guest = app.chat.chatByToken(tok);
+            JSONObject guestInfo = app.chat.chatByToken(tok, clientId(s), clientName(s));
+            boolean guestUsed = guestInfo != null && "used".equals(guestInfo.optString("status"));
+            JSONObject guest = guestInfo != null && "ok".equals(guestInfo.optString("status")) ? guestInfo : null;
             final String guestId = guest == null ? "" : guest.optString("id");
+            if (guestUsed) {
+                return err(Response.Status.FORBIDDEN, "ссылка уже использована — попросите новое приглашение");
+            }
             if (guest != null) {
                 boolean api = uri.startsWith("/api/") || uri.startsWith("/files/");
                 boolean allowed =
@@ -145,6 +150,21 @@ public class NotesServer extends NanoHTTPD {
                 o.put("chatId", cid);
                 return json(o.toString(), Response.Status.OK);
             }
+            if (uri.startsWith("/api/chats/") && uri.endsWith("/guests") && m == Method.GET) {
+                String cid = URLDecoder.decode(
+                        uri.substring("/api/chats/".length(), uri.length() - "/guests".length()), "UTF-8");
+                return json("{\"guests\":" + app.chat.guests(cid) + "}", Response.Status.OK);
+            }
+            if (uri.startsWith("/api/chats/") && uri.contains("/guests/") && m == Method.DELETE) {
+                String rest = uri.substring("/api/chats/".length());
+                int at = rest.indexOf("/guests/");
+                String cid = URLDecoder.decode(rest.substring(0, at), "UTF-8");
+                String dev = URLDecoder.decode(rest.substring(at + "/guests/".length()), "UTF-8");
+                if (!app.chat.removeGuest(cid, dev)) {
+                    return err(Response.Status.NOT_FOUND, "гость не найден");
+                }
+                return json("{\"ok\":true}", Response.Status.OK);
+            }
             if (uri.startsWith("/api/chats/")) {
                 String cid = URLDecoder.decode(uri.substring("/api/chats/".length()), "UTF-8");
                 if (m == Method.PUT) {
@@ -234,8 +254,8 @@ public class NotesServer extends NanoHTTPD {
     private String chatFor(IHTTPSession s) {
         String tok = s.getHeaders().get("x-token");
         if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
-        JSONObject g = app.chat.chatByToken(tok);
-        if (g != null) return g.optString("id");
+        JSONObject g = app.chat.chatByToken(tok, clientId(s), clientName(s));
+        if (g != null && "ok".equals(g.optString("status"))) return g.optString("id");
         return s.getParms().get("chat");
     }
 
@@ -344,8 +364,8 @@ public class NotesServer extends NanoHTTPD {
         }
         String tok = s.getHeaders().get("x-token");
         if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
-        JSONObject g = app.chat.chatByToken(tok);
-        if (g != null && !g.optString("id").equals(msg.optString("chat"))) {
+        JSONObject g = app.chat.chatByToken(tok, clientId(s), clientName(s));
+        if (g != null && "ok".equals(g.optString("status")) && !g.optString("id").equals(msg.optString("chat"))) {
             return err(Response.Status.NOT_FOUND, "файл не найден");
         }
         JSONObject f = msg.optJSONObject("file");

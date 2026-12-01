@@ -390,10 +390,14 @@
   body.docked #app{margin-left:300px}
   body.docked #btnDrawer{display:none}
 
-  /* режим гостя: только один чат */
+  /* режим гостя: только один чат, на всю ширину */
   body.guest #btnDrawer, body.guest #btnMenu, body.guest #btnShare,
   body.guest #notesBtns, body.guest #btnConn, body.guest #btnQr {display:none !important}
   body.guest #drawer{display:none !important}
+  body.guest #app{margin-left:0 !important}
+  body.guest header{padding-left:14px}
+  body.guest #hdrLogo{display:block}
+  body.guest .col{max-width:min(92%,760px)}
 
   /* новости */
   #newsView{background:#fff;position:relative}
@@ -403,6 +407,14 @@
            padding:8px 12px;font:inherit;font-size:12.5px;cursor:pointer;backdrop-filter:blur(6px)}
 
   #shareQr, #wifiQr{background:#fff;border-radius:14px;padding:10px;width:min(60vw,240px);height:min(60vw,240px);image-rendering:pixelated}
+
+  .gchip{font-size:11.5px;font-weight:600;color:#8ec2ff;background:rgba(76,154,255,.14);
+         border:1px solid rgba(76,154,255,.25);border-radius:99px;padding:1px 8px;white-space:nowrap}
+  .guests{display:flex;flex-direction:column;gap:6px}
+  .guest{display:flex;align-items:center;gap:8px;background:#0e151e;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .guest .gn{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .guest .gd{font-size:11px;color:var(--mute)}
+  .guest .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
 
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
@@ -417,11 +429,14 @@
 <body>
 <div id="app">
   <header>
+    <div class="logo" id="hdrLogo" hidden aria-hidden="true">
+      <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
+    </div>
     <button class="ibtn" id="btnDrawer" aria-label="Меню" title="Чаты и заметки">
       <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div class="titles">
-      <h1><span id="titleText">Чат</span> <span class="dot" id="dot"></span></h1>
+      <h1><span id="titleText">Чат</span> <span class="dot" id="dot"></span> <span class="gchip" id="guestCount" hidden></span></h1>
       <div class="sub" id="sub">подключение…</div>
     </div>
     <div class="hbtns" id="chatBtns">
@@ -715,6 +730,9 @@
     <div class="row" id="shareRowHotspot" hidden>
       <button class="btn pri" id="shareHotspot" style="flex:1">Создать точку доступа</button>
     </div>
+    <div class="sep"></div>
+    <div class="dlabel" style="padding:0 0 6px"><span>Подключены к чату</span><span id="shareGuestCount"></span></div>
+    <div id="shareGuests" class="guests"></div>
   </div>
 </div>
 
@@ -1608,6 +1626,8 @@ async function loadInfo(){
 
 function enterGuest(info){
   document.body.classList.add("guest");
+  document.body.classList.remove("docked");
+  $("#hdrLogo").hidden = false;
   if (info.chat) {
     C.id = info.chat.id;
     C.name = info.chat.name;
@@ -1701,6 +1721,64 @@ function drawQr(){
 /* доступ к одному чату по ссылке/QR */
 let currentShareUrl = "";
 let currentToken = "";
+/* гости чата */
+async function loadGuests(){
+  if (document.body.classList.contains("guest")) return [];
+  try {
+    const r = await api("/api/chats/" + encodeURIComponent(C.id) + "/guests");
+    renderGuests(r.guests || []);
+    return r.guests || [];
+  } catch(e) { return []; }
+}
+
+function renderGuests(gs){
+  const online = gs.filter(g => g.online).length;
+  const chip = $("#guestCount");
+  if (chip) {
+    chip.hidden = !gs.length;
+    chip.textContent = "👥 " + online;
+    chip.title = "Гостей: " + gs.length + ", онлайн: " + online;
+  }
+  const box = $("#shareGuests");
+  if (!box) return;
+  const cnt = $("#shareGuestCount");
+  if (cnt) cnt.textContent = gs.length ? (online + " онлайн из " + gs.length) : "";
+  box.innerHTML = "";
+  if (!gs.length) {
+    box.innerHTML = '<div class="hint">Пока никто не подключён. Ссылка ниже — одноразовая.</div>';
+    return;
+  }
+  gs.forEach(g => {
+    const row = document.createElement("div");
+    row.className = "guest";
+    const dot = document.createElement("span");
+    dot.className = "dot" + (g.online ? "" : " off");
+    dot.style.cssText = "width:8px;height:8px;flex:0 0 auto";
+    const nm = document.createElement("div");
+    nm.className = "gn";
+    nm.textContent = g.name || "Гость";
+    const gd = document.createElement("div");
+    gd.className = "gd";
+    gd.textContent = g.online ? "онлайн" : (g.last ? new Date(g.last).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "");
+    const x = document.createElement("button");
+    x.className = "gx";
+    x.textContent = "Убрать";
+    x.onclick = async () => {
+      if (!await uiConfirm("Отключить «" + (g.name || "Гость") + "» от этого чата?", "Отключить")) return;
+      try {
+        await api("/api/chats/" + encodeURIComponent(C.id) + "/guests/" + encodeURIComponent(g.deviceId), { method: "DELETE" });
+        toast("Гость отключён");
+        loadGuests();
+      } catch(e) { toast(e.message || "Не получилось"); }
+    };
+    row.appendChild(dot);
+    row.appendChild(nm);
+    row.appendChild(gd);
+    row.appendChild(x);
+    box.appendChild(row);
+  });
+}
+
 async function openShare(){
   try {
     await loadInfo();
@@ -1714,13 +1792,14 @@ async function openShare(){
     currentShareUrl = url;
     $("#shareChatName").textContent = chatName(C.id) || C.name || "чат";
     $("#shareHint").textContent = NATIVE
-      ? "Гость подключается к этой же Wi-Fi (или к точке доступа ниже) и открывает ссылку — он увидит только этот чат."
-      : "Гость должен быть в этой же сети: открывает ссылку и видит только этот чат.";
+      ? "Ссылка одноразовая: откройте её у гостя (или отсканируйте QR). Он увидит только этот чат. После подключения ссылка перестаёт работать."
+      : "Ссылка одноразовая: откройте её у гостя. Он увидит только этот чат, и после подключения ссылка перестаёт работать.";
     $("#shareUrl").textContent = url.replace(/^https?:\/\//, "");
     drawQrTo($("#shareQr"), url);
     $("#shareRowHotspot").hidden = !NATIVE;
     $("#hotspotBox").hidden = true;
     $("#shareSheet").hidden = false;
+    loadGuests();
   } catch(e) { toast(e.message || "Не получилось"); }
 }
 
@@ -1753,6 +1832,12 @@ function updateDrawerActive(){
 
 function updateHeader(){
   updateDrawerActive();
+  if (document.body.classList.contains("guest")) {
+    $("#titleText").textContent = C.name || "Чат";
+    $("#dot").style.display = "";
+    $("#sub").textContent = "CleanLink · гостевой доступ";
+    return;
+  }
   if (VIEW === "notes") {
     $("#titleText").textContent = "Заметки";
     $("#dot").style.display = "none";
@@ -1857,6 +1942,7 @@ async function openChat(id){
   setView("chat");
   scrollBottom(true);
   pollNow();
+  loadGuests();
 }
 
 async function newChat(){
@@ -2341,6 +2427,8 @@ loadNotes();
 loadInfo();
 loadChats();
 refreshAppVer();
+loadGuests();
+setInterval(() => { if (!document.body.classList.contains("guest")) loadGuests(); }, 20000);
 
 /* запрос от ПК «пришли заметки» */
 let askSeen = 0;
