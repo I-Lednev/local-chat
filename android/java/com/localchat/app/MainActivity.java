@@ -544,6 +544,7 @@ public class MainActivity extends Activity {
             o.put("can_open_folder", false);
             o.put("host_os", "android");
             o.put("role", "phone");
+            o.put("device", "Android " + android.os.Build.VERSION.RELEASE);
             o.put("notes", notes.count());
             return o.toString();
         } catch (Exception e) {
@@ -1116,6 +1117,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String versionName() {
             return appVersionName();
+        }
+
+        /** Модель телефона — для подписи сообщений и списка устройств. */
+        @JavascriptInterface
+        public String deviceName() {
+            String model = android.os.Build.MODEL == null ? "" : android.os.Build.MODEL.trim();
+            String brand = android.os.Build.BRAND == null ? "" : android.os.Build.BRAND.trim();
+            if (model.length() == 0) return "Телефон";
+            if (brand.length() > 0 && !model.toLowerCase().startsWith(brand.toLowerCase())) {
+                String b = brand.substring(0, 1).toUpperCase() + brand.substring(1);
+                return (b + " " + model).trim();
+            }
+            return model;
+        }
+
+        /** Короткая информация об устройстве: версия Android. */
+        @JavascriptInterface
+        public String deviceInfo() {
+            return "Android " + android.os.Build.VERSION.RELEASE;
         }
 
         @JavascriptInterface

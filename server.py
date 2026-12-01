@@ -10,9 +10,11 @@ CleanLink — обмен ссылками и файлами между устр�
 """
 
 import argparse
+import getpass
 import json
 import mimetypes
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -240,8 +242,9 @@ class Store:
                     ttl = 3_600_000
                     guests = [
                         g for g in c.get("guests", [])
-                        if g.get("revoked") or g.get("deviceId")
-                        or now - int(g.get("created", 0)) < ttl
+                        if (g.get("revoked") or g.get("deviceId")
+                            or now - int(g.get("created", 0)) < ttl)
+                        and g.get("deviceId") not in ("unknown", "x")
                     ]
                     tok = secrets.token_urlsafe(9)
                     guests.append({
@@ -256,9 +259,9 @@ class Store:
                     return tok
         return None
 
-    def chat_by_token(self, token, device_id="", device_name=""):
+    def chat_by_token(self, token, device_id="", device_name="", device_info=""):
         """Возвращает (chat, status): status = ok / used / None."""
-        if not token:
+        if not token or not device_id:
             return None, None
         with self.cond:
             now = int(time.time() * 1000)
@@ -269,8 +272,9 @@ class Store:
                     if g.get("revoked"):
                         return None, "used"
                     if not g.get("deviceId"):
-                        g["deviceId"] = device_id or "unknown"
+                        g["deviceId"] = device_id
                         g["name"] = device_name or "Гость"
+                        g["info"] = device_info
                         g["last"] = now
                         self._save_locked()
                         return {"id": c["id"], "name": c.get("name", "Чат")}, "ok"
@@ -279,6 +283,8 @@ class Store:
                     g["last"] = now
                     if device_name:
                         g["name"] = device_name
+                    if device_info:
+                        g["info"] = device_info
                     return {"id": c["id"], "name": c.get("name", "Чат")}, "ok"
         return None, None
 
@@ -290,11 +296,12 @@ class Store:
                 if c["id"] != cid:
                     continue
                 for g in c.get("guests", []):
-                    if not g.get("deviceId"):
+                    if not g.get("deviceId") or g.get("deviceId") in ("unknown", "x"):
                         continue
                     out.append({
                         "deviceId": g["deviceId"],
                         "name": g.get("name") or "Гость",
+                        "info": g.get("info") or "",
                         "last": int(g.get("last", 0)),
                         "online": now - int(g.get("last", 0)) < 60000,
                     })
@@ -519,7 +526,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header(
             "Access-Control-Allow-Headers",
-            "Content-Type, X-Device-Id, X-Device-Name, X-Pin",
+            "Content-Type, X-Device-Id, X-Device-Name, X-Device-Info, X-Token, X-Pin",
         )
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
         self.send_header("Access-Control-Max-Age", "86400")
@@ -558,6 +565,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def _client_id(self):
         return (self.headers.get("X-Device-Id", "") or "")[:40]
+
+    def _client_info(self):
+        """Короткое описание устройства: ОС, модель, браузер."""
+        raw = self.headers.get("X-Device-Info", "")
+        try:
+            return unquote(raw).strip()[:60]
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _host_user(self):
+        try:
+            return getpass.getuser()[:40]
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _from_info(self):
+        """Подпись устройства: на самом ПК — имя пользователя Windows."""
+        info = self._client_info()
+        if self._is_local() and sys.platform.startswith("win"):
+            user = self._host_user()
+            if user:
+                return (user + (" · " + info if info else ""))[:60]
+        return info
 
     def _is_local(self):
         host = self.client_address[0]
@@ -654,10 +684,15 @@ class Handler(BaseHTTPRequestHandler):
                 tok = ""
         if not tok:
             return None, None
-        return STORE.chat_by_token(tok, self._client_id(), self._client_name())
+        return STORE.chat_by_token(tok, self._client_id(), self._client_name(), self._client_info())
 
     def _guest_guard(self, path, method):
         """Гость с токеном видит только свой чат."""
+        # статику (html/js/css) отдаём без проверки токена:
+        # иначе первый же GET /?token=… «сжигает» приглашение, ещё до запросов от устройства
+        if not (path.startswith("/api/") or path.startswith("/files/")):
+            self.guest = None
+            return None
         g, status = self._guest_chat()
         self.guest = g
         if status == "used":
@@ -666,9 +701,6 @@ class Handler(BaseHTTPRequestHandler):
             return "deny"
         if not g:
             return None
-        # ограничения — только для API и файлов; статика (html/js) пусть грузится
-        if not (path.startswith("/api/") or path.startswith("/files/")):
-            return g
         allowed = False
         if path == "/api/info" and method == "GET":
             allowed = True
@@ -709,6 +741,8 @@ class Handler(BaseHTTPRequestHandler):
                 "files_dir": FILES_DIR,
                 "can_open_folder": sys.platform.startswith("win") and self._is_local(),
                 "host_os": sys.platform,
+                "user": self._host_user(),
+                "host": platform.node()[:60],
                 "max_upload_mb": CFG.get("max_upload_mb", 4096),
             }
             if g:
@@ -946,6 +980,7 @@ class Handler(BaseHTTPRequestHandler):
                     "text": text,
                     "from": self._client_name(),
                     "fromId": self._client_id(),
+                    "fromInfo": self._from_info(),
                 }
             )
             print("[%s] %s: %s" % (time.strftime("%H:%M"), msg["from"], text.replace("\n", " ")[:80]))
@@ -1084,6 +1119,7 @@ class Handler(BaseHTTPRequestHandler):
                 else (parse_qs(urlsplit(self.path).query).get("chat") or ["main"])[0],
                 "from": self._client_name(),
                 "fromId": self._client_id(),
+                "fromInfo": self._from_info(),
                 "file": {
                     "name": name,
                     "size": length,

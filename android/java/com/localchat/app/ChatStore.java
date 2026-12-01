@@ -173,8 +173,9 @@ public class ChatStore {
      * Проверяет гостевой токен и привязывает его к устройству.
      * Возвращает {id, name, status} где status = ok / used, или null.
      */
-    public JSONObject chatByToken(String token, String deviceId, String deviceName) {
+    public JSONObject chatByToken(String token, String deviceId, String deviceName, String deviceInfo) {
         if (token == null || token.length() == 0) return null;
+        if (deviceId == null || deviceId.length() == 0) return null;
         synchronized (lock) {
             try {
                 long now = System.currentTimeMillis();
@@ -186,8 +187,9 @@ public class ChatStore {
                         if (g.optBoolean("revoked")) return guestResult(c, "used");
                         String dev = g.optString("deviceId");
                         if (dev.length() == 0) {
-                            g.put("deviceId", deviceId == null || deviceId.length() == 0 ? "unknown" : deviceId);
+                            g.put("deviceId", deviceId);
                             g.put("name", deviceName == null || deviceName.length() == 0 ? "Гость" : deviceName);
+                            if (deviceInfo != null) g.put("info", deviceInfo);
                             g.put("last", now);
                             writeLocked();
                             return guestResult(c, "ok");
@@ -195,6 +197,7 @@ public class ChatStore {
                         if (!dev.equals(deviceId)) return guestResult(c, "used");
                         g.put("last", now);
                         if (deviceName != null && deviceName.length() > 0) g.put("name", deviceName);
+                        if (deviceInfo != null && deviceInfo.length() > 0) g.put("info", deviceInfo);
                         return guestResult(c, "ok");
                     }
                 }
@@ -228,10 +231,12 @@ public class ChatStore {
                     if (g == null) continue;
                     String dev = g.optString("deviceId");
                     if (dev.length() == 0 || g.optBoolean("revoked")) continue;
+                    if ("unknown".equals(dev) || "x".equals(dev)) continue;
                     try {
                         JSONObject o = new JSONObject();
                         o.put("deviceId", dev);
                         o.put("name", g.optString("name", "Гость"));
+                        o.put("info", g.optString("info", ""));
                         o.put("last", g.optLong("last", 0));
                         o.put("online", now - g.optLong("last", 0) < 60000);
                         out.put(o);
@@ -387,7 +392,7 @@ public class ChatStore {
         }
     }
 
-    public JSONObject addText(String chat, String text, String from, String fromId) {
+    public JSONObject addText(String chat, String text, String from, String fromId, String fromInfo) {
         JSONObject m = new JSONObject();
         try {
             m.put("kind", "text");
@@ -395,6 +400,7 @@ public class ChatStore {
             m.put("text", trim(text, MAX_TEXT));
             m.put("from", trim(from, 40));
             m.put("fromId", trim(fromId, 40));
+            m.put("fromInfo", trim(fromInfo, 60));
         } catch (Exception ignored) {
         }
         synchronized (lock) {
@@ -409,13 +415,14 @@ public class ChatStore {
     }
 
     public JSONObject addFile(String chat, String name, long size, String mime, String stored,
-                              String from, String fromId) {
+                              String from, String fromId, String fromInfo) {
         JSONObject m = new JSONObject();
         try {
             m.put("kind", "file");
             m.put("chat", chat);
             m.put("from", trim(from, 40));
             m.put("fromId", trim(fromId, 40));
+            m.put("fromInfo", trim(fromInfo, 60));
             JSONObject f = new JSONObject();
             f.put("name", trim(name, 180));
             f.put("size", size);
@@ -545,6 +552,7 @@ public class ChatStore {
                     n.put("text", trim(m.optString("text", ""), MAX_TEXT));
                     n.put("from", trim(m.optString("from", ""), 40));
                     n.put("fromId", trim(m.optString("fromId", ""), 40));
+                    n.put("fromInfo", trim(m.optString("fromInfo", ""), 60));
                     n.put("ts", m.optLong("ts", System.currentTimeMillis()));
                     n.put("id", ++id);
                     list.add(n);

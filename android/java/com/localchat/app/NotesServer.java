@@ -34,7 +34,7 @@ public class NotesServer extends NanoHTTPD {
                 pre.addHeader("Access-Control-Allow-Origin", "*");
                 pre.addHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
                 pre.addHeader("Access-Control-Allow-Headers",
-                        "Content-Type, X-Device-Id, X-Device-Name, X-Pin");
+                        "Content-Type, X-Device-Id, X-Device-Name, X-Device-Info, X-Token, X-Pin");
                 pre.addHeader("Access-Control-Max-Age", "86400");
                 return pre;
             }
@@ -42,27 +42,35 @@ public class NotesServer extends NanoHTTPD {
                 return asset("index.html", "text/html; charset=utf-8");
             }
 
-            // гостевой токен: доступ только к одному чату
-            String tok = s.getHeaders().get("x-token");
-            if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
-            JSONObject guestInfo = app.chat.chatByToken(tok, clientId(s), clientName(s));
-            boolean guestUsed = guestInfo != null && "used".equals(guestInfo.optString("status"));
-            JSONObject guest = guestInfo != null && "ok".equals(guestInfo.optString("status")) ? guestInfo : null;
-            final String guestId = guest == null ? "" : guest.optString("id");
-            if (guestUsed) {
-                return err(Response.Status.FORBIDDEN, "ссылка уже использована — попросите новое приглашение");
-            }
-            if (guest != null) {
-                boolean api = uri.startsWith("/api/") || uri.startsWith("/files/");
-                boolean allowed =
-                        (uri.equals("/api/info") && m == Method.GET)
-                        || (uri.equals("/api/chats") && m == Method.GET)
-                        || (uri.equals("/api/messages") && (m == Method.GET || m == Method.POST))
-                        || (uri.equals("/api/upload") && m == Method.PUT)
-                        || (uri.startsWith("/files/") && m == Method.GET);
-                if (api && !allowed) {
-                    return err(Response.Status.FORBIDDEN, "открыт доступ только к одному чату");
+            // гостевой токен: доступ только к одному чату (только API и файлы).
+            // Статику отдаём без проверки токена — иначе загрузка страницы
+            // «сжигает» одноразовое приглашение до первого запроса устройства.
+            boolean guestPath = uri.startsWith("/api/") || uri.startsWith("/files/");
+            JSONObject guest = null;
+            final String guestId;
+            if (guestPath) {
+                String tok = s.getHeaders().get("x-token");
+                if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
+                JSONObject guestInfo = tok == null || tok.length() == 0
+                        ? null : app.chat.chatByToken(tok, clientId(s), clientName(s), clientInfo(s));
+                if (guestInfo != null && "used".equals(guestInfo.optString("status"))) {
+                    return err(Response.Status.FORBIDDEN, "ссылка уже использована — попросите новое приглашение");
                 }
+                if (guestInfo != null && "ok".equals(guestInfo.optString("status"))) guest = guestInfo;
+                guestId = guest == null ? "" : guest.optString("id");
+                if (guest != null) {
+                    boolean allowed =
+                            (uri.equals("/api/info") && m == Method.GET)
+                            || (uri.equals("/api/chats") && m == Method.GET)
+                            || (uri.equals("/api/messages") && (m == Method.GET || m == Method.POST))
+                            || (uri.equals("/api/upload") && m == Method.PUT)
+                            || (uri.startsWith("/files/") && m == Method.GET);
+                    if (!allowed) {
+                        return err(Response.Status.FORBIDDEN, "открыт доступ только к одному чату");
+                    }
+                }
+            } else {
+                guestId = "";
             }
 
             if (uri.startsWith("/api/") && !pinOk(s)) {
@@ -198,7 +206,7 @@ public class NotesServer extends NanoHTTPD {
                     String text = in.optString("text", "");
                     if (text.trim().length() == 0) return err(Response.Status.BAD_REQUEST, "пустое сообщение");
                     String chat = guest != null ? guestId : in.optString("chat", chatId == null ? "main" : chatId);
-                    JSONObject msg = app.chat.addText(chat, text, clientName(s), clientId(s));
+                    JSONObject msg = app.chat.addText(chat, text, clientName(s), clientId(s), clientInfo(s));
                     return json(msg.toString(), Response.Status.OK);
                 }
             }
@@ -254,7 +262,7 @@ public class NotesServer extends NanoHTTPD {
     private String chatFor(IHTTPSession s) {
         String tok = s.getHeaders().get("x-token");
         if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
-        JSONObject g = app.chat.chatByToken(tok, clientId(s), clientName(s));
+        JSONObject g = app.chat.chatByToken(tok, clientId(s), clientName(s), clientInfo(s));
         if (g != null && "ok".equals(g.optString("status"))) return g.optString("id");
         return s.getParms().get("chat");
     }
@@ -288,6 +296,16 @@ public class NotesServer extends NanoHTTPD {
     private static String clientId(IHTTPSession s) {
         String raw = s.getHeaders().get("x-device-id");
         return raw == null ? "" : raw.trim();
+    }
+
+    private static String clientInfo(IHTTPSession s) {
+        String raw = s.getHeaders().get("x-device-info");
+        try {
+            String n = raw == null ? "" : URLDecoder.decode(raw, "UTF-8").trim();
+            return n.length() > 60 ? n.substring(0, 60) : n;
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private static String safeName(String name) {
@@ -352,7 +370,7 @@ public class NotesServer extends NanoHTTPD {
         if (mime == null || mime.startsWith("application/octet-stream")) {
             mime = guessMime(name);
         }
-        JSONObject msg = app.chat.addFile(chatFor(s), name, size, mime, stored, clientName(s), clientId(s));
+        JSONObject msg = app.chat.addFile(chatFor(s), name, size, mime, stored, clientName(s), clientId(s), clientInfo(s));
         return json(msg.toString(), Response.Status.OK);
     }
 
@@ -364,7 +382,7 @@ public class NotesServer extends NanoHTTPD {
         }
         String tok = s.getHeaders().get("x-token");
         if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
-        JSONObject g = app.chat.chatByToken(tok, clientId(s), clientName(s));
+        JSONObject g = app.chat.chatByToken(tok, clientId(s), clientName(s), clientInfo(s));
         if (g != null && "ok".equals(g.optString("status")) && !g.optString("id").equals(msg.optString("chat"))) {
             return err(Response.Status.NOT_FOUND, "файл не найден");
         }

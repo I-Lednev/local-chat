@@ -411,10 +411,11 @@
   .gchip{font-size:11.5px;font-weight:600;color:#8ec2ff;background:rgba(76,154,255,.14);
          border:1px solid rgba(76,154,255,.25);border-radius:99px;padding:1px 8px;white-space:nowrap}
   .guests{display:flex;flex-direction:column;gap:6px}
-  .guest{display:flex;align-items:center;gap:8px;background:#0e151e;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
-  .guest .gn{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .guest .gd{font-size:11px;color:var(--mute)}
-  .guest .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
+  .guestrow{display:flex;align-items:center;gap:8px;background:#0e151e;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .guestrow .gtext{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .guestrow .gn{min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .guestrow .gd{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .guestrow .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
 
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
@@ -898,12 +899,50 @@ let API = LS.get("lc.server", "") || (NATIVE ? LOCAL_SRV : "");
 const origin = () => API || location.origin;
 
 function guessName(){
+  try {
+    if (NATIVE && window.Native && Native.deviceName) {
+      const n = String(Native.deviceName() || "").trim();
+      if (n) return n.slice(0, 40);
+    }
+  } catch(e){}
   const ua = navigator.userAgent;
   if (/Android/i.test(ua)) return "Телефон";
   if (/iPhone|iPad|iPod/i.test(ua)) return "iPhone";
   if (/Windows/i.test(ua)) return "ПК";
   if (/Mac OS X/i.test(ua)) return "Mac";
   return "Устройство";
+}
+/* коротко: модель · ОС · браузер */
+function guessInfo(){
+  try {
+    if (NATIVE && window.Native && Native.deviceInfo) {
+      const s = String(Native.deviceInfo() || "").trim();
+      if (s) return s.slice(0, 60);
+    }
+  } catch(e){}
+  const ua = navigator.userAgent;
+  const parts = [];
+  let m;
+  if ((m = ua.match(/Android\s+([\d.]+)/i))) {
+    const model = (ua.match(/Android\s+[\d.]+;\s*([^;)]+?)(?:\s+Build|\))/i) || [])[1];
+    if (model) parts.push(model.trim());
+    parts.push("Android " + m[1]);
+  } else if (/iPhone|iPad|iPod/i.test(ua)) {
+    parts.push("iOS");
+  } else if (/Windows NT 1[01]/.test(ua) || /Windows/i.test(ua)) {
+    parts.push("Windows");
+  } else if (/Mac OS X/i.test(ua)) {
+    parts.push("macOS");
+  } else if (/Linux/i.test(ua)) {
+    parts.push("Linux");
+  }
+  if ((m = ua.match(/YaBrowser\/([\d.]+)/))) parts.push("Яндекс " + m[1].split(".")[0]);
+  else if ((m = ua.match(/Edg\/([\d.]+)/))) parts.push("Edge " + m[1].split(".")[0]);
+  else if ((m = ua.match(/OPR\/([\d.]+)/))) parts.push("Opera " + m[1].split(".")[0]);
+  else if ((m = ua.match(/Firefox\/([\d.]+)/))) parts.push("Firefox " + m[1].split(".")[0]);
+  else if ((m = ua.match(/Chrome\/([\d.]+)/))) parts.push("Chrome " + m[1].split(".")[0]);
+  else if (/Safari/.test(ua)) parts.push("Safari");
+  return parts.join(" · ").slice(0, 60);
 }
 const S = {
   id: LS.get("lc.id", ""),
@@ -921,6 +960,14 @@ const S = {
 };
 if (!S.id) { S.id = "d" + Math.random().toString(36).slice(2, 10); LS.set("lc.id", S.id); }
 if (!S.name) { S.name = guessName(); LS.set("lc.name", S.name); }
+/* обновляем имя телефона, если приложение теперь умеет отдавать модель */
+try {
+  if (NATIVE && window.Native && Native.deviceName) {
+    const dn = String(Native.deviceName() || "").trim();
+    if (dn && (S.name === "Телефон" || !S.name)) { S.name = dn.slice(0, 40); LS.set("lc.name", S.name); }
+  }
+} catch(e){}
+const DEVINFO = guessInfo();
 
 /* гостевой токен: даёт доступ только к одному чату (живёт в рамках вкладки) */
 const TOKEN = (function(){
@@ -951,6 +998,7 @@ function headers(extra){
   return Object.assign({
     "X-Device-Id": S.id,
     "X-Device-Name": encodeURIComponent(S.name),
+    "X-Device-Info": encodeURIComponent(DEVINFO || ""),
     "X-Pin": S.pin || "",
     "X-Token": TOKEN || ""
   }, extra || {});
@@ -1005,6 +1053,7 @@ function noteSnippet(body){
 }
 
 async function loadNotes(force){
+  if (TOKEN) return; // гостю заметки недоступны
   try {
     N.meta = await Notes.list();
     LS.set("lc.notesCache", JSON.stringify(N.meta));
@@ -1339,6 +1388,12 @@ function renderMessage(m){
     const who = document.createElement("div");
     who.className = "who";
     who.textContent = m.from;
+    if (m.fromInfo) {
+      const inf = document.createElement("span");
+      inf.textContent = " · " + m.fromInfo;
+      inf.style.opacity = ".75";
+      who.appendChild(inf);
+    }
     col.appendChild(who);
   }
   const b = document.createElement("div");
@@ -1595,7 +1650,11 @@ function renderInfo(){
   const info = S.info;
   if (!info) return;
   const ipUrl = (info.urls && info.urls[0]) || origin();
-  $("#sub").textContent = info.name + " · " + ipUrl.replace(/^https?:\/\//, "");
+  const extra = [];
+  if (info.user) extra.push(info.user);
+  if (info.device && info.device !== info.name) extra.push(info.device);
+  $("#sub").textContent = [info.name].concat(extra).filter(Boolean).join(" · ")
+    + " · " + ipUrl.replace(/^https?:\/\//, "");
   $("#rowFolder").hidden = !info.can_open_folder;
   if (NATIVE) {
     $("#about").textContent = "CleanLink · на телефоне заметок: " + N.meta.length;
@@ -1723,7 +1782,7 @@ let currentShareUrl = "";
 let currentToken = "";
 /* гости чата */
 async function loadGuests(){
-  if (document.body.classList.contains("guest")) return [];
+  if (TOKEN || document.body.classList.contains("guest")) return [];
   try {
     const r = await api("/api/chats/" + encodeURIComponent(C.id) + "/guests");
     renderGuests(r.guests || []);
@@ -1750,7 +1809,7 @@ function renderGuests(gs){
   }
   gs.forEach(g => {
     const row = document.createElement("div");
-    row.className = "guest";
+    row.className = "guestrow";
     const dot = document.createElement("span");
     dot.className = "dot" + (g.online ? "" : " off");
     dot.style.cssText = "width:8px;height:8px;flex:0 0 auto";
@@ -1759,7 +1818,14 @@ function renderGuests(gs){
     nm.textContent = g.name || "Гость";
     const gd = document.createElement("div");
     gd.className = "gd";
-    gd.textContent = g.online ? "онлайн" : (g.last ? new Date(g.last).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "");
+    const bits = [];
+    if (g.info) bits.push(g.info);
+    bits.push(g.online ? "онлайн" : (g.last ? new Date(g.last).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : ""));
+    gd.textContent = bits.filter(Boolean).join(" · ");
+    const gt = document.createElement("div");
+    gt.className = "gtext";
+    gt.appendChild(nm);
+    gt.appendChild(gd);
     const x = document.createElement("button");
     x.className = "gx";
     x.textContent = "Убрать";
@@ -1772,8 +1838,7 @@ function renderGuests(gs){
       } catch(e) { toast(e.message || "Не получилось"); }
     };
     row.appendChild(dot);
-    row.appendChild(nm);
-    row.appendChild(gd);
+    row.appendChild(gt);
     row.appendChild(x);
     box.appendChild(row);
   });
