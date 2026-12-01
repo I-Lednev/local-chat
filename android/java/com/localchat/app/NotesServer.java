@@ -310,7 +310,22 @@ public class NotesServer extends NanoHTTPD {
         Map<String, String> files = new HashMap<String, String>();
         s.parseBody(files);
         String data = files.get("postData");
-        return data == null ? "" : data;
+        if (data != null) return data;
+        // NanoHTTPD для PUT кладёт тело во временный файл под ключом "content"
+        String contentPath = files.get("content");
+        if (contentPath != null) {
+            File f = new File(contentPath);
+            if (f.exists()) {
+                byte[] b = new byte[(int) f.length()];
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                int off = 0, n;
+                while (off < b.length && (n = in.read(b, off, b.length - off)) > 0) off += n;
+                in.close();
+                f.delete();
+                return new String(b, 0, off, "UTF-8");
+            }
+        }
+        return "";
     }
 
     private Response asset(String name, String mime) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Личный чат — обмен ссылками и файлами между устройствами в локальной сети.
+CleanLink — обмен ссылками и файлами между устройствами в локальной сети.
 
 Только стандартная библиотека Python 3.8+. Никаких аккаунтов и интернета:
 сервер слушает порт в локальной сети, а устройства открывают его в браузере.
@@ -129,7 +129,7 @@ class Store:
         os.makedirs(FILES_DIR, exist_ok=True)
         self._load()
         if not self.chats:
-            self.chats = [{"id": "main", "name": "Личный чат", "created": int(time.time() * 1000)}]
+            self.chats = [{"id": "main", "name": "Общий чат", "created": int(time.time() * 1000)}]
             with self.cond:
                 self._save_locked()
 
@@ -225,7 +225,7 @@ class Store:
             removed = [m for m in self.messages if m.get("chat") == cid]
             self.messages = [m for m in self.messages if m.get("chat") != cid]
             if not self.chats:
-                self.chats = [{"id": "main", "name": "Личный чат", "created": int(time.time() * 1000)}]
+                self.chats = [{"id": "main", "name": "Общий чат", "created": int(time.time() * 1000)}]
             self.epoch += 1
             self._save_locked()
             self.cond.notify_all()
@@ -571,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
             ips = local_ips()
             return self._json(
                 {
-                    "app": "Личный чат",
+                    "app": "CleanLink",
                     "version": VERSION,
                     "name": CFG["name"],
                     "port": port,
@@ -684,7 +684,7 @@ class Handler(BaseHTTPRequestHandler):
         port = CFG["port"]
         ips = local_ips()
         payload = {
-            "name": "Личный чат",
+            "name": "CleanLink",
             "short_name": "Чат",
             "description": "Обмен ссылками и файлами по локальной сети",
             "start_url": "./",
@@ -1066,7 +1066,7 @@ def banner(urls, port):
     line = "-" * 52
     print("")
     print("  +" + line + "+")
-    print("  |  Личный чат " + VERSION + "  сервер запущен")
+    print("  |  CleanLink " + VERSION + "  сервер запущен")
     print("  +" + line + "+")
     print("     На этом устройстве:  http://localhost:%d" % port)
     for ip in urls:
@@ -1117,7 +1117,7 @@ def main():
             stream.reconfigure(errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    ap = argparse.ArgumentParser(description="Личный чат — сервер в локальной сети")
+    ap = argparse.ArgumentParser(description="CleanLink — сервер в локальной сети")
     ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--name", default=None)
     ap.add_argument("--pin", default=None)

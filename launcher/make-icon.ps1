@@ -1,4 +1,4 @@
-# Генерирует app.ico (несколько размеров, 32 бита) для Личный чат.exe
+﻿# Генерирует app.ico (несколько размеров, 32 бита) для CleanLink.exe
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 

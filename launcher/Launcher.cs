@@ -12,9 +12,9 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Личный чат")]
+[assembly: AssemblyTitle("CleanLink")]
 [assembly: AssemblyDescription("Обмен ссылками и файлами в локальной сети")]
-[assembly: AssemblyProduct("Личный чат")]
+[assembly: AssemblyProduct("CleanLink")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
@@ -47,7 +47,7 @@ namespace LocalChat
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e)
             {
-                MessageBox.Show(e.Exception.Message, "Личный чат",
+                MessageBox.Show(e.Exception.Message, "CleanLink",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
 
@@ -155,7 +155,7 @@ namespace LocalChat
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось открыть браузер:\n" + ex.Message, "Личный чат");
+                MessageBox.Show("Не удалось открыть браузер:\n" + ex.Message, "CleanLink");
             }
         }
 
@@ -189,7 +189,7 @@ namespace LocalChat
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось изменить автозапуск:\n" + ex.Message, "Личный чат");
+                MessageBox.Show("Не удалось изменить автозапуск:\n" + ex.Message, "CleanLink");
             }
         }
 
@@ -355,7 +355,7 @@ namespace LocalChat
             _menu.Opening += delegate { _autoItem.Checked = Program.AutostartEnabled(); };
 
             _tray = new NotifyIcon();
-            _tray.Text = "Личный чат";
+            _tray.Text = "CleanLink";
             try
             {
                 Icon ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -425,11 +425,11 @@ namespace LocalChat
                 if (Program.IsPortOpen(_port))
                 {
                     _phase = Phase.Running;
-                    _tray.Text = "Личный чат — " + Program.LanUrl(_port).Replace("http://", "");
+                    _tray.Text = "CleanLink — " + Program.LanUrl(_port).Replace("http://", "");
                     if (!_opened)
                     {
                         _opened = true;
-                        ShowBalloon("Личный чат запущен", "Адрес: " + Program.LanUrl(_port));
+                        ShowBalloon("CleanLink запущен", "Адрес: " + Program.LanUrl(_port));
                         if (_openBrowser) Program.OpenUrl(_url);
                     }
                 }
@@ -480,8 +480,8 @@ namespace LocalChat
 
         void Fatal(string message)
         {
-            ShowBalloon("Личный чат", "Не удалось запуститься");
-            MessageBox.Show(message, "Личный чат", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowBalloon("CleanLink", "Не удалось запуститься");
+            MessageBox.Show(message, "CleanLink", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             ExitThread();
         }
 
@@ -506,7 +506,7 @@ namespace LocalChat
             {
                 DialogResult r = MessageBox.Show(
                     "Остановить чат?\n\nТелефон потеряет доступ, пока вы снова его не запустите.",
-                    "Личный чат", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    "CleanLink", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (r != DialogResult.Yes) return;
             }
             ExitThread();

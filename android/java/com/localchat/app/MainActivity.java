@@ -63,6 +63,8 @@ import java.util.List;
 public class MainActivity extends Activity {
     static final String TAG = "LocalChat";
     static final int REQ_FILE = 1001;
+    static final int REQ_CAMERA = 1003;
+    static final int REQ_GALLERY = 1004;
     static final int DISCOVERY_PORT = 8099;
 
     WebView web;
@@ -71,6 +73,10 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     ValueCallback<Uri[]> pendingFiles;
     Uri cameraUri;
+    String pickChat, pickDevId, pickDevName;
+    String shareText;
+    final java.util.List<Uri> shareUris = new java.util.ArrayList<Uri>();
+    boolean sharePending = false;
     NotesServer server;
     MdnsResponder mdns;
     int serverPort = 0;
@@ -158,6 +164,108 @@ public class MainActivity extends Activity {
         web.loadUrl(startUrl);
         startPublishing();
         registerNetworkWatch();
+        handleShareIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
+
+    /** Приём «Поделиться» из других приложений. */
+    void handleShareIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        java.util.ArrayList<Uri> uris = new java.util.ArrayList<Uri>();
+        try {
+            Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) uris.add(u);
+        } catch (Exception ignored) {
+        }
+        if (intent.getClipData() != null) {
+            for (int i = 0; i < intent.getClipData().getItemCount(); i++) {
+                Uri u = intent.getClipData().getItemAt(i).getUri();
+                if (u != null && !uris.contains(u)) uris.add(u);
+            }
+        }
+        if (uris.isEmpty() && Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            try {
+                java.util.ArrayList<Uri> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (list != null) {
+                    for (Uri u : list) if (u != null && !uris.contains(u)) uris.add(u);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if ((text == null || text.trim().length() == 0) && uris.isEmpty()) return;
+        shareText = text;
+        shareUris.clear();
+        shareUris.addAll(uris);
+        sharePending = true;
+        deliverShareWhenReady();
+    }
+
+    void deliverShareWhenReady() {
+        if (!sharePending) return;
+        if (serverPort <= 0) {
+            if (pubHandler != null) {
+                pubHandler.postDelayed(new Runnable() {
+                    public void run() {
+                        deliverShareWhenReady();
+                    }
+                }, 300);
+            }
+            return;
+        }
+        final String chat = prefs.getString("lastChat", "main");
+        final String devId = prefs.getString("devId", "");
+        final String devName = prefs.getString("devName", prefs.getString("name", "Телефон"));
+        final String text = shareText;
+        final java.util.List<Uri> uris = new java.util.ArrayList<Uri>(shareUris);
+        sharePending = false;
+        shareText = null;
+        shareUris.clear();
+        if (text != null && text.trim().length() > 0) sendTextNative(chat, text, devId, devName);
+        for (Uri u : uris) uploadUri(u, chat, devId, devName);
+        if (text != null || !uris.isEmpty()) callJs("window.onNativeUploaded(true)");
+    }
+
+    void sendTextNative(final String chat, final String text, final String devId, final String devName) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    if (serverPort <= 0) return;
+                    JSONObject o = new JSONObject();
+                    o.put("text", text);
+                    o.put("chat", chat);
+                    byte[] body = o.toString().getBytes("UTF-8");
+                    String url = "http://127.0.0.1" + (serverPort == 80 ? "" : ":" + serverPort) + "/api/messages";
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setFixedLengthStreamingMode(body.length);
+                    c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    c.setRequestProperty("X-Device-Id", devId == null ? "" : devId);
+                    c.setRequestProperty("X-Device-Name",
+                            java.net.URLEncoder.encode(devName == null ? "" : devName, "UTF-8"));
+                    String pin = pinCode();
+                    if (pin.length() > 0) c.setRequestProperty("X-Pin", pin);
+                    OutputStream os = c.getOutputStream();
+                    os.write(body);
+                    os.close();
+                    c.getResponseCode();
+                    c.disconnect();
+                } catch (Exception e) {
+                    Log.w(TAG, "share text: " + e);
+                }
+            }
+        }).start();
     }
 
     /** Слушаем смену сети: при подключении к другому Wi-Fi сразу публикуем новый адрес. */
@@ -328,7 +436,7 @@ public class MainActivity extends Activity {
     String phoneServerInfoJson() {
         try {
             JSONObject o = new JSONObject();
-            o.put("app", "Заметки и чат");
+            o.put("app", "CleanLink");
             o.put("version", appVersionName());
             String nm = prefs.getString("name", "");
             if (nm.length() == 0) nm = android.os.Build.MODEL;
@@ -350,7 +458,7 @@ public class MainActivity extends Activity {
     }
 
     String phoneManifestJson() {
-        return "{\"name\":\"Заметки и чат\",\"short_name\":\"Заметки\",\"start_url\":\"./\","
+        return "{\"name\":\"CleanLink\",\"short_name\":\"Заметки\",\"start_url\":\"./\","
                 + "\"display\":\"standalone\",\"background_color\":\"#0b0f14\","
                 + "\"theme_color\":\"#0b0f14\",\"icons\":[]}";
     }
@@ -452,7 +560,7 @@ public class MainActivity extends Activity {
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             req.setTitle(name);
-            req.setDescription("Загрузка из «Заметки и чат»");
+            req.setDescription("Загрузка из «CleanLink»");
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             if (Build.VERSION.SDK_INT >= 29) {
                 req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
@@ -684,7 +792,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-                        toast("Разрешите установку из «Заметки и чат» и нажмите «Скачать» ещё раз");
+                        toast("Разрешите установку из «CleanLink» и нажмите «Скачать» ещё раз");
                         callJs("window.onUpdateNeedPermission()");
                         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:" + getPackageName())));
@@ -739,8 +847,95 @@ public class MainActivity extends Activity {
         }
     }
 
+    String displayName(Uri uri, String fallback) {
+        try {
+            android.database.Cursor c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) {
+                        String n = c.getString(0);
+                        if (n != null && n.length() > 0) return n;
+                    }
+                } finally {
+                    c.close();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        String last = uri.getLastPathSegment();
+        return last == null ? fallback : last;
+    }
+
+    /** Читает выбранный файл и отправляет его на локальный сервер. */
+    void uploadUri(final Uri uri, final String chat, final String devId, final String devName) {
+        new Thread(new Runnable() {
+            public void run() {
+                boolean ok = false;
+                try {
+                    if (serverPort <= 0) throw new IOException("сервер не запущен");
+                    String mime = getContentResolver().getType(uri);
+                    if (mime == null) mime = "application/octet-stream";
+                    String name = displayName(uri, "image.jpg");
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    InputStream in = getContentResolver().openInputStream(uri);
+                    if (in == null) throw new IOException("не прочитать файл");
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                    in.close();
+                    byte[] data = bos.toByteArray();
+
+                    String url = "http://127.0.0.1" + (serverPort == 80 ? "" : ":" + serverPort)
+                            + "/api/upload?chat=" + java.net.URLEncoder.encode(chat == null ? "main" : chat, "UTF-8")
+                            + "&name=" + java.net.URLEncoder.encode(name, "UTF-8");
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(60000);
+                    c.setRequestMethod("PUT");
+                    c.setDoOutput(true);
+                    c.setFixedLengthStreamingMode(data.length);
+                    c.setRequestProperty("Content-Type", mime);
+                    c.setRequestProperty("X-Device-Id", devId == null ? "" : devId);
+                    c.setRequestProperty("X-Device-Name",
+                            java.net.URLEncoder.encode(devName == null ? "" : devName, "UTF-8"));
+                    String pin = pinCode();
+                    if (pin.length() > 0) c.setRequestProperty("X-Pin", pin);
+                    OutputStream os = c.getOutputStream();
+                    os.write(data);
+                    os.close();
+                    ok = c.getResponseCode() == 200;
+                    c.disconnect();
+                } catch (Exception e) {
+                    Log.w(TAG, "upload: " + e);
+                }
+                callJs("window.onNativeUploaded(" + ok + ")");
+            }
+        }).start();
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_CAMERA) {
+            if (resultCode == RESULT_OK && cameraUri != null) {
+                uploadUri(cameraUri, pickChat, pickDevId, pickDevName);
+            }
+            return;
+        }
+        if (requestCode == REQ_GALLERY) {
+            java.util.List<Uri> uris = new java.util.ArrayList<Uri>();
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                        uris.add(data.getClipData().getItemAt(i).getUri());
+                    }
+                } else if (data.getData() != null) {
+                    uris.add(data.getData());
+                }
+            }
+            for (Uri u : uris) uploadUri(u, pickChat, pickDevId, pickDevName);
+            return;
+        }
         if (requestCode == REQ_FILE) {
             Uri[] result = null;
             if (resultCode == RESULT_OK && data != null) {
@@ -847,6 +1042,48 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void cancelUpdate() {
             MainActivity.this.cancelUpdate();
+        }
+
+        @JavascriptInterface
+        public void setCurrentChat(String chat, String devId, String devName) {
+            prefs.edit()
+                    .putString("lastChat", chat == null || chat.length() == 0 ? "main" : chat)
+                    .putString("devId", devId == null ? "" : devId)
+                    .putString("devName", devName == null ? "" : devName)
+                    .apply();
+        }
+
+        @JavascriptInterface
+        public void pickCamera(String chat, String devId, String devName) {
+            pickChat = chat;
+            pickDevId = devId;
+            pickDevName = devName;
+            Intent i = buildCameraIntent();
+            if (i == null) {
+                toast("Камера недоступна");
+                return;
+            }
+            try {
+                startActivityForResult(i, REQ_CAMERA);
+            } catch (Exception e) {
+                toast("Камера недоступна: " + e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public void pickGallery(String chat, String devId, String devName) {
+            pickChat = chat;
+            pickDevId = devId;
+            pickDevName = devName;
+            try {
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("image/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(Intent.createChooser(i, "Альбом"), REQ_GALLERY);
+            } catch (Exception e) {
+                toast("Галерея недоступна: " + e.getMessage());
+            }
         }
 
         @JavascriptInterface

@@ -7,8 +7,8 @@
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Личный чат">
-<title>Личный чат</title>
+<meta name="apple-mobile-web-app-title" content="CleanLink">
+<title>CleanLink</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b0f14'/%3E%3Cpath d='M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z' fill='%234c9aff'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -383,6 +383,20 @@
   #imgView .hint2{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;
                   font-size:12px;color:#9fb0c4}
 
+  /* закреплённая шторка в веб-версии */
+  body.docked #drawer{display:block;pointer-events:none}
+  body.docked #drawer .scrim{display:none}
+  body.docked #drawer .panel{pointer-events:auto;width:300px;animation:none}
+  body.docked #app{margin-left:300px}
+  body.docked #btnDrawer{display:none}
+
+  /* новости */
+  #newsView{background:#fff;position:relative}
+  #newsView iframe{flex:1;width:100%;border:0;background:#fff}
+  .newsExt{position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;
+           border:1px solid #2b3b4f;background:rgba(17,25,35,.92);color:#bcd3ee;border-radius:10px;
+           padding:8px 12px;font:inherit;font-size:12.5px;cursor:pointer;backdrop-filter:blur(6px)}
+
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
     #feed{padding:18px 22px 6px}
@@ -430,7 +444,7 @@
   <main id="chatView" class="view">
     <div id="connectPanel" class="connect" hidden>
       <h2>Подключение к ПК</h2>
-      <p>Чат работает, когда включён компьютер с программой «Личный чат» и оба устройства в одной Wi-Fi сети.</p>
+      <p>Чат работает, когда включён компьютер с программой «CleanLink» и оба устройства в одной Wi-Fi сети.</p>
       <div class="row">
         <button class="btn pri" id="btnDiscover">Найти ПК в сети</button>
       </div>
@@ -460,6 +474,12 @@
     <div class="notelist" id="noteList"></div>
   </main>
 
+  <!-- новости -->
+  <main id="newsView" class="view" hidden>
+    <iframe id="newsFrame" src="about:blank" title="Новости"></iframe>
+    <button id="newsOpenExt" class="newsExt">Открыть в браузере</button>
+  </main>
+
   <footer id="composer">
     <button class="cbtn attach" id="btnAttach" title="Прикрепить файл" aria-label="Прикрепить файл">
       <svg viewBox="0 0 24 24"><path d="M21 12.5V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.5"/><path d="M8 12h8M8 16h5"/><path d="M18 16.5v5M15.5 19h5"/></svg>
@@ -478,8 +498,12 @@
   <aside class="panel">
     <div class="dhead">
       <svg width="26" height="26" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/></svg>
-      Личный чат
+      CleanLink
     </div>
+    <button class="ditem" id="dNews">
+      <svg viewBox="0 0 24 24"><path d="M4 5h12v14H4z"/><path d="M16 8h4v11h-4"/><path d="M7 8h6M7 11h6M7 14h4"/></svg>
+      <span>Новости</span>
+    </button>
     <button class="ditem" id="dNotes">
       <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg>
       <span>Заметки</span>
@@ -577,7 +601,7 @@
         <button class="btn" id="btnCancelUpdate" hidden>Отмена</button>
       </div>
     </div>
-    <div class="hint" id="about">Личный чат</div>
+    <div class="hint" id="about">CleanLink</div>
   </div>
 </div>
 
@@ -647,6 +671,17 @@
       <b>точку доступа</b> и подключите компьютер к ней: адрес телефона тогда не меняется.<br><br>
       <b>localchat.local</b> не зависит от сети, IP меняется при смене Wi-Fi.
     </div>
+  </div>
+</div>
+
+<!-- отправить: камера / альбом / файлы -->
+<div id="attachSheet" class="sheet-wrap" hidden>
+  <div class="scrim" data-aclose="1"></div>
+  <div class="sheet">
+    <h3>Отправить <button class="x" data-aclose="1" aria-label="Закрыть">×</button></h3>
+    <button class="btn" id="atCamera" style="width:100%;margin-top:6px">📷 Камера</button>
+    <button class="btn" id="atGallery" style="width:100%;margin-top:8px">🖼 Альбом</button>
+    <button class="btn" id="atFiles" style="width:100%;margin-top:8px">📎 Файлы</button>
   </div>
 </div>
 
@@ -1472,7 +1507,7 @@ async function poll(){
         r.messages.forEach(m => renderMessage(m));
         if (wasNear) scrollBottom(true); else $("#toBottom").classList.add("on");
         if (document.visibilityState === "hidden") {
-          document.title = "• Личный чат";
+          document.title = "• CleanLink";
         }
       }
       if (typeof r.last === "number" && r.last > S.last) S.last = r.last;
@@ -1498,9 +1533,9 @@ function renderInfo(){
   $("#sub").textContent = info.name + " · " + ipUrl.replace(/^https?:\/\//, "");
   $("#rowFolder").hidden = !info.can_open_folder;
   if (NATIVE) {
-    $("#about").textContent = "Заметки и чат · на телефоне заметок: " + N.meta.length;
+    $("#about").textContent = "CleanLink · на телефоне заметок: " + N.meta.length;
   } else {
-    $("#about").textContent = "Личный чат " + info.version + " · заметок: " + N.meta.length;
+    $("#about").textContent = "CleanLink " + info.version + " · заметок: " + N.meta.length;
   }
   const urls = $("#urls");
   urls.innerHTML = "";
@@ -1592,16 +1627,42 @@ function drawQr(){
 /* ---------- вид, чаты и шторка ---------- */
 let VIEW = "chat";
 const C = { id: LS.get("lc.chat", "main"), name: "", list: [] };
+// в браузере на широком экране шторка закреплена слева
+const DOCKED = !NATIVE && window.innerWidth >= 760;
+if (DOCKED) document.body.classList.add("docked");
+
+// адрес новостей (уточняется)
+const NEWS_URL = "https://i-lednev.github.io/mbnp/";
+let newsLoaded = false;
 
 function chatName(id){ const c = C.list.find(x => x.id === id); return c ? c.name : ""; }
-function openDrawer(){ renderChats(); loadChats(); $("#drawer").classList.add("on"); }
-function closeDrawer(){ $("#drawer").classList.remove("on"); }
+function openDrawer(){
+  if (DOCKED) return;
+  renderChats(); loadChats();
+  $("#drawer").classList.add("on");
+}
+function closeDrawer(){
+  if (DOCKED) return;
+  $("#drawer").classList.remove("on");
+}
+
+function updateDrawerActive(){
+  $("#dNotes").classList.toggle("on", VIEW === "notes");
+  $("#dNews").classList.toggle("on", VIEW === "news");
+}
 
 function updateHeader(){
+  updateDrawerActive();
   if (VIEW === "notes") {
     $("#titleText").textContent = "Заметки";
     $("#dot").style.display = "none";
     $("#sub").textContent = N.meta.length ? ("на этом устройстве: " + N.meta.length) : "пока пусто";
+    return;
+  }
+  if (VIEW === "news") {
+    $("#titleText").textContent = "Новости";
+    $("#dot").style.display = "none";
+    $("#sub").textContent = "MBNP";
     return;
   }
   $("#dot").style.display = "";
@@ -1619,19 +1680,27 @@ function setView(v){
   VIEW = v;
   $("#chatView").hidden = v !== "chat";
   $("#notesView").hidden = v !== "notes";
+  $("#newsView").hidden = v !== "news";
   $("#chatBtns").hidden = v !== "chat";
   $("#notesBtns").hidden = v !== "notes";
   $("#composer").hidden = v !== "chat";
   if (v === "chat") {
     if (NATIVE && !S.connected) showConnectPanel(); else hideConnectPanel();
     setTimeout(() => scrollBottom(true), 30);
-  } else {
+  } else if (v === "notes") {
     $("#connectPanel").hidden = true;
     feed.style.display = "";
     loadNotes();
   }
   $("#toBottom").classList.toggle("on", v === "chat" && !nearBottom() && !!feed.querySelector(".msg"));
   updateHeader();
+}
+
+function openNews(){
+  setView("news");
+  if (newsLoaded) return;
+  newsLoaded = true;
+  $("#newsFrame").src = NEWS_URL;
 }
 
 async function loadChats(){
@@ -1744,7 +1813,30 @@ ta.addEventListener("paste", (e) => {
   const files = e.clipboardData && e.clipboardData.files;
   if (files && files.length) { e.preventDefault(); queueUploads(files); }
 });
-$("#btnAttach").addEventListener("click", () => $("#filePicker").click());
+function openAttach(){
+  if (!NATIVE) { $("#filePicker").click(); return; }
+  $("#attachSheet").hidden = false;
+}
+$("#btnAttach").addEventListener("click", openAttach);
+$("#atCamera").addEventListener("click", () => {
+  $("#attachSheet").hidden = true;
+  try { Native.pickCamera(C.id, S.id, S.name); } catch(e){ toast("Камера недоступна"); }
+});
+$("#atGallery").addEventListener("click", () => {
+  $("#attachSheet").hidden = true;
+  try { Native.pickGallery(C.id, S.id, S.name); } catch(e){ toast("Альбом недоступен"); }
+});
+$("#atFiles").addEventListener("click", () => {
+  $("#attachSheet").hidden = true;
+  $("#filePicker").click();
+});
+document.querySelectorAll("[data-aclose]").forEach(el => el.addEventListener("click", () => { $("#attachSheet").hidden = true; }));
+window.onNativeUploaded = function(ok){
+  if (!ok) return;
+  toast("Отправлено");
+  pollNow();
+  scrollBottom(true);
+};
 $("#filePicker").addEventListener("change", (e) => { queueUploads(e.target.files); e.target.value = ""; });
 $("#btnMenu").addEventListener("click", () => openSheet("sheet"));
 $("#btnQr").addEventListener("click", () => openSheet("qr"));
@@ -1894,7 +1986,7 @@ window.onUpdateError = function(m){
 
 window.onUpdateNeedPermission = function(){
   updBusy = false;
-  $("#updState").textContent = "Разрешите установку из «Заметки и чат», вернитесь назад и нажмите «Скачать и установить» ещё раз.";
+  $("#updState").textContent = "Разрешите установку из «CleanLink», вернитесь назад и нажмите «Скачать и установить» ещё раз.";
   $("#btnCancelUpdate").hidden = true;
   $("#btnDoUpdate").disabled = false;
 };
@@ -1922,6 +2014,27 @@ $("#btnDrawer").addEventListener("click", openDrawer);
 document.querySelectorAll("[data-dclose]").forEach(el => el.addEventListener("click", closeDrawer));
 $("#dNew").addEventListener("click", newChat);
 $("#dNotes").addEventListener("click", () => { setView("notes"); closeDrawer(); });
+$("#dNews").addEventListener("click", () => { openNews(); closeDrawer(); });
+$("#newsOpenExt").addEventListener("click", () => goUrl(NEWS_URL));
+
+/* свайп от левого края — открыть шторку, свайп влево в шторке — закрыть */
+let swipe = null;
+document.addEventListener("touchstart", (e) => {
+  if (DOCKED || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const isOpen = $("#drawer").classList.contains("on");
+  if (!isOpen && t.clientX <= 28) swipe = { x: t.clientX, y: t.clientY, dir: "open" };
+  else if (isOpen && t.clientX < 300) swipe = { x: t.clientX, y: t.clientY, dir: "close" };
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (!swipe) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipe.x;
+  const dy = Math.abs(t.clientY - swipe.y);
+  if (swipe.dir === "open" && dx > 55 && dy < 90) openDrawer();
+  if (swipe.dir === "close" && dx < -55 && dy < 90) closeDrawer();
+  swipe = null;
+}, { passive: true });
 $("#btnNewNote").addEventListener("click", newNote);
 $("#noteSearch").addEventListener("input", (e) => { N.filter = e.target.value; renderNotes(); });
 $("#edTitle").addEventListener("input", scheduleSave);
@@ -2034,7 +2147,7 @@ document.addEventListener("paste", (e) => {
   if (text && VIEW === "chat") { e.preventDefault(); ta.value += text; autosize(); updateSend(); ta.focus(); }
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") { document.title = "Личный чат"; pollNow(); }
+  if (document.visibilityState === "visible") { document.title = "CleanLink"; pollNow(); }
 });
 window.addEventListener("online", () => pollNow());
 
@@ -2135,6 +2248,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
 /* системная кнопка «назад» на Android */
 window.onAndroidBack = function(){
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
+  if (!$("#attachSheet").hidden) { $("#attachSheet").hidden = true; return true; }
   if ($("#drawer").classList.contains("on")) { closeDrawer(); return true; }
   if (!$("#connInfo").hidden) { $("#connInfo").hidden = true; return true; }
   if (!$("#editor").hidden) { closeEditor(); return true; }

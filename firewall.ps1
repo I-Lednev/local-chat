@@ -14,11 +14,11 @@ try {
     if ($cfg.port) { $port = [int]$cfg.port }
 } catch { }
 
-$rule = "Личный чат (входящие TCP $port)"
+$rule = "CleanLink (входящие TCP $port)"
 Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $rule -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Any | Out-Null
 
-$ruleUdp = "Личный чат (автопоиск UDP 8099)"
+$ruleUdp = "CleanLink (автопоиск UDP 8099)"
 Remove-NetFirewallRule -DisplayName $ruleUdp -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $ruleUdp -Direction Inbound -Action Allow -Protocol UDP -LocalPort 8099 -Profile Any | Out-Null
 

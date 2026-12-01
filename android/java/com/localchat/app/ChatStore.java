@@ -38,7 +38,7 @@ public class ChatStore {
         load();
         synchronized (lock) {
             if (chats.isEmpty()) {
-                chats.add(makeChat("main", "Личный чат"));
+                chats.add(makeChat("main", "Общий чат"));
                 writeLocked();
             }
         }
@@ -218,7 +218,7 @@ public class ChatStore {
                     removed.add(list.remove(i));
                 }
             }
-            if (chats.isEmpty()) chats.add(makeChat("main", "Личный чат"));
+            if (chats.isEmpty()) chats.add(makeChat("main", "Общий чат"));
             epoch += 1;
             writeLocked();
             lock.notifyAll();

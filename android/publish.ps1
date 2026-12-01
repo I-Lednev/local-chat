@@ -62,7 +62,7 @@ $assets = @((Join-Path $out 'LocalChat.apk'), (Join-Path $out 'version.json'))
 if (-not $SkipPc) {
     $pcDir = Join-Path $out 'pc'
     New-Item -ItemType Directory -Force $pcDir | Out-Null
-    Copy-Item (Join-Path $root 'Личный чат.exe') $pcDir
+    Copy-Item (Join-Path $root 'CleanLink.exe') $pcDir
     Copy-Item (Join-Path $root 'server.py') $pcDir
     Copy-Item (Join-Path $root 'config.json') $pcDir
     Copy-Item (Join-Path $root 'README.md') $pcDir

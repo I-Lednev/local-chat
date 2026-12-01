@@ -247,13 +247,13 @@ Invoke-Tool (Join-Path $bt 'apksigner.bat') @('verify', (Join-Path $work 'app.ap
 
 $apkOut = Join-Path $proj 'localchat.apk'
 Copy-Item (Join-Path $work 'app.apk') $apkOut -Force
-Copy-Item (Join-Path $work 'app.apk') (Join-Path $root 'Заметки и чат.apk') -Force
+Copy-Item (Join-Path $work 'app.apk') (Join-Path $root 'CleanLink.apk') -Force
 Copy-Item (Join-Path $work 'app.apk') (Join-Path $root 'localchat.apk') -Force
 
 $size = [math]::Round((Get-Item $apkOut).Length / 1KB)
 Write-Host ""
 Write-Host "  Готово: $apkOut ($size КБ)" -ForegroundColor Green
-Write-Host "  Копия:  $(Join-Path $root 'Заметки и чат.apk')" -ForegroundColor Green
+Write-Host "  Копия:  $(Join-Path $root 'CleanLink.apk')" -ForegroundColor Green
 
 if ($Install) {
     $adb = Join-Path $Sdk 'platform-tools\adb.exe'
@@ -267,6 +267,6 @@ if ($Install) {
         exit 1
     }
     Invoke-Tool $adb @('install', '-r', $apkOut) 'adb install' | ForEach-Object { Write-Host $_ }
-    Write-Host "  Установлено. Ищите на телефоне «Заметки и чат»." -ForegroundColor Green
+    Write-Host "  Установлено. Ищите на телефоне «CleanLink»." -ForegroundColor Green
 }
 Write-Host ""
