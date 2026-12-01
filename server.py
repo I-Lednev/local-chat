@@ -10,7 +10,9 @@ CleanLink — обмен ссылками и файлами между устр�
 """
 
 import argparse
+import base64
 import getpass
+import hashlib
 import json
 import mimetypes
 import os
@@ -26,6 +28,7 @@ import time
 import uuid
 import webbrowser
 from email.utils import formatdate
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
@@ -37,6 +40,7 @@ LOG_PATH = os.path.join(DATA_DIR, "messages.json")
 NOTES_PATH = os.path.join(DATA_DIR, "notes.json")
 WEB_DIR = os.path.join(APP_DIR, "web")
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
+ACCOUNTS_PATH = os.path.join(DATA_DIR, "accounts.json")
 
 MAX_TEXT = 20000
 MAX_NOTE = 2 * 1024 * 1024
@@ -59,6 +63,7 @@ def load_config():
         "pin": "",
         "max_upload_mb": 4096,
         "public_url": "",
+        "auth": False,
     }
     try:
         with open(CONFIG_PATH, "r", encoding="utf-8-sig") as f:
@@ -122,6 +127,261 @@ def local_ips():
     return sorted(good, key=lambda ip: (rank(ip), ip))
 
 
+# ------------------------------------------------------------------ аккаунты
+
+SESSION_TTL = 90 * 24 * 3600
+LOGIN_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+
+
+def _b64e(data):
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def _b64d(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def hash_password(password):
+    salt = secrets.token_bytes(16)
+    iterations = 200_000
+    digest = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt, iterations)
+    return "pbkdf2_sha256$%d$%s$%s" % (iterations, _b64e(salt), _b64e(digest))
+
+
+def verify_password(password, stored):
+    try:
+        algo, iterations, salt, digest = str(stored).split("$")
+        if algo != "pbkdf2_sha256":
+            return False
+        got = hashlib.pbkdf2_hmac(
+            "sha256", str(password).encode("utf-8"), _b64d(salt), int(iterations)
+        )
+        return secrets.compare_digest(_b64e(got), digest)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _token_key(token):
+    return hashlib.sha256(str(token).encode("utf-8")).hexdigest()
+
+
+class Accounts:
+    """Аккаунты, одноразовые инвайты и сессии (data/accounts.json)."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.RLock()
+        self.accounts = []
+        self.invites = []
+        self.sessions = {}
+        self._load()
+
+    def _load(self):
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self.accounts = data.get("accounts", []) or []
+            self.invites = data.get("invites", []) or []
+            self.sessions = data.get("sessions", {}) or {}
+        except FileNotFoundError:
+            pass
+        except Exception as exc:  # noqa: BLE001
+            print("[!] accounts.json не прочитан:", exc)
+        self._prune()
+
+    def _save(self):
+        payload = {
+            "accounts": self.accounts,
+            "invites": self.invites,
+            "sessions": self.sessions,
+        }
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, self.path)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+
+    def _prune(self):
+        now = int(time.time())
+        for key in list(self.sessions.keys()):
+            if now - int(self.sessions[key].get("created", 0)) > SESSION_TTL:
+                self.sessions.pop(key, None)
+
+    @staticmethod
+    def public(acc):
+        if not acc:
+            return None
+        return {
+            "id": acc.get("id"),
+            "login": acc.get("login"),
+            "name": acc.get("name") or acc.get("login"),
+            "role": acc.get("role", "user"),
+        }
+
+    def has_accounts(self):
+        with self.lock:
+            return bool(self.accounts)
+
+    def by_login(self, login):
+        login = str(login or "").strip().lower()
+        with self.lock:
+            for acc in self.accounts:
+                if str(acc.get("login", "")).lower() == login:
+                    return acc
+        return None
+
+    def by_id(self, aid):
+        with self.lock:
+            for acc in self.accounts:
+                if acc.get("id") == aid:
+                    return acc
+        return None
+
+    def create(self, login, password, name="", role="user"):
+        login = str(login or "").strip()
+        if not LOGIN_RE.match(login):
+            raise ValueError("логин: 3–32 символа, латиница, цифры, точка, дефис или _")
+        if len(str(password or "")) < 8:
+            raise ValueError("пароль должен быть не короче 8 символов")
+        with self.lock:
+            if self.by_login(login):
+                raise ValueError("такой логин уже занят")
+            acc = {
+                "id": "a" + uuid.uuid4().hex[:12],
+                "login": login,
+                "name": (str(name or "").strip() or login)[:40],
+                "role": "admin" if role == "admin" else "user",
+                "hash": hash_password(password),
+                "created": int(time.time()),
+            }
+            self.accounts.append(acc)
+            self._save()
+            return acc
+
+    def verify(self, login, password):
+        acc = self.by_login(login)
+        if not acc or acc.get("disabled"):
+            return None
+        if not verify_password(password, acc.get("hash", "")):
+            return None
+        return acc
+
+    def set_password(self, aid, password):
+        with self.lock:
+            acc = self.by_id(aid)
+            if not acc:
+                return None
+            if len(str(password or "")) < 8:
+                raise ValueError("пароль должен быть не короче 8 символов")
+            acc["hash"] = hash_password(password)
+            self._save()
+            return acc
+
+    def new_session(self, aid):
+        token = secrets.token_urlsafe(32)
+        with self.lock:
+            self.sessions[_token_key(token)] = {
+                "account": aid,
+                "created": int(time.time()),
+            }
+            self._prune()
+            self._save()
+        return token
+
+    def session(self, token):
+        if not token:
+            return None
+        with self.lock:
+            sess = self.sessions.get(_token_key(token))
+            if not sess:
+                return None
+            if time.time() - int(sess.get("created", 0)) > SESSION_TTL:
+                self.sessions.pop(_token_key(token), None)
+                self._save()
+                return None
+            acc = self.by_id(sess.get("account"))
+            if not acc or acc.get("disabled"):
+                return None
+            return acc
+
+    def logout(self, token):
+        if not token:
+            return
+        with self.lock:
+            if self.sessions.pop(_token_key(token), None) is not None:
+                self._save()
+
+    def create_invite(self, by_id, note=""):
+        code = secrets.token_urlsafe(12)
+        with self.lock:
+            self.invites.append({
+                "code": code,
+                "created": int(time.time()),
+                "by": by_id or "",
+                "usedBy": "",
+                "usedAt": 0,
+                "note": str(note or "")[:80],
+            })
+            self._save()
+            return code
+
+    def invites_for(self, is_admin=True):
+        with self.lock:
+            out = []
+            for inv in self.invites:
+                out.append({
+                    "code": inv.get("code"),
+                    "created": inv.get("created", 0),
+                    "used": bool(inv.get("usedBy")),
+                    "usedBy": inv.get("usedBy", ""),
+                    "note": inv.get("note", ""),
+                })
+            out.sort(key=lambda x: -int(x.get("created", 0)))
+            return out
+
+    def register(self, code, login, password, name=""):
+        code = str(code or "").strip()
+        with self.lock:
+            inv = None
+            for item in self.invites:
+                if item.get("code") == code:
+                    inv = item
+                    break
+            if not inv or inv.get("usedBy"):
+                raise ValueError("приглашение не найдено или уже использовано")
+            acc = self.create(login, password, name, "user")
+            inv["usedBy"] = acc["id"]
+            inv["usedAt"] = int(time.time())
+            self._save()
+            return acc
+
+    def list_accounts(self):
+        with self.lock:
+            out = []
+            for acc in self.accounts:
+                out.append({
+                    "id": acc.get("id"),
+                    "login": acc.get("login"),
+                    "name": acc.get("name"),
+                    "role": acc.get("role", "user"),
+                    "created": acc.get("created", 0),
+                    "disabled": bool(acc.get("disabled")),
+                })
+            return out
+
+    def set_disabled(self, aid, disabled):
+        with self.lock:
+            acc = self.by_id(aid)
+            if not acc:
+                return None
+            acc["disabled"] = bool(disabled)
+            self._save()
+            return acc
+
+
 # ------------------------------------------------------------------ хранилище
 
 
@@ -136,7 +396,7 @@ class Store:
         self.epoch = 1
         os.makedirs(FILES_DIR, exist_ok=True)
         self._load()
-        if not self.chats:
+        if not self.chats and not (CFG and CFG.get("auth")):
             self.chats = [{"id": "main", "name": "Общий чат", "created": int(time.time() * 1000)}]
             with self.cond:
                 self._save_locked()
@@ -171,10 +431,12 @@ class Store:
 
     # --- чаты ---------------------------------------------------------
 
-    def chat_list(self):
+    def chat_list(self, owner=""):
         with self.cond:
             out = []
             for c in self.chats:
+                if owner and c.get("owner") != owner:
+                    continue
                 msgs = [m for m in self.messages if m.get("chat") == c["id"]]
                 last = max([int(m.get("ts", 0)) for m in msgs], default=0)
                 out.append(
@@ -189,19 +451,20 @@ class Store:
             out.sort(key=lambda x: -(x["last"] or x["created"]))
             return out
 
-    def get_chat(self, cid):
+    def get_chat(self, cid, owner=""):
         with self.cond:
             for c in self.chats:
-                if c["id"] == cid:
+                if c["id"] == cid and (not owner or c.get("owner") == owner):
                     return dict(c)
         return None
 
-    def add_chat(self, name):
+    def add_chat(self, name, owner=""):
         with self.cond:
             chat = {
                 "id": "c" + uuid.uuid4().hex[:10],
                 "name": (str(name or "").strip() or "Новый чат")[:60],
                 "created": int(time.time() * 1000),
+                "owner": owner or "",
             }
             self.chats.append(chat)
             self.epoch += 1
@@ -209,10 +472,10 @@ class Store:
             self.cond.notify_all()
             return dict(chat)
 
-    def rename_chat(self, cid, name):
+    def rename_chat(self, cid, name, owner=""):
         with self.cond:
             for c in self.chats:
-                if c["id"] == cid:
+                if c["id"] == cid and (not owner or c.get("owner") == owner):
                     c["name"] = (str(name or "").strip() or c["name"])[:60]
                     self.epoch += 1
                     self._save_locked()
@@ -220,11 +483,11 @@ class Store:
                     return dict(c)
         return None
 
-    def delete_chat(self, cid):
+    def delete_chat(self, cid, owner=""):
         with self.cond:
             chat = None
             for c in list(self.chats):
-                if c["id"] == cid:
+                if c["id"] == cid and (not owner or c.get("owner") == owner):
                     chat = c
                     self.chats.remove(c)
                     break
@@ -232,18 +495,18 @@ class Store:
                 return None
             removed = [m for m in self.messages if m.get("chat") == cid]
             self.messages = [m for m in self.messages if m.get("chat") != cid]
-            if not self.chats:
+            if not self.chats and not owner:
                 self.chats = [{"id": "main", "name": "Общий чат", "created": int(time.time() * 1000)}]
             self.epoch += 1
             self._save_locked()
             self.cond.notify_all()
             return removed
 
-    def ensure_token(self, cid):
+    def ensure_token(self, cid, owner=""):
         """Новое одноразовое приглашение в чат."""
         with self.cond:
             for c in self.chats:
-                if c["id"] == cid:
+                if c["id"] == cid and (not owner or c.get("owner") == owner):
                     now = int(time.time() * 1000)
                     ttl = 3_600_000
                     guests = [
@@ -294,12 +557,12 @@ class Store:
                     return {"id": c["id"], "name": c.get("name", "Чат")}, "ok"
         return None, None
 
-    def guests(self, cid):
+    def guests(self, cid, owner=""):
         now = int(time.time() * 1000)
         out = []
         with self.cond:
             for c in self.chats:
-                if c["id"] != cid:
+                if c["id"] != cid or (owner and c.get("owner") != owner):
                     continue
                 for g in c.get("guests", []):
                     if not g.get("deviceId") or g.get("deviceId") in ("unknown", "x"):
@@ -314,10 +577,10 @@ class Store:
         out.sort(key=lambda x: -x["last"])
         return out
 
-    def remove_guest(self, cid, device_id):
+    def remove_guest(self, cid, device_id, owner=""):
         with self.cond:
             for c in self.chats:
-                if c["id"] != cid:
+                if c["id"] != cid or (owner and c.get("owner") != owner):
                     continue
                 for g in c.get("guests", []):
                     if g.get("deviceId") == device_id:
@@ -341,7 +604,9 @@ class Store:
             self.cond.notify_all()
             return msg
 
-    def poll(self, since, epoch, timeout, chat="main"):
+    def poll(self, since, epoch, timeout, chat="main", owner=""):
+        if owner and not self.get_chat(chat, owner):
+            return self.epoch, []
         with self.cond:
             if epoch != self.epoch:
                 return self.epoch, [m for m in self.messages if m.get("chat") == chat]
@@ -515,6 +780,9 @@ STORE = None
 CFG = None
 NOTES = None
 SYNC = None
+ACCOUNTS = None
+LOGIN_FAILS = {}
+LOGIN_LOCK = threading.Lock()
 
 
 # -------------------------------------------------------------------- сервер
@@ -603,12 +871,91 @@ class Handler(BaseHTTPRequestHandler):
         host = self.client_address[0]
         return host in ("127.0.0.1", "::1") or host == self.connection.getsockname()[0]
 
+    def _client_addr(self):
+        """Реальный IP за nginx (X-Real-IP доверяем только локальному прокси)."""
+        if self._is_local():
+            real = (self.headers.get("X-Real-IP", "") or "").strip()
+            if not real:
+                fwd = self.headers.get("X-Forwarded-For", "") or ""
+                real = fwd.split(",")[0].strip()
+            if real:
+                return real[:60]
+        return self.client_address[0]
+
+    # --- аккаунты -------------------------------------------------------
+
+    def _cookie_token(self):
+        raw = self.headers.get("Cookie", "")
+        if not raw:
+            return ""
+        try:
+            cookie = SimpleCookie()
+            cookie.load(raw)
+            morsel = cookie.get("cl_session")
+            return morsel.value if morsel else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _bearer_token(self):
+        raw = self.headers.get("Authorization", "")
+        if raw.lower().startswith("bearer "):
+            return raw[7:].strip()
+        return ""
+
+    def _current_account(self):
+        if not CFG.get("auth") or ACCOUNTS is None:
+            return None
+        token = self._cookie_token() or self._bearer_token()
+        return ACCOUNTS.session(token) if token else None
+
+    def _account_id(self):
+        acc = getattr(self, "account", None)
+        return acc["id"] if acc else ""
+
+    def _auth_guard(self, path, method):
+        self.account = None
+        if not CFG.get("auth") or ACCOUNTS is None:
+            return None
+        if getattr(self, "guest", None):
+            return None
+        if path.startswith("/api/auth/"):
+            return None
+        if not (path.startswith("/api/") or path.startswith("/files/")):
+            return None
+        acc = self._current_account()
+        if acc:
+            self.account = acc
+            return acc
+        self._err(401, "нужен вход")
+        return "deny"
+
+    def _set_session_cookie(self, token):
+        secure = self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+        value = "cl_session=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d" % (token, SESSION_TTL)
+        if secure:
+            value += "; Secure"
+        self._extra_headers = getattr(self, "_extra_headers", [])
+        self._extra_headers.append(("Set-Cookie", value))
+
+    def _clear_session_cookie(self):
+        self._extra_headers = getattr(self, "_extra_headers", [])
+        self._extra_headers.append(
+            ("Set-Cookie", "cl_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+        )
+
+    def _login_response(self, acc):
+        token = ACCOUNTS.new_session(acc["id"])
+        self._set_session_cookie(token)
+        return self._json({"ok": True, "token": token, "account": Accounts.public(acc)})
+
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in getattr(self, "_extra_headers", []):
+            self.send_header(name, value)
         self.end_headers()
         self._write(body)
 
@@ -729,11 +1076,31 @@ class Handler(BaseHTTPRequestHandler):
         return g
 
     def _route_get(self, head=False):
+        self._extra_headers = []
         url = urlsplit(self.path)
         path = url.path
         qs = parse_qs(url.query)
         if self._guest_guard(path, "GET") == "deny":
             return
+        if self._auth_guard(path, "GET") == "deny":
+            return
+
+        if path == "/api/auth/me":
+            acc = self._current_account()
+            if not acc:
+                return self._err(401, "нужен вход")
+            self.account = acc
+            return self._json({"account": Accounts.public(acc), "auth": True})
+
+        if path == "/api/admin/invites":
+            if not getattr(self, "account", None) or self.account.get("role") != "admin":
+                return self._err(403, "только для администратора")
+            return self._json({"invites": ACCOUNTS.invites_for()})
+
+        if path == "/api/admin/accounts":
+            if not getattr(self, "account", None) or self.account.get("role") != "admin":
+                return self._err(403, "только для администратора")
+            return self._json({"accounts": ACCOUNTS.list_accounts()})
 
         if path == "/api/info":
             if not self._pin_ok():
@@ -755,6 +1122,8 @@ class Handler(BaseHTTPRequestHandler):
                 "user": self._host_user(),
                 "host": platform.node()[:60],
                 "max_upload_mb": CFG.get("max_upload_mb", 4096),
+                "cloud": bool(CFG.get("auth")),
+                "account": Accounts.public(getattr(self, "account", None)),
             }
             if g:
                 info["role"] = "guest"
@@ -779,18 +1148,24 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 wait = 20
             wait = max(0.0, min(wait, 30.0))
-            epoch, msgs = STORE.poll(
-                since, epoch, wait,
-                getattr(self, "guest", None)["id"] if getattr(self, "guest", None)
-                else (qs.get("chat") or ["main"])[0],
-            )
+            owner = self._account_id()
+            chat = (getattr(self, "guest", None)["id"] if getattr(self, "guest", None)
+                    else (qs.get("chat") or [""])[0])
+            if not chat and not CFG.get("auth"):
+                chat = "main"
+            if not chat:
+                return self._err(400, "не указан чат")
+            if owner and not STORE.get_chat(chat, owner):
+                return self._err(404, "нет такого чата")
+            epoch, msgs = STORE.poll(since, epoch, wait, chat, owner)
             return self._json({"epoch": epoch, "last": STORE.seq, "messages": msgs})
 
         if path == "/api/chats":
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             g = getattr(self, "guest", None)
-            chats = STORE.chat_list()
+            owner = self._account_id()
+            chats = STORE.chat_list(owner)
             if g:
                 chats = [c for c in chats if c["id"] == g["id"]]
             return self._json({"chats": chats})
@@ -799,19 +1174,28 @@ class Handler(BaseHTTPRequestHandler):
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             cid = unquote(path[len("/api/chats/"):-len("/guests")])
-            return self._json({"guests": STORE.guests(cid)})
+            owner = self._account_id()
+            if owner and not STORE.get_chat(cid, owner):
+                return self._err(404, "нет такого чата")
+            return self._json({"guests": STORE.guests(cid, owner)})
 
         if path == "/api/notes":
+            if CFG.get("auth"):
+                return self._err(403, "заметки доступны только на телефоне")
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             return self._json({"notes": NOTES.meta()})
 
         if path == "/api/notes/export":
+            if CFG.get("auth"):
+                return self._err(403, "заметки доступны только на телефоне")
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             return self._json({"notes": NOTES.export()})
 
         if path.startswith("/api/notes/") and len(path) > 11:
+            if CFG.get("auth"):
+                return self._err(403, "заметки доступны только на телефоне")
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             nid = Notes.clean_id(unquote(path[11:].split("/")[0]))
@@ -821,6 +1205,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(note)
 
         if path == "/api/sync/ask":
+            if CFG.get("auth"):
+                return self._err(403, "синхронизация заметок доступна только в локальной сети")
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             return self._json(SYNC.consume())
@@ -941,6 +1327,9 @@ class Handler(BaseHTTPRequestHandler):
         g = getattr(self, "guest", None)
         if g and msg.get("chat") != g["id"]:
             return self._err(404, "файл не найден")
+        owner = self._account_id()
+        if owner and not STORE.get_chat(msg.get("chat", ""), owner):
+            return self._err(404, "файл не найден")
         info = msg.get("file") or {}
         path = os.path.join(FILES_DIR, info.get("stored", ""))
         if not info.get("stored") or not os.path.isfile(path):
@@ -979,16 +1368,90 @@ class Handler(BaseHTTPRequestHandler):
         return length
 
     def _route_post(self):
+        self._extra_headers = []
         path = urlsplit(self.path).path
         qs = parse_qs(urlsplit(self.path).query)
         if self._guest_guard(path, "POST") == "deny":
             return
+        if self._auth_guard(path, "POST") == "deny":
+            return
+
+        if path == "/api/auth/login":
+            ip = self._client_addr()
+            with LOGIN_LOCK:
+                rec = LOGIN_FAILS.get(ip)
+                if rec and rec[0] >= 5 and time.time() < rec[1]:
+                    return self._err(429, "слишком много попыток, подождите 5 минут")
+            data = self._read_json(64 * 1024) or {}
+            acc = ACCOUNTS.verify(data.get("login", ""), data.get("password", ""))
+            if not acc:
+                with LOGIN_LOCK:
+                    count, until = LOGIN_FAILS.get(ip, (0, 0.0))
+                    if time.time() >= until:
+                        count = 0
+                    count += 1
+                    LOGIN_FAILS[ip] = (count, time.time() + 300 if count >= 5 else until)
+                return self._err(401, "неверный логин или пароль")
+            with LOGIN_LOCK:
+                LOGIN_FAILS.pop(ip, None)
+            return self._login_response(acc)
+
+        if path == "/api/auth/register":
+            data = self._read_json(64 * 1024) or {}
+            try:
+                acc = ACCOUNTS.register(
+                    data.get("invite", ""), data.get("login", ""),
+                    data.get("password", ""), data.get("name", ""),
+                )
+            except ValueError as exc:
+                return self._err(400, str(exc))
+            STORE.add_chat("Мой чат", acc["id"])
+            return self._login_response(acc)
+
+        if path == "/api/auth/logout":
+            token = self._cookie_token() or self._bearer_token()
+            ACCOUNTS.logout(token)
+            self._clear_session_cookie()
+            return self._json({"ok": True})
+
+        if path == "/api/auth/password":
+            if not getattr(self, "account", None):
+                return self._err(401, "нужен вход")
+            data = self._read_json(64 * 1024) or {}
+            if not ACCOUNTS.verify(self.account["login"], data.get("old", "")):
+                return self._err(403, "старый пароль неверен")
+            try:
+                ACCOUNTS.set_password(self.account["id"], data.get("new", ""))
+            except ValueError as exc:
+                return self._err(400, str(exc))
+            return self._json({"ok": True})
+
+        if path == "/api/admin/invites":
+            if not getattr(self, "account", None) or self.account.get("role") != "admin":
+                return self._err(403, "только для администратора")
+            data = self._read_json(64 * 1024) or {}
+            code = ACCOUNTS.create_invite(self.account["id"], data.get("note", ""))
+            base = str(CFG.get("public_url") or "").strip().rstrip("/")
+            if not base:
+                proto = self.headers.get("X-Forwarded-Proto", "http")
+                base = "%s://%s" % (proto, self.headers.get("Host", "localhost"))
+            return self._json({"code": code, "url": base + "/?invite=" + quote(code)})
+
+        if path.startswith("/api/admin/accounts/"):
+            if not getattr(self, "account", None) or self.account.get("role") != "admin":
+                return self._err(403, "только для администратора")
+            rest = path[len("/api/admin/accounts/"):]
+            aid = unquote(rest.split("/")[0])
+            data = self._read_json(64 * 1024) or {}
+            if not ACCOUNTS.set_disabled(aid, bool(data.get("disabled"))):
+                return self._err(404, "аккаунт не найден")
+            return self._json({"ok": True})
 
         if path.startswith("/api/chats/") and path.endswith("/share"):
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             cid = unquote(path[len("/api/chats/"):-len("/share")])
-            tok = STORE.ensure_token(cid)
+            tok = STORE.ensure_token(cid, self._account_id())
             if not tok:
                 return self._err(404, "нет такого чата")
             return self._json({"token": tok, "chatId": cid})
@@ -1006,9 +1469,17 @@ class Handler(BaseHTTPRequestHandler):
             text = str(data.get("text", ""))[:MAX_TEXT]
             if not text.strip():
                 return self._err(400, "пустое сообщение")
-            chat = getattr(self, "guest", None)["id"] if getattr(self, "guest", None) else str(data.get("chat") or "main")
-            if not STORE.get_chat(chat):
-                chat = "main"
+            owner = self._account_id()
+            if getattr(self, "guest", None):
+                chat = self.guest["id"]
+            else:
+                chat = str(data.get("chat") or ("" if CFG.get("auth") else "main"))
+                if not chat:
+                    return self._err(400, "не указан чат")
+                if not STORE.get_chat(chat, owner):
+                    if CFG.get("auth"):
+                        return self._err(404, "нет такого чата")
+                    chat = "main"
             msg = STORE.add(
                 {
                     "chat": chat,
@@ -1036,6 +1507,10 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:  # noqa: BLE001
                     body = {}
                 chat = str(body.get("chat") or "")
+            owner = self._account_id()
+            if owner:
+                if not chat or not STORE.get_chat(chat, owner):
+                    return self._err(404, "нет такого чата")
             old = STORE.clear(chat or None)
             for m in old:
                 if m.get("kind") == "file":
@@ -1052,11 +1527,13 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_json()
             if not isinstance(data, dict):
                 return self._err(400, "плохой JSON")
-            chat = STORE.add_chat(data.get("name"))
+            chat = STORE.add_chat(data.get("name"), self._account_id())
             print("[%s] новый чат: %s" % (time.strftime("%H:%M"), chat["name"]))
             return self._json(chat)
 
         if path == "/api/open-folder":
+            if CFG.get("auth"):
+                return self._err(403, "недоступно в облаке")
             if not self._is_local():
                 return self._err(403, "только с сервера")
             target = (qs.get("which") or ["files"])[0]
@@ -1068,6 +1545,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(500, str(exc))
 
         if path == "/api/notes":
+            if CFG.get("auth"):
+                return self._err(403, "заметки доступны только на телефоне")
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             data = self._read_json()
@@ -1078,6 +1557,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(note)
 
         if path == "/api/notes/import":
+            if CFG.get("auth"):
+                return self._err(403, "заметки доступны только на телефоне")
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             data = self._read_json(limit=64 * 1024 * 1024)
@@ -1091,6 +1572,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(res)
 
         if path == "/api/sync/ask":
+            if CFG.get("auth"):
+                return self._err(403, "синхронизация заметок доступна только в локальной сети")
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             SYNC.ask()
@@ -1104,6 +1587,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self._pin_ok():
             return self._err(401, "нужен PIN")
         qs = parse_qs(urlsplit(self.path).query)
+        owner = self._account_id()
+        if getattr(self, "guest", None):
+            chat = self.guest["id"]
+        else:
+            chat = (qs.get("chat") or [""])[0] or ("" if CFG.get("auth") else "main")
+            if not chat:
+                return self._err(400, "не указан чат")
+            if not STORE.get_chat(chat, owner):
+                if CFG.get("auth"):
+                    return self._err(404, "нет такого чата")
+                chat = "main"
         name = (qs.get("name") or [""])[0]
         try:
             name = unquote(name)
@@ -1152,8 +1646,7 @@ class Handler(BaseHTTPRequestHandler):
             {
                 "ts": int(time.time() * 1000),
                 "kind": "file",
-                "chat": getattr(self, "guest", None)["id"] if getattr(self, "guest", None)
-                else (parse_qs(urlsplit(self.path).query).get("chat") or ["main"])[0],
+                "chat": chat,
                 "from": self._client_name(),
                 "fromId": self._client_id(),
                 "fromInfo": self._from_info(),
@@ -1171,8 +1664,11 @@ class Handler(BaseHTTPRequestHandler):
     # --- PUT -------------------------------------------------------------
 
     def _route_put(self):
+        self._extra_headers = []
         path = urlsplit(self.path).path
         if self._guest_guard(path, "PUT") == "deny":
+            return
+        if self._auth_guard(path, "PUT") == "deny":
             return
         if path == "/api/upload":
             return self._do_upload()
@@ -1183,12 +1679,14 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_json()
             if not isinstance(data, dict):
                 return self._err(400, "плохой JSON")
-            chat = STORE.rename_chat(cid, data.get("name"))
+            chat = STORE.rename_chat(cid, data.get("name"), self._account_id())
             if not chat:
                 return self._err(404, "нет такого чата")
             return self._json(chat)
         if not path.startswith("/api/notes/"):
             return self._err(404, "не найдено")
+        if CFG.get("auth"):
+            return self._err(403, "заметки доступны только на телефоне")
         if not self._pin_ok():
             return self._err(401, "нужен PIN")
         nid = Notes.clean_id(unquote(path[11:].split("/")[0]))
@@ -1203,8 +1701,11 @@ class Handler(BaseHTTPRequestHandler):
     # --- DELETE ----------------------------------------------------------
 
     def _route_delete(self):
+        self._extra_headers = []
         path = urlsplit(self.path).path
         if self._guest_guard(path, "DELETE") == "deny":
+            return
+        if self._auth_guard(path, "DELETE") == "deny":
             return
         if not self._pin_ok():
             return self._err(401, "нужен PIN")
@@ -1214,14 +1715,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(401, "нужен PIN")
             rest = path[len("/api/chats/"):]
             cid, dev = rest.split("/guests/", 1)
-            ok = STORE.remove_guest(unquote(cid), unquote(dev))
+            owner = self._account_id()
+            ok = STORE.remove_guest(unquote(cid), unquote(dev), owner)
             if not ok:
                 return self._err(404, "гость не найден")
             return self._json({"ok": True})
 
         if path.startswith("/api/chats/"):
             cid = unquote(path[11:].split("/")[0])
-            removed = STORE.delete_chat(cid)
+            removed = STORE.delete_chat(cid, self._account_id())
             if removed is None:
                 return self._err(404, "нет такого чата")
             for m in removed:
@@ -1233,6 +1735,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True})
 
         if path.startswith("/api/notes/"):
+            if CFG.get("auth"):
+                return self._err(403, "заметки доступны только на телефоне")
             nid = Notes.clean_id(unquote(path[11:].split("/")[0]))
             note = NOTES.delete(nid) if nid else None
             if not note:
@@ -1245,6 +1749,10 @@ class Handler(BaseHTTPRequestHandler):
             mid = int(path.rsplit("/", 1)[1])
         except ValueError:
             return self._err(400, "плохой id")
+        found = STORE.get(mid)
+        owner = self._account_id()
+        if found and owner and not STORE.get_chat(found.get("chat", ""), owner):
+            return self._err(404, "нет такого сообщения")
         msg = STORE.delete(mid)
         if not msg:
             return self._err(404, "нет такого сообщения")
@@ -1360,7 +1868,7 @@ def wait_enter():
 
 
 def main():
-    global STORE, CFG, NOTES, SYNC
+    global STORE, CFG, NOTES, SYNC, ACCOUNTS
     setup_streams()
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -1373,6 +1881,10 @@ def main():
     ap.add_argument("--pin", default=None)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--create-user", default=None, metavar="LOGIN")
+    ap.add_argument("--password", default=None)
+    ap.add_argument("--admin", action="store_true")
+    ap.add_argument("--invite", action="store_true")
     args = ap.parse_args()
 
     CFG = load_config()
@@ -1382,10 +1894,50 @@ def main():
         CFG["name"] = args.name
     if args.pin is not None:
         CFG["pin"] = args.pin
+    os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(FILES_DIR, exist_ok=True)
     STORE = Store()
     NOTES = Notes()
     SYNC = SyncFlag()
+    ACCOUNTS = Accounts(ACCOUNTS_PATH)
+
+    if args.create_user:
+        login = args.create_user.strip()
+        password = args.password
+        if not password:
+            password = getpass.getpass("Пароль для %s: " % login)
+            again = getpass.getpass("Ещё раз: ")
+            if password != again:
+                print("[!] пароли не совпали")
+                return 1
+        try:
+            acc = ACCOUNTS.create(login, password, login, "admin" if args.admin else "user")
+        except ValueError as exc:
+            print("[!] %s" % exc)
+            return 1
+        if not STORE.chat_list(acc["id"]):
+            STORE.add_chat("Мой чат", acc["id"])
+        print("Создан аккаунт: %s (%s), роль: %s" % (acc["login"], acc["id"], acc["role"]))
+        return 0
+
+    if args.invite:
+        admin = None
+        for acc in ACCOUNTS.accounts:
+            if acc.get("role") == "admin":
+                admin = acc
+                break
+        if not admin:
+            print("[!] сначала создайте администратора: --create-user LOGIN --admin")
+            return 1
+        code = ACCOUNTS.create_invite(admin["id"])
+        base = str(CFG.get("public_url") or "").strip().rstrip("/") or "http://localhost:%d" % int(CFG["port"])
+        print("Инвайт: %s" % code)
+        print("Ссылка: %s/?invite=%s" % (base, code))
+        return 0
+
+    if CFG.get("auth") and not ACCOUNTS.has_accounts():
+        print("[!] включён режим аккаунтов, но аккаунтов нет.")
+        print("    Создайте администратора: python server.py --create-user ЛОГИН --admin")
 
     port = int(CFG["port"])
     try:

@@ -445,6 +445,22 @@
   .guestrow .gd{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .guestrow .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
 
+  /* вход в облако */
+  #authScreen{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+  .authcard{width:min(92vw,420px);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  .authlogo{width:64px;height:64px;margin:0 auto 12px}
+  .authcard h2{margin:0 0 4px;font-size:22px;font-weight:700}
+  .authsub{margin:0 0 18px;color:var(--mute);font-size:13.5px}
+  .authcard .inp{width:100%;margin:0 0 10px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0e151e;color:var(--txt);font:inherit;outline:none}
+  .authcard .inp:focus{border-color:var(--accent)}
+  .authcard .btn{width:100%;margin-top:4px;padding:12px}
+  .authalt{margin-top:12px;font-size:13px;color:var(--mute)}
+  .authalt button{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:4px}
+  .authErr{min-height:18px;margin-top:10px;color:#ffb3b3;font-size:13px}
+  body.cloud #dNotes, body.cloud #notesBtns, body.cloud #dInstall,
+  body.cloud #srvRow, body.cloud #pinRow, body.cloud #rowFolder,
+  body.cloud #btnQr, body.cloud #pcAddr {display:none !important}
+
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
     #feed{padding:18px 22px 6px}
@@ -456,6 +472,30 @@
 </style>
 </head>
 <body>
+<div id="authScreen" hidden>
+  <div class="authcard">
+    <div class="authlogo">
+      <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
+    </div>
+    <h2>CleanLink Cloud</h2>
+    <div class="authsub">Облачный чат — вход по аккаунту</div>
+    <div id="authLoginBox">
+      <input class="inp" id="authLogin" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <input class="inp" id="authPass" type="password" placeholder="Пароль" autocomplete="current-password">
+      <button class="btn pri" id="authDoLogin">Войти</button>
+      <div class="authalt"><button id="authToRegister">У меня есть приглашение</button></div>
+    </div>
+    <div id="authRegBox" hidden>
+      <input class="inp" id="authInvite" placeholder="Код приглашения" autocomplete="off" spellcheck="false">
+      <input class="inp" id="authRegLogin" placeholder="Логин (латиница, 3–32)" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <input class="inp" id="authRegName" placeholder="Имя (необязательно)" autocomplete="name">
+      <input class="inp" id="authRegPass" type="password" placeholder="Пароль (от 8 символов)" autocomplete="new-password">
+      <button class="btn pri" id="authDoRegister">Создать аккаунт</button>
+      <div class="authalt"><button id="authToLogin">Уже есть аккаунт</button></div>
+    </div>
+    <div class="authErr" id="authErr"></div>
+  </div>
+</div>
 <div id="app">
   <header>
     <div class="logo" id="hdrLogo" hidden aria-hidden="true">
@@ -570,6 +610,18 @@
     <button class="ditem" id="dInstall">
       <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 9v5M9.5 11.5L12 14l2.5-2.5"/></svg>
       <span>Установить на ТВ</span>
+    </button>
+    <button class="ditem" id="dAdmin" hidden>
+      <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M18 8v6M15 11h6"/></svg>
+      <span>Приглашения</span>
+    </button>
+    <button class="ditem" id="dPass" hidden>
+      <svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <span>Сменить пароль</span>
+    </button>
+    <button class="ditem" id="dLogout" hidden>
+      <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>
+      <span>Выйти</span>
     </button>
     <div class="drawerFoot" id="dFoot">—</div>
   </aside>
@@ -1050,6 +1102,13 @@ const TOKEN = (function(){
   } catch(e){ return ""; }
 })();
 
+const INVITE_CODE = (function(){
+  try {
+    const m = location.search.match(/[?&]invite=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+  } catch(e){ return ""; }
+})();
+
 /* PIN можно передать ссылкой: /?pin=... */
 (function takePinFromUrl(){
   try {
@@ -1077,6 +1136,111 @@ function askPin(){
   if (p !== null && p.trim()) { S.pin = p.trim(); LS.set("lc.pin", S.pin); location.reload(); }
 }
 
+/* --- вход в облако --- */
+let authBusy = false;
+function authError(msg){
+  const el = $("#authErr");
+  if (el) el.textContent = msg || "";
+}
+function showAuth(mode){
+  const reg = mode === "register";
+  $("#authLoginBox").hidden = reg;
+  $("#authRegBox").hidden = !reg;
+  if (INVITE_CODE) $("#authInvite").value = INVITE_CODE;
+  authError("");
+  $("#authScreen").hidden = false;
+  document.body.classList.add("authing");
+  setTimeout(() => { try { (reg ? $("#authRegLogin") : $("#authLogin")).focus(); } catch(e){} }, 60);
+}
+function hideAuth(){
+  $("#authScreen").hidden = true;
+  document.body.classList.remove("authing");
+}
+async function doLogin(){
+  if (authBusy) return;
+  const login = ($("#authLogin").value || "").trim();
+  const password = $("#authPass").value || "";
+  if (!login || !password) { authError("Введите логин и пароль"); return; }
+  authBusy = true; authError("");
+  try {
+    const r = await fetch(API + "/api/auth/login", {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, headers()),
+      body: JSON.stringify({ login, password })
+    });
+    if (!r.ok) {
+      let msg = "Не удалось войти";
+      try { const j = await r.json(); if (j && j.error) msg = j.error; } catch(e){}
+      authError(msg);
+      return;
+    }
+    location.reload();
+  } catch(e) {
+    authError("Нет связи с сервером");
+  } finally {
+    authBusy = false;
+  }
+}
+async function doRegister(){
+  if (authBusy) return;
+  const invite = ($("#authInvite").value || "").trim();
+  const login = ($("#authRegLogin").value || "").trim();
+  const name = ($("#authRegName").value || "").trim();
+  const password = $("#authRegPass").value || "";
+  if (!invite || !login || !password) { authError("Заполните код, логин и пароль"); return; }
+  authBusy = true; authError("");
+  try {
+    const r = await fetch(API + "/api/auth/register", {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, headers()),
+      body: JSON.stringify({ invite, login, password, name })
+    });
+    if (!r.ok) {
+      let msg = "Не удалось создать аккаунт";
+      try { const j = await r.json(); if (j && j.error) msg = j.error; } catch(e){}
+      authError(msg);
+      return;
+    }
+    location.href = location.pathname;
+  } catch(e) {
+    authError("Нет связи с сервером");
+  } finally {
+    authBusy = false;
+  }
+}
+async function doLogout(){
+  try { await fetch(API + "/api/auth/logout", { method: "POST", headers: headers() }); } catch(e){}
+  try { sessionStorage.removeItem("lc.token"); } catch(e){}
+  location.href = location.pathname;
+}
+async function doChangePassword(){
+  const old = prompt("Текущий пароль:");
+  if (old === null) return;
+  const nw = prompt("Новый пароль (от 8 символов):");
+  if (nw === null || !nw.trim()) return;
+  try {
+    await api("/api/auth/password", { method: "POST", body: JSON.stringify({ old, new: nw }) });
+    toast("Пароль изменён");
+  } catch(e) { toast(e.message || "Не удалось"); }
+}
+async function doInvite(){
+  const note = prompt("Заметка к приглашению (необязательно):", "");
+  if (note === null) return;
+  try {
+    const r = await api("/api/admin/invites", { method: "POST", body: JSON.stringify({ note }) });
+    prompt("Ссылка для нового аккаунта (скопируйте и отправьте):", r.url);
+  } catch(e) { toast(e.message || "Не удалось"); }
+}
+$("#authDoLogin").addEventListener("click", doLogin);
+$("#authDoRegister").addEventListener("click", doRegister);
+$("#authToRegister").addEventListener("click", () => showAuth("register"));
+$("#authToLogin").addEventListener("click", () => showAuth("login"));
+$("#authPass").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
+$("#authRegPass").addEventListener("keydown", (e) => { if (e.key === "Enter") doRegister(); });
+$("#dLogout").addEventListener("click", doLogout);
+$("#dPass").addEventListener("click", doChangePassword);
+$("#dAdmin").addEventListener("click", doInvite);
+
 /* --- допуск устройств: вместо пароля подтверждение на телефоне --- */
 function showApprovalWait(){
   const el = $("#approveWait");
@@ -1102,7 +1266,11 @@ async function api(path, opts, signal){
   const init = Object.assign({ headers: headers() }, opts || {});
   if (signal) init.signal = signal;
   const r = await fetch(API + path, init);
-  if (r.status === 401) { askPin(); throw new Error("нужен PIN"); }
+  if (r.status === 401) {
+    if (S.account || (S.info && S.info.cloud)) { S.running = false; showAuth("login"); }
+    else { askPin(); }
+    throw new Error("нужен вход");
+  }
   if (!r.ok) {
     let msg = "Ошибка " + r.status, code = "";
     try { const j = await r.json(); if (j && j.error) { msg = j.error; code = j.error; } } catch(e){}
@@ -1149,6 +1317,7 @@ function noteSnippet(body){
 
 async function loadNotes(force){
   if (TOKEN) return; // гостю заметки недоступны
+  if (S.info && S.info.cloud) return; // в облаке заметок нет
   try {
     N.meta = await Notes.list();
     LS.set("lc.notesCache", JSON.stringify(N.meta));
@@ -1750,14 +1919,24 @@ async function poll(){
 function renderInfo(){
   const info = S.info;
   if (!info) return;
+  const isCloud = !!info.cloud;
+  if (isCloud) document.body.classList.add("cloud");
+  if (info.account) S.account = info.account;
   const ipUrl = (info.urls && info.urls[0]) || origin();
   const extra = [];
-  if (info.user) extra.push(info.user);
+  if (isCloud && info.account) extra.push(info.account.name);
+  else if (info.user) extra.push(info.user);
   if (info.device && info.device !== info.name) extra.push(info.device);
   $("#sub").textContent = [info.name].concat(extra).filter(Boolean).join(" · ")
     + " · " + ipUrl.replace(/^https?:\/\//, "");
   $("#rowFolder").hidden = !info.can_open_folder;
-  if (NATIVE) {
+  if (isCloud) {
+    $("#about").textContent = "CleanLink Cloud · " + (info.account ? info.account.login : "");
+    $("#dLogout").hidden = false;
+    $("#dPass").hidden = false;
+    $("#dAdmin").hidden = !(info.account && info.account.role === "admin");
+    $("#dFoot").textContent = info.account ? (info.account.name + " · @" + info.account.login) : "";
+  } else if (NATIVE) {
     $("#about").textContent = "CleanLink · на телефоне заметок: " + N.meta.length;
   } else {
     $("#about").textContent = "CleanLink " + info.version + " · заметок: " + N.meta.length;
@@ -1780,6 +1959,8 @@ async function loadInfo(){
   if (NATIVE && !API) return;
   try {
     S.info = await api("/api/info");
+    if (S.info.account) S.account = S.info.account;
+    if (S.info.cloud) document.body.classList.add("cloud");
     renderInfo();
     if (S.info && S.info.role === "guest") enterGuest(S.info);
   } catch(e){}
@@ -2039,7 +2220,12 @@ function updateHeader(){
   const info = S.info;
   if (info) {
     const ipUrl = (info.urls && info.urls[0]) || origin();
-    $("#sub").textContent = info.name + " · " + ipUrl.replace(/^https?:\/\//, "");
+    const extra = [];
+    if (info.cloud && info.account) extra.push(info.account.name);
+    else if (info.user) extra.push(info.user);
+    if (info.device && info.device !== info.name) extra.push(info.device);
+    $("#sub").textContent = [info.name].concat(extra).filter(Boolean).join(" · ")
+      + " · " + ipUrl.replace(/^https?:\/\//, "");
   } else if (!S.connected) {
     $("#sub").textContent = "не подключён";
   }
@@ -2111,7 +2297,9 @@ function renderChats(){
     box.appendChild(row);
   });
   $("#dNotesCount").textContent = N.meta.length ? String(N.meta.length) : "";
-  $("#dFoot").textContent = C.list.length + " чат(ов) · заметок " + N.meta.length;
+  $("#dFoot").textContent = (S.info && S.info.cloud && S.info.account)
+    ? (S.info.account.name + " · @" + S.info.account.login + " · " + C.list.length + " чат(ов)")
+    : (C.list.length + " чат(ов) · заметок " + N.meta.length);
 }
 
 async function openChat(id){
@@ -2237,6 +2425,11 @@ let updInfo = null;
 let updBusy = false;
 
 function refreshAppVer(){
+  if (S.info && S.info.cloud) {
+    $("#appVer").textContent = "облако";
+    $("#btnCheckUpdate").hidden = true;
+    return;
+  }
   if (NATIVE) {
     try { $("#appVer").textContent = Native.versionName(); } catch(e){}
     $("#btnCheckUpdate").hidden = false;
@@ -2641,35 +2834,59 @@ if (NATIVE) {
   try { $("#srvShow").textContent = (API || "").indexOf("127.0.0.1") >= 0 ? "на телефоне" : (API || "этот компьютер"); } catch(e){}
 }
 
-showEmpty(true);
-autosize(); updateSend();
-setView("chat");
-openChat(C.id);
-loadNotes();
-loadInfo();
-loadChats();
-refreshAppVer();
-loadGuests();
+let appStarted = false;
+async function startApp(){
+  if (appStarted) return;
+  appStarted = true;
+  S.running = true;
+  hideAuth();
+  showEmpty(true);
+  autosize(); updateSend();
+  setView("chat");
+  await loadInfo();
+  await loadChats();
+  loadNotes();
+  refreshAppVer();
+  loadGuests();
 
-// телевизор: если сервер телефона ещё не известен — ищем его в сети
-if (TV && !LS.get("lc.server", "")) {
-  setTimeout(() => { try { Native.discover(); } catch(e){} }, 800);
+  // телевизор: если сервер телефона ещё не известен — ищем его в сети
+  if (TV && !LS.get("lc.server", "")) {
+    setTimeout(() => { try { Native.discover(); } catch(e){} }, 800);
+  }
+  setInterval(() => { if (!document.body.classList.contains("guest")) loadGuests(); }, 20000);
+
+  /* запрос от ПК «пришли заметки» */
+  let askSeen = 0;
+  setInterval(async () => {
+    if (!NATIVE || !S.connected || !API) return;
+    if (S.info && S.info.cloud) return;
+    try {
+      const r = await api("/api/sync/ask");
+      if (r && r.pending && r.askedAt !== askSeen) {
+        askSeen = r.askedAt;
+        const b = $("#syncBanner");
+        if (b) { b.classList.add("on"); b.dataset.ts = String(r.askedAt); }
+      }
+    } catch(e){}
+  }, 6000);
 }
-setInterval(() => { if (!document.body.classList.contains("guest")) loadGuests(); }, 20000);
-
-/* запрос от ПК «пришли заметки» */
-let askSeen = 0;
-setInterval(async () => {
-  if (!NATIVE || !S.connected || !API) return;
+async function boot(){
+  if (TOKEN) { startApp(); return; }
   try {
-    const r = await api("/api/sync/ask");
-    if (r && r.pending && r.askedAt !== askSeen) {
-      askSeen = r.askedAt;
-      const b = $("#syncBanner");
-      if (b) { b.classList.add("on"); b.dataset.ts = String(r.askedAt); }
+    const r = await fetch(API + "/api/auth/me", { headers: headers(), cache: "no-store" });
+    if (r.ok) {
+      const j = await r.json();
+      S.account = j.account || null;
+      startApp();
+      return;
+    }
+    if (r.status === 401) {
+      showAuth(INVITE_CODE ? "register" : "login");
+      return;
     }
   } catch(e){}
-}, 6000);
+  startApp();
+}
 
 /* одноразовая подсказка */
 (function hint(){
@@ -2692,6 +2909,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
 
 /* системная кнопка «назад» на Android */
 window.onAndroidBack = function(){
+  if (!$("#authScreen").hidden) return true;
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }
   if (!$("#attachSheet").hidden) { $("#attachSheet").hidden = true; return true; }
@@ -2702,6 +2920,8 @@ window.onAndroidBack = function(){
   if (VIEW !== "chat") { setView("chat"); return true; }
   return false;
 };
+
+boot();
 
 })();
 </script>
