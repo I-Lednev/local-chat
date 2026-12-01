@@ -1,4 +1,4 @@
-# Собирает CleanLink Client (ТВ) и выкладывает отдельный релиз client-v*.
+﻿# Собирает CleanLink Client (ТВ) и выкладывает отдельный релиз client-v*.
 #
 #   .\publish-client.ps1                      — версия из version.txt
 #   .\publish-client.ps1 -VersionCode 3 -VersionName 1.2 -Notes "что нового"

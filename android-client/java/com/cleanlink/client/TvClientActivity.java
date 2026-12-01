@@ -8,10 +8,12 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -25,13 +27,21 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
@@ -50,6 +60,10 @@ public class TvClientActivity extends Activity {
     String base = "";
     boolean connected = false;
     boolean discovering = false;
+    static final String REPO = "I-Lednev/local-chat";
+    static final String CLIENT_TAG = "client-v";
+    boolean updateBusy = false;
+    boolean pendingInstall = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -107,6 +121,7 @@ public class TvClientActivity extends Activity {
                 ui.postDelayed(this, 4000);
             }
         }, 400);
+        checkUpdates(false);
     }
 
     void load(String b) {
@@ -205,6 +220,205 @@ public class TvClientActivity extends Activity {
         }
     }
 
+    String versionName(){
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Exception e) { return "?"; }
+    }
+
+    void toast(String s){
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+
+    void showMenu(){
+        final String[] items = new String[]{"Проверить обновления", "Ввести адрес сервера"};
+        new AlertDialog.Builder(this)
+                .setTitle("CleanLink Client " + versionName())
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        if (which == 0) checkUpdates(true);
+                        else askAddress();
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    void checkUpdates(final boolean manual){
+        if (updateBusy) return;
+        updateBusy = true;
+        if (manual) toast("Проверяю обновления…");
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String api = "https://api.github.com/repos/" + REPO + "/releases?per_page=30&t=" + System.currentTimeMillis();
+                    HttpURLConnection c = (HttpURLConnection) new URL(api).openConnection();
+                    c.setConnectTimeout(12000);
+                    c.setReadTimeout(20000);
+                    c.setRequestProperty("User-Agent", "CleanLink-Client");
+                    c.setRequestProperty("Accept", "application/vnd.github+json");
+                    int code = c.getResponseCode();
+                    if (code != 200) throw new IOException("HTTP " + code);
+                    JSONArray arr = new JSONArray(readAll(c.getInputStream()));
+                    c.disconnect();
+                    JSONObject rel = null;
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject r = arr.optJSONObject(i);
+                        if (r == null) continue;
+                        String tag = r.optString("tag_name", "");
+                        if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue;
+                        if (tag.startsWith(CLIENT_TAG)) { rel = r; break; }
+                    }
+                    if (rel == null) throw new IOException("нет релизов клиента");
+                    String tag = rel.optString("tag_name", "");
+                    String manifestUrl = null, apkUrl = null;
+                    JSONArray assets = rel.optJSONArray("assets");
+                    for (int i = 0; assets != null && i < assets.length(); i++) {
+                        JSONObject a = assets.optJSONObject(i);
+                        if (a == null) continue;
+                        String n = a.optString("name", "");
+                        if (n.equals("client-version.json")) manifestUrl = a.optString("browser_download_url", "");
+                        if (n.equals("CleanLink-Client-TV.apk")) apkUrl = a.optString("browser_download_url", "");
+                    }
+                    if (manifestUrl == null) throw new IOException("нет client-version.json");
+                    JSONObject ver = new JSONObject(readUrl(manifestUrl));
+                    int vc = ver.optInt("versionCode", 0);
+                    final String vn = ver.optString("versionName", tag.replace(CLIENT_TAG, ""));
+                    String apkName = ver.optString("apk", "CleanLink-Client-TV.apk");
+                    if (apkUrl == null || apkUrl.length() == 0) {
+                        apkUrl = "https://github.com/" + REPO + "/releases/download/" + tag + "/" + apkName;
+                    }
+                    final String apkFinal = apkUrl;
+                    int current = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                    if (vc > current) {
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                new AlertDialog.Builder(TvClientActivity.this)
+                                        .setTitle("Обновление CleanLink Client")
+                                        .setMessage("Доступна версия " + vn + ". Обновить сейчас?")
+                                        .setPositiveButton("Обновить", new DialogInterface.OnClickListener() {
+                                            public void onClick(DialogInterface d, int w) { downloadUpdate(apkFinal); }
+                                        })
+                                        .setNegativeButton("Позже", null)
+                                        .show();
+                            }
+                        });
+                    } else if (manual) {
+                        runOnUiThread(new Runnable() {
+                            public void run() { toast("У вас последняя версия " + versionName()); }
+                        });
+                    }
+                } catch (final Exception e) {
+                    if (manual) {
+                        runOnUiThread(new Runnable() {
+                            public void run() { toast("Не удалось проверить: " + e.getMessage()); }
+                        });
+                    }
+                } finally {
+                    updateBusy = false;
+                }
+            }
+        }).start();
+    }
+
+    String readAll(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return out.toString("UTF-8");
+    }
+
+    String readUrl(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(12000);
+        c.setReadTimeout(15000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", "CleanLink-Client");
+        int code = c.getResponseCode();
+        if (code != 200) throw new IOException("HTTP " + code);
+        String s = readAll(c.getInputStream());
+        c.disconnect();
+        return s;
+    }
+
+    void downloadUpdate(final String url){
+        toast("Скачиваю обновление…");
+        new Thread(new Runnable() {
+            public void run() {
+                HttpURLConnection c = null;
+                try {
+                    File out = new File(getCacheDir(), "client-update.apk");
+                    if (out.exists()) out.delete();
+                    String u = url + (url.indexOf('?') >= 0 ? "&" : "?") + "t=" + System.currentTimeMillis();
+                    c = (HttpURLConnection) new URL(u).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(60000);
+                    c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("User-Agent", "CleanLink-Client");
+                    int code = c.getResponseCode();
+                    if (code != 200) throw new IOException("HTTP " + code);
+                    long total = c.getContentLength();
+                    InputStream in = c.getInputStream();
+                    FileOutputStream fos = new FileOutputStream(out);
+                    byte[] buf = new byte[65536];
+                    int n;
+                    long done = 0;
+                    while ((n = in.read(buf)) > 0) { fos.write(buf, 0, n); done += n; }
+                    fos.close();
+                    in.close();
+                    if (total > 0 && done < total) throw new IOException("файл скачался не полностью");
+                    FileInputStream chk = new FileInputStream(out);
+                    int b1 = chk.read(), b2 = chk.read();
+                    chk.close();
+                    if (b1 != 'P' || b2 != 'K') throw new IOException("скачался не APK");
+                    runOnUiThread(new Runnable() {
+                        public void run() { installUpdate(); }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        public void run() { toast("Не удалось скачать: " + e.getMessage()); }
+                    });
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    void installUpdate(){
+        try {
+            File apk = new File(getCacheDir(), "client-update.apk");
+            if (!apk.exists()) { toast("Файл обновления не найден"); return; }
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                pendingInstall = true;
+                toast("Разрешите установку приложений для CleanLink Client");
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            pendingInstall = false;
+            Uri uri = Uri.parse("content://" + UpdateProvider.AUTHORITY + "/client-update.apk");
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            toast("Не удалось запустить установщик: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void onResume(){
+        super.onResume();
+        if (pendingInstall) {
+            File apk = new File(getCacheDir(), "client-update.apk");
+            if (apk.exists() && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
+                installUpdate();
+            }
+        }
+    }
+
     void askAddress() {
         final EditText ed = new EditText(this);
         ed.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -229,7 +443,11 @@ public class TvClientActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_MENU || (keyCode == KeyEvent.KEYCODE_DPAD_CENTER && !connected)) {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            showMenu();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER && !connected) {
             askAddress();
             return true;
         }
