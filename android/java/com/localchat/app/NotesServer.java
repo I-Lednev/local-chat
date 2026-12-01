@@ -50,19 +50,22 @@ public class NotesServer extends NanoHTTPD {
             // Статику отдаём без проверки токена — иначе загрузка страницы
             // «сжигает» одноразовое приглашение до первого запроса устройства.
             boolean guestPath = uri.startsWith("/api/") || uri.startsWith("/files/");
+            boolean guestOk = false;
             JSONObject guest = null;
             final String guestId;
             if (guestPath) {
                 String tok = s.getHeaders().get("x-token");
                 if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
+                String tokCid = uri.startsWith("/files/") ? fileClientId(s) : clientId(s);
                 JSONObject guestInfo = tok == null || tok.length() == 0
-                        ? null : app.chat().chatByToken(tok, clientId(s), clientName(s), clientInfo(s));
+                        ? null : app.chat().chatByToken(tok, tokCid, clientName(s), clientInfo(s));
                 if (guestInfo != null && "used".equals(guestInfo.optString("status"))) {
                     return err(Response.Status.FORBIDDEN, "ссылка уже использована — попросите новое приглашение");
                 }
                 if (guestInfo != null && "ok".equals(guestInfo.optString("status"))) guest = guestInfo;
                 guestId = guest == null ? "" : guest.optString("id");
                 if (guest != null) {
+                    guestOk = true;
                     boolean allowed =
                             (uri.equals("/api/info") && m == Method.GET)
                             || (uri.equals("/api/chats") && m == Method.GET)
@@ -90,8 +93,11 @@ public class NotesServer extends NanoHTTPD {
             }
             boolean gated = (uri.startsWith("/api/") && !uri.equals("/api/info"))
                     || uri.startsWith("/files/");
-            if (gated && !local && !app.deviceApproved(clientId(s))) {
-                app.requestDevice(clientId(s), clientName(s));
+            // <img>/<a download>/DownloadManager не умеют слать X-Device-Id,
+            // поэтому для /files id устройства разрешено передавать в ?did=...
+            String devId = uri.startsWith("/files/") ? fileClientId(s) : clientId(s);
+            if (gated && !local && !guestOk && !app.deviceApproved(devId)) {
+                app.requestDevice(devId, clientName(s));
                 return json("{\"error\":\"approval_required\"}", Response.Status.FORBIDDEN);
             }
             if (uri.equals("/manifest.webmanifest")) {
@@ -317,6 +323,19 @@ public class NotesServer extends NanoHTTPD {
         return raw == null ? "" : raw.trim();
     }
 
+    /**
+     * id устройства для /files: обычный заголовок, а если его нет (img, ссылка
+     * на скачивание, DownloadManager) — параметр ?did=... из URL.
+     */
+    private static String fileClientId(IHTTPSession s) {
+        String id = clientId(s);
+        if (id.length() == 0) {
+            String q = s.getParms().get("did");
+            if (q != null) id = q.trim();
+        }
+        return id;
+    }
+
     private static String clientInfo(IHTTPSession s) {
         String raw = s.getHeaders().get("x-device-info");
         try {
@@ -447,16 +466,20 @@ public class NotesServer extends NanoHTTPD {
         }
         String tok = s.getHeaders().get("x-token");
         if (tok == null || tok.length() == 0) tok = s.getParms().get("token");
-        JSONObject g = app.chat().chatByToken(tok, clientId(s), clientName(s), clientInfo(s));
+        JSONObject g = app.chat().chatByToken(tok, fileClientId(s), clientName(s), clientInfo(s));
         if (g != null && "ok".equals(g.optString("status")) && !g.optString("id").equals(msg.optString("chat"))) {
             return err(Response.Status.NOT_FOUND, "файл не найден");
         }
         JSONObject f = msg.optJSONObject("file");
         String stored = f == null ? "" : f.optString("stored", "");
+        if (stored.length() == 0) return err(Response.Status.NOT_FOUND, "файл удалён");
         File file = new File(app.chatFilesDir(), stored);
-        if (!file.exists()) return err(Response.Status.NOT_FOUND, "файл удалён");
+        if (!file.isFile()) return err(Response.Status.NOT_FOUND, "файл удалён");
         String name = f.optString("name", "file");
-        String mime = f.optString("mime", "application/octet-stream");
+        String mime = f.optString("mime", "");
+        if (mime.length() == 0 || mime.startsWith("application/octet-stream")) {
+            mime = guessMime(name);
+        }
         Response r = newFixedLengthResponse(Response.Status.OK, mime,
                 new java.io.FileInputStream(file), file.length());
         r.addHeader("Content-Disposition", contentDisposition(name, "1".equals(s.getParms().get("inline"))));

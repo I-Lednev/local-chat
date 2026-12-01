@@ -1995,10 +1995,12 @@ function renderMessage(m){
   // и сохраняют файл как "29.bin", если в адресе нет расширения
   const fileUrl = (id2, name) => {
     const tail = name ? "/" + encodeURIComponent(name) : "";
-    let q = "";
-    if (MODE === "cloud" && CLOUD.token) q = "?atoken=" + encodeURIComponent(CLOUD.token);
-    else if (TOKEN) q = "?token=" + encodeURIComponent(TOKEN);
-    return reqBase() + "/files/" + id2 + tail + q;
+    const qs = [];
+    if (MODE === "cloud" && CLOUD.token) qs.push("atoken=" + encodeURIComponent(CLOUD.token));
+    else if (TOKEN) qs.push("token=" + encodeURIComponent(TOKEN));
+    // <img>/<a download> не шлют X-Device-Id, поэтому id устройства идёт в URL
+    if (MODE !== "cloud" && S.id) qs.push("did=" + encodeURIComponent(S.id));
+    return reqBase() + "/files/" + id2 + tail + (qs.length ? "?" + qs.join("&") : "");
   };
   const inlineUrl = (u) => u + (u.indexOf("?") >= 0 ? "&inline=1" : "?inline=1");
 
