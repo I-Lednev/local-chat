@@ -121,6 +121,26 @@
   .ocopt:disabled{opacity:.55;cursor:default}
   .octitle{font-size:11.5px;color:var(--mute);padding:0 2px 1px}
 
+  /* постоянная панель OpenCode над полем ввода */
+  #ocBar{
+    display:flex;align-items:center;gap:8px;flex:0 0 auto;min-height:34px;
+    padding:5px 12px;background:#0e151e;border-top:1px solid var(--line);
+    font-size:12px;color:var(--mute);overflow:hidden
+  }
+  #ocBar .ocbar-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:0 0 auto}
+  #ocBar.working .ocbar-dot{background:#e0a33a;animation:ocblink 1.1s infinite}
+  #ocBar.error .ocbar-dot{background:var(--danger)}
+  #ocBar .ocbar-title{font-weight:600;color:#cfe3ff;white-space:nowrap}
+  #ocBarPills{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+  #ocBarPills::-webkit-scrollbar{display:none}
+  #ocBarPills .ocpill{flex:0 0 auto;background:#131b25}
+  #ocBar .ocbar-stop{
+    flex:0 0 auto;border:1px solid #5a262b;background:#2a1418;color:#ffb3b3;
+    border-radius:8px;padding:3px 9px;font:inherit;font-size:11.5px;cursor:pointer
+  }
+  #ocBar .ocbar-stop:hover{background:#3a1a20}
+  #ocBar .ocbar-stop:disabled{opacity:.55;cursor:default}
+
   .linkcard{
     display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);
     border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:9px 11px;margin:-2px -4px;
@@ -619,6 +639,13 @@
     <button id="newsOpenExt" class="newsExt">Открыть в браузере</button>
   </main>
 
+  <div id="ocBar" hidden>
+    <span class="ocbar-dot" id="ocBarDot"></span>
+    <span class="ocbar-title" id="ocBarStatus">OpenCode</span>
+    <div id="ocBarPills"></div>
+    <button id="ocBarStop" class="ocbar-stop" hidden>Стоп</button>
+  </div>
+
   <footer id="composer">
     <button class="cbtn attach" id="btnAttach" title="Прикрепить файл" aria-label="Прикрепить файл">
       <svg viewBox="0 0 24 24"><path d="M21 12.5V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.5"/><path d="M8 12h8M8 16h5"/><path d="M18 16.5v5M15.5 19h5"/></svg>
@@ -670,6 +697,10 @@
     <button class="ditem" id="dInstall" hidden>
       <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 9v5M9.5 11.5L12 14l2.5-2.5"/></svg>
       <span>Установка приложений</span>
+    </button>
+    <button class="ditem" id="dLocal" hidden>
+      <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+      <span>Локальный телефон</span>
     </button>
     <button class="ditem" id="dAdmin" hidden>
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M18 8v6M15 11h6"/></svg>
@@ -816,7 +847,7 @@
       <div class="appcard">
         <div class="appicon"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 9v5M9.5 11.5L12 14l2.5-2.5"/></svg></div>
         <div class="appmeta"><div class="appname">CleanLink Client для ТВ</div><div class="appdesc">Android TV / Google TV</div></div>
-        <a class="btn pri" id="dlTv" href="https://github.com/I-Lednev/local-chat/releases/download/client-v1.2/CleanLink-Client-TV.apk" target="_blank" rel="noopener">Скачать</a>
+        <a class="btn pri" id="dlTv" href="https://github.com/I-Lednev/local-chat/releases/download/client-v1.4/CleanLink-Client-TV.apk" target="_blank" rel="noopener">Скачать</a>
       </div>
       <div class="appcard">
         <div class="appicon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg></div>
@@ -1779,6 +1810,7 @@ function removeOcStatus(id){
     if (S.msgs[i] && String(S.msgs[i].id) === key) S.msgs.splice(i, 1);
   }
   S.seen.forEach(v => { if (String(v) === key) S.seen.delete(v); });
+  updateOcBar();
 }
 function ocTok(n){
   n = Number(n) || 0;
@@ -1834,8 +1866,89 @@ function renderOcStatus(m, wrap){
   addDay(m.ts);
   feed.appendChild(wrap);
   scrollBottom();
+  updateOcBar();
   return wrap;
 }
+
+/* постоянная панель OpenCode над полем ввода */
+let ocBarTimer = null;
+function ocBarActiveChat(){
+  if (VIEW !== "chat") return null;
+  const list = MODE === "cloud" ? (CLOUD.chats || []) : (C.list || []);
+  const c = (list || []).find(x => x.id === C.id);
+  if (c && isOpenCodeChat(c)) return c;
+  if (C.name === "OpenCode") return { id: C.id, name: "OpenCode" };
+  return null;
+}
+function ocBarPill(box, text){
+  const s = document.createElement("span");
+  s.className = "ocpill";
+  s.textContent = text;
+  box.appendChild(s);
+}
+function updateOcBar(){
+  const bar = $("#ocBar");
+  if (!bar) return;
+  const chat = ocBarActiveChat();
+  const status = $("#ocBarStatus");
+  const pills = $("#ocBarPills");
+  const stop = $("#ocBarStop");
+  if (!chat) {
+    bar.hidden = true;
+    if (ocBarTimer) { clearInterval(ocBarTimer); ocBarTimer = null; }
+    return;
+  }
+  bar.hidden = false;
+  let last = null;
+  for (let i = S.msgs.length - 1; i >= 0; i--) {
+    if (S.msgs[i] && S.msgs[i].meta) { last = S.msgs[i]; break; }
+  }
+  const meta = (last && last.meta) || {};
+  bar.classList.toggle("working", meta.kind === "status");
+  bar.classList.toggle("error", meta.kind === "reply" && (meta.state === "error" || meta.state === "timeout"));
+  pills.innerHTML = "";
+  if (ocBarTimer) { clearInterval(ocBarTimer); ocBarTimer = null; }
+  if (meta.kind === "status") {
+    const start = Number(last.ts) || Date.now();
+    const tick = () => {
+      const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
+      status.textContent = "OpenCode работает · " + ocDur(s * 1000);
+    };
+    tick();
+    ocBarTimer = setInterval(tick, 1000);
+    stop.hidden = false; stop.disabled = false; stop.textContent = "Стоп";
+    return;
+  }
+  if (meta.kind === "question") {
+    status.textContent = "OpenCode ждёт ответа";
+    stop.hidden = false; stop.disabled = false; stop.textContent = "Стоп";
+    return;
+  }
+  const st = { stopped: "остановлено", timeout: "таймаут", error: "ошибка" }[meta.state];
+  status.textContent = st ? ("OpenCode · " + st) : "OpenCode";
+  stop.hidden = true;
+  if (meta.ms != null && isFinite(Number(meta.ms))) ocBarPill(pills, "⏱ " + ocDur(meta.ms));
+  if (meta.in != null || meta.out != null) {
+    const parts = [];
+    if (meta.in != null && isFinite(Number(meta.in))) parts.push("↑ " + ocTok(meta.in));
+    if (meta.out != null && isFinite(Number(meta.out))) parts.push("↓ " + ocTok(meta.out));
+    if (parts.length) ocBarPill(pills, parts.join(" · "));
+  }
+  if (meta.cost != null && isFinite(Number(meta.cost))) ocBarPill(pills, ocUsd(meta.cost));
+  if (meta.model) ocBarPill(pills, String(meta.model).split("/").pop());
+  const tools = Array.isArray(meta.tools) ? meta.tools : [];
+  if (tools.length) ocBarPill(pills, "⚙ " + tools.slice(0, 6).map(t => String(t).split(":")[0]).join(" · "));
+}
+$("#ocBarStop").addEventListener("click", async (ev) => {
+  ev.stopPropagation();
+  const b = $("#ocBarStop");
+  b.disabled = true; b.textContent = "Останавливаю…";
+  const sent = await ocSend("стоп", (e) => {
+    b.disabled = false; b.textContent = "Стоп";
+    toast(e.message || "Не получилось");
+  });
+  if (sent) pollNow();
+});
 
 function renderMessage(m){
   if (S.seen.has(m.id)) return null;
@@ -1887,6 +2000,7 @@ function renderMessage(m){
     else if (TOKEN) q = "?token=" + encodeURIComponent(TOKEN);
     return reqBase() + "/files/" + id2 + tail + q;
   };
+  const inlineUrl = (u) => u + (u.indexOf("?") >= 0 ? "&inline=1" : "?inline=1");
 
   if (m.kind === "file") {
     const f = m.file || {};
@@ -1897,18 +2011,18 @@ function renderMessage(m){
     if (isImg && f.size < 30 * 1024 * 1024) {
       const img = document.createElement("img");
       img.className = "thumb"; img.loading = "lazy"; img.alt = f.name || "image";
-      img.src = fileUrl(m.id, f.name) + "?inline=1";
-      img.addEventListener("click", () => openImage(fileUrl(m.id, f.name) + "?inline=1", fileUrl(m.id, f.name), f.name || "image"));
+      img.src = inlineUrl(fileUrl(m.id, f.name));
+      img.addEventListener("click", () => openImage(inlineUrl(fileUrl(m.id, f.name)), fileUrl(m.id, f.name), f.name || "image"));
       b.appendChild(img);
     } else if (isVid) {
       const v = document.createElement("video");
       v.className = "thumb"; v.controls = true; v.preload = "metadata";
-      v.src = fileUrl(m.id, f.name) + "?inline=1";
+      v.src = inlineUrl(fileUrl(m.id, f.name));
       b.appendChild(v);
     } else if (isAud) {
       const a = document.createElement("audio");
       a.controls = true; a.preload = "metadata";
-      a.src = fileUrl(m.id, f.name) + "?inline=1";
+      a.src = inlineUrl(fileUrl(m.id, f.name));
       a.style.width = "100%";
       b.appendChild(a);
     }
@@ -2056,6 +2170,7 @@ function renderMessage(m){
   });
   addDay(m.ts);
   feed.appendChild(wrap);
+  updateOcBar();
   return wrap;
 }
 
@@ -2635,10 +2750,13 @@ async function loadChats(){
   } catch(e) { /* нет связи — оставляем прежний список */ }
 }
 
-/* ---------- OpenCode: отдельный блок в шторке ---------- */
-let OC_ROWS = [];
-let OC_MODE = "local";
-function isOpenCodeChat(c){ return !!c && (c.kind === "opencode" || c.name === "OpenCode"); }
+/* ---------- OpenCode/Система: отдельный блок в шторке ---------- */
+let OC_LOCAL = [];
+let OC_CLOUD = [];
+function isOpenCodeChat(c){
+  return !!c && (c.kind === "opencode" || c.kind === "system"
+    || c.name === "OpenCode" || c.name === "Система");
+}
 function ocDrawerRow(c, mode){
   const row = document.createElement("div");
   row.className = "chatrow ocrow" + (MODE === mode && c.id === C.id ? " on" : "");
@@ -2646,7 +2764,7 @@ function ocDrawerRow(c, mode){
   cn.className = "cn";
   const ct = document.createElement("div");
   ct.className = "ct";
-  ct.textContent = c.name || "OpenCode";
+  ct.textContent = c.name || "Помощник";
   const cs = document.createElement("div");
   cs.className = "cs";
   cs.textContent = (c.count ? (c.count + " сообщ.") : "чат с помощником") + (mode === "cloud" ? " · облако" : "");
@@ -2669,15 +2787,31 @@ function ocDrawerRow(c, mode){
 function renderOpenCodeRows(){
   const box = $("#dOpenCode"), wrap = $("#dOpenCodeBox");
   if (!box || !wrap) return;
-  const rows = OC_ROWS || [];
   box.innerHTML = "";
-  wrap.hidden = !rows.length;
-  if (!rows.length) return;
-  rows.forEach(c => box.appendChild(ocDrawerRow(c, OC_MODE)));
+  (OC_CLOUD || []).forEach(c => box.appendChild(ocDrawerRow(c, "cloud")));
+  (OC_LOCAL || []).forEach(c => box.appendChild(ocDrawerRow(c, "local")));
+  if (!box.children.length && !CLOUD.token) {
+    const row = document.createElement("div");
+    row.className = "chatrow ocrow";
+    const cn = document.createElement("div");
+    cn.className = "cn";
+    const ct = document.createElement("div");
+    ct.className = "ct";
+    ct.textContent = "Помощник";
+    const cs = document.createElement("div");
+    cs.className = "cs";
+    cs.textContent = "Войти в облако, чтобы открыть OpenCode и Систему";
+    cn.appendChild(ct); cn.appendChild(cs);
+    row.appendChild(cn);
+    row.addEventListener("click", openCloudSheet);
+    box.appendChild(row);
+  }
+  wrap.hidden = !box.children.length;
 }
 function renderOpenCodeBlock(list, mode){
-  OC_ROWS = (list || []).filter(isOpenCodeChat);
-  OC_MODE = mode;
+  const rows = (list || []).filter(isOpenCodeChat);
+  if (mode === "cloud") OC_CLOUD = rows;
+  else OC_LOCAL = rows;
   renderOpenCodeRows();
 }
 

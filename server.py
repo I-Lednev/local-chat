@@ -1100,6 +1100,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/auth/me":
+            if not CFG.get("auth"):
+                return self._json({"auth": False, "account": None})
             acc = self._current_account()
             if not acc:
                 return self._err(401, "нужен вход")
@@ -1430,13 +1432,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True})
 
         if path == "/api/auth/password":
-            if not getattr(self, "account", None):
+            acc = self._current_account()
+            if not acc:
                 return self._err(401, "нужен вход")
             data = self._read_json(64 * 1024) or {}
-            if not ACCOUNTS.verify(self.account["login"], data.get("old", "")):
+            if not ACCOUNTS.verify(acc["login"], data.get("old", "")):
                 return self._err(403, "старый пароль неверен")
             try:
-                ACCOUNTS.set_password(self.account["id"], data.get("new", ""))
+                ACCOUNTS.set_password(acc["id"], data.get("new", ""))
             except ValueError as exc:
                 return self._err(400, str(exc))
             return self._json({"ok": True})
@@ -1560,7 +1563,9 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read_json()
             if not isinstance(data, dict):
                 return self._err(400, "плохой JSON")
-            chat = STORE.add_chat(data.get("name"), self._account_id())
+            chat = STORE.add_chat(
+                data.get("name"), self._account_id(), str(data.get("kind") or "")[:20]
+            )
             print("[%s] новый чат: %s" % (time.strftime("%H:%M"), chat["name"]))
             return self._json(chat)
 

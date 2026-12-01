@@ -358,7 +358,7 @@ public class NotesServer extends NanoHTTPD {
      * Имя файла для Content-Disposition. Старые браузеры (в т.ч. на ТВ) не понимают
      * filename*=UTF-8''… и берут имя из URL — поэтому отдаём и обычное filename="…".
      */
-    private static String contentDisposition(String name) throws Exception {
+    private static String contentDisposition(String name, boolean inline) throws Exception {
         StringBuilder ascii = new StringBuilder();
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
@@ -368,7 +368,8 @@ public class NotesServer extends NanoHTTPD {
         String plain = ascii.toString().trim();
         if (plain.length() == 0) plain = "file";
         String encoded = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20");
-        return "attachment; filename=\"" + plain + "\"; filename*=UTF-8''" + encoded;
+        return (inline ? "inline" : "attachment")
+                + "; filename=\"" + plain + "\"; filename*=UTF-8''" + encoded;
     }
 
     private void deleteStored(String stored) {
@@ -458,7 +459,7 @@ public class NotesServer extends NanoHTTPD {
         String mime = f.optString("mime", "application/octet-stream");
         Response r = newFixedLengthResponse(Response.Status.OK, mime,
                 new java.io.FileInputStream(file), file.length());
-        r.addHeader("Content-Disposition", contentDisposition(name));
+        r.addHeader("Content-Disposition", contentDisposition(name, "1".equals(s.getParms().get("inline"))));
         r.addHeader("X-Content-Type-Options", "nosniff");
         r.addHeader("Cache-Control", "public, max-age=31536000");
         return r;
