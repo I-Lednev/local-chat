@@ -466,11 +466,15 @@ public class ChatStore {
             JSONObject r = new JSONObject();
             try {
                 r.put("epoch", epoch);
-                r.put("last", seq);
+                int last = since;
                 JSONArray arr = new JSONArray();
                 for (JSONObject m : list) {
-                    if (chat.equals(m.optString("chat")) && m.optInt("id", 0) > since) arr.put(m);
+                    if (chat.equals(m.optString("chat"))) {
+                        last = Math.max(last, m.optInt("id", 0));
+                        if (m.optInt("id", 0) > since) arr.put(m);
+                    }
                 }
+                r.put("last", last);
                 r.put("messages", arr);
             } catch (Exception ignored) {
             }

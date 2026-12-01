@@ -232,13 +232,19 @@ public class TvClientActivity extends Activity {
     }
 
     void showMenu(){
-        final String[] items = new String[]{"Проверить обновления", "Войти в облако", "Ввести адрес сервера"};
+        final String[] items = new String[]{"Проверить обновления", "Найти телефон в сети", "Войти в облако", "Ввести адрес сервера"};
         new AlertDialog.Builder(this)
                 .setTitle("CleanLink Client " + versionName())
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         if (which == 0) checkUpdates(true);
-                        else if (which == 1) load("https://chat.l-chat.ru");
+                        else if (which == 1) {
+                            connected = false;
+                            discovering = false;
+                            showSearching("Ищу телефон в сети…");
+                            discover();
+                        }
+                        else if (which == 2) load("https://chat.l-chat.ru");
                         else askAddress();
                     }
                 })

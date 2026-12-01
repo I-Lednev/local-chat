@@ -1172,7 +1172,8 @@ class Handler(BaseHTTPRequestHandler):
             if owner and not STORE.get_chat(chat, owner):
                 return self._err(404, "нет такого чата")
             epoch, msgs = STORE.poll(since, epoch, wait, chat, owner)
-            return self._json({"epoch": epoch, "last": STORE.seq, "messages": msgs})
+            last = max([int(m.get("id", 0)) for m in msgs], default=since)
+            return self._json({"epoch": epoch, "last": last, "messages": msgs})
 
         if path == "/api/chats":
             if not self._pin_ok():

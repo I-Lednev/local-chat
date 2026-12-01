@@ -528,6 +528,7 @@
       <input class="inp" id="authPass" type="password" placeholder="Пароль" autocomplete="current-password">
       <button class="btn pri" id="authDoLogin">Войти</button>
       <div class="authalt"><button id="authToRegister">У меня есть приглашение</button></div>
+      <div class="authalt" style="margin-top:4px"><button id="authLocal">Подключиться к телефону в сети</button></div>
     </div>
     <div id="authRegBox" hidden>
       <input class="inp" id="authInvite" placeholder="Код приглашения" autocomplete="off" spellcheck="false">
@@ -1339,6 +1340,7 @@ $("#authDoLogin").addEventListener("click", doLogin);
 $("#authDoRegister").addEventListener("click", doRegister);
 $("#authToRegister").addEventListener("click", () => showAuth("register"));
 $("#authToLogin").addEventListener("click", () => showAuth("login"));
+$("#authLocal").addEventListener("click", () => { location.href = "https://l-chat.ru"; });
 $("#authPass").addEventListener("keydown", (e) => { if (e.key === "Enter") doLogin(); });
 $("#authRegPass").addEventListener("keydown", (e) => { if (e.key === "Enter") doRegister(); });
 $("#dLogout").addEventListener("click", doLogout);
@@ -1871,7 +1873,10 @@ function renderMessage(m){
   const b = document.createElement("div");
   b.className = "bubble solo";
   // у ответа помощника может не быть текста — тогда пузырь не нужен
-  const emptyReply = !!(oc && oc.kind === "reply" && m.kind !== "file" && !String(m.text || "").trim());
+  const ocReply = !!(oc && (oc.kind === "reply" || oc.cost != null || oc.ms != null
+    || oc.in != null || oc.out != null || oc.reasoning
+    || (Array.isArray(oc.tools) && oc.tools.length)));
+  const emptyReply = !!(ocReply && m.kind !== "file" && !String(m.text || "").trim());
 
   // имя файла дублируем в URL: браузеры на ТВ игнорируют Content-Disposition
   // и сохраняют файл как "29.bin", если в адресе нет расширения
@@ -1966,7 +1971,7 @@ function renderMessage(m){
 
   /* ---- OpenCode: размышление, варианты ответа и метаданные ---- */
   const ocExtra = document.createDocumentFragment();
-  if (oc && oc.kind === "reply" && oc.reasoning) {
+  if (ocReply && oc.reasoning) {
     const det = document.createElement("details");
     det.className = "ocreason";
     const sum = document.createElement("summary");
@@ -2010,7 +2015,7 @@ function renderMessage(m){
     });
     ocExtra.appendChild(opts);
   }
-  if (oc && oc.kind === "reply") {
+  if (ocReply) {
     const metaEl = document.createElement("div");
     metaEl.className = "ocmeta";
     const pill = (txt) => {
@@ -2020,12 +2025,18 @@ function renderMessage(m){
       metaEl.appendChild(s);
     };
     if (oc.ms != null && isFinite(Number(oc.ms))) pill("⏱ " + ocDur(oc.ms));
-    if (oc.in != null && isFinite(Number(oc.in))) pill("↑ " + ocTok(oc.in));
-    if (oc.out != null && isFinite(Number(oc.out))) pill("↓ " + ocTok(oc.out));
+    if (oc.in != null || oc.out != null) {
+      const parts = [];
+      if (oc.in != null && isFinite(Number(oc.in))) parts.push("↑ " + ocTok(oc.in));
+      if (oc.out != null && isFinite(Number(oc.out))) parts.push("↓ " + ocTok(oc.out));
+      if (parts.length) pill(parts.join(" · "));
+    }
     if (oc.cost != null && isFinite(Number(oc.cost))) pill(ocUsd(oc.cost));
     if (oc.model) pill(String(oc.model).split("/").pop());
     const tools = Array.isArray(oc.tools) ? oc.tools : (oc.tools ? [oc.tools] : []);
-    tools.slice(0, 6).forEach(t => pill("⚙ " + String(t).split(":")[0]));
+    if (tools.length) {
+      pill("⚙ " + tools.slice(0, 6).map(t => String(t).split(":")[0]).join(" · "));
+    }
     const st = { stopped: "⏹ остановлено", timeout: "⏳ таймаут", error: "⚠ ошибка" }[oc.state];
     if (st) pill(st);
     if (metaEl.childNodes.length) ocExtra.appendChild(metaEl);
@@ -2130,7 +2141,19 @@ function queueUploads(files){
   const arr = Array.from(files || []);
   if (!arr.length) return;
   if (NATIVE && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
-  uploadQueue = uploadQueue.then(async () => { for (const f of arr) { try { await upload(f); } catch(e){} } pollNow(); });
+  uploadQueue = uploadQueue.then(async () => {
+    for (const f of arr) {
+      try {
+        const m = await upload(f);
+        if (m && m.id != null && !S.seen.has(m.id)) {
+          renderMessage(m);
+          saveHist();
+          scrollBottom(true);
+        }
+      } catch(e){}
+    }
+    pollNow();
+  });
 }
 
 async function sendText(){
