@@ -100,7 +100,7 @@ public class MdnsResponder {
                 NetworkInterface ni = ifs.nextElement();
                 if (!ni.isUp() || ni.isLoopback() || ni.getName() == null) continue;
                 String name = ni.getName().toLowerCase();
-                if (!name.startsWith("wlan") && !name.startsWith("eth") && !name.startsWith("ap")) continue;
+                if (!name.startsWith("wlan") && !name.startsWith("swlan") && !name.startsWith("eth") && !name.startsWith("ap")) continue;
                 for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
                     InetAddress a = ia.getAddress();
                     if (a != null && a.getAddress().length == 4 && !a.isLoopbackAddress()) {
@@ -120,7 +120,7 @@ public class MdnsResponder {
                 NetworkInterface ni = ifs.nextElement();
                 if (!ni.isUp() || ni.isLoopback()) continue;
                 String name = ni.getName() == null ? "" : ni.getName().toLowerCase();
-                if (name.startsWith("wlan") || name.startsWith("ap")) return ni;
+                if (name.startsWith("wlan") || name.startsWith("swlan") || name.startsWith("ap")) return ni;
             }
         } catch (Exception ignored) {
         }

@@ -440,7 +440,6 @@ public class MainActivity extends Activity {
         if (ip == null) return "";
         return "http://" + ip + (serverPort == 80 ? "" : ":" + serverPort);
     }
-
     String phoneServerLocalUrl() {
         if (serverPort <= 0) return "";
         return "http://127.0.0.1" + (serverPort == 80 ? "" : ":" + serverPort);
@@ -536,6 +535,8 @@ public class MainActivity extends Activity {
             o.put("name", nm);
             o.put("port", serverPort);
             org.json.JSONArray urls = new org.json.JSONArray();
+            String ipUrl = phoneServerIpUrl();
+            if (ipUrl.length() > 0) urls.put(ipUrl);
             urls.put(phoneServerUrl());
             o.put("urls", urls);
             o.put("pin_required", pinCode().length() > 0);

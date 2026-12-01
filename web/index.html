@@ -1703,9 +1703,12 @@ let currentShareUrl = "";
 let currentToken = "";
 async function openShare(){
   try {
+    await loadInfo();
     const r = await api("/api/chats/" + encodeURIComponent(C.id) + "/share", { method: "POST" });
     currentToken = r.token;
-    let base = (S.info && S.info.urls && S.info.urls[0]) || origin();
+    const urls = (S.info && S.info.urls) || [];
+    let base = urls.find(u => !/\.local/i.test(u)) || urls[0] || "";
+    if (!base || /\.local/i.test(base)) base = origin();
     base = base.replace(/\/+$/, "");
     const url = base + "/?token=" + encodeURIComponent(r.token);
     currentShareUrl = url;
