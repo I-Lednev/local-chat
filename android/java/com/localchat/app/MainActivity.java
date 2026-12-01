@@ -10,6 +10,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -86,6 +87,7 @@ public class MainActivity extends Activity implements ServerHost {
     int serverPort = 0;
     ConnectivityManager.NetworkCallback netCallback;
     boolean pageLoaded = false;
+    long lastBackAt = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -95,6 +97,16 @@ public class MainActivity extends Activity implements ServerHost {
         web = new WebView(this);
         setContentView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Свайп от левого края открывает шторку. По умолчанию Android
+        // забирает этот жест себе («назад») и закрывает приложение.
+        web.addOnLayoutChangeListener(new android.view.View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(android.view.View v, int l, int t, int r, int b,
+                                       int ol, int ot, int or, int ob) {
+                applyEdgeExclusion();
+            }
+        });
 
         try {
             getWindow().setStatusBarColor(0xFF0B0F14);
@@ -165,6 +177,31 @@ public class MainActivity extends Activity implements ServerHost {
         startServerService();
         registerNetworkWatch();
         handleShareIntent(getIntent());
+    }
+
+    /**
+     * Не отдаём Android левый край экрана под системный жест «назад».
+     * Система учитывает не больше 200dp по высоте, поэтому исключаем
+     * полосу 200dp в середине экрана — там чаще всего начинают свайп.
+     */
+    void applyEdgeExclusion() {
+        if (Build.VERSION.SDK_INT < 29 || web == null) return;
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                int h = web.getHeight();
+                if (h <= 0) return;
+                float d = getResources().getDisplayMetrics().density;
+                int edge = Math.round(30 * d);
+                int band = Math.min(h, Math.round(200 * d));
+                int top = Math.max(0, (h - band) / 2);
+                try {
+                    web.setSystemGestureExclusionRects(
+                            java.util.Collections.singletonList(new Rect(0, top, edge, top + band)));
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 
     /** Android 13+: без разрешения не показываются уведомления о запросах доступа. */
@@ -609,6 +646,7 @@ public class MainActivity extends Activity implements ServerHost {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        applyEdgeExclusion();
         publishNow();
     }
 
@@ -625,10 +663,18 @@ public class MainActivity extends Activity implements ServerHost {
                 new ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String value) {
-                        if (!"true".equals(value)) {
-                            if (web.canGoBack()) web.goBack();
-                            else finish();
+                        if ("true".equals(value)) return;
+                        if (web.canGoBack()) {
+                            web.goBack();
+                            return;
                         }
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        if (now - lastBackAt < 2000) {
+                            finish();
+                            return;
+                        }
+                        lastBackAt = now;
+                        toast("Нажмите «назад» ещё раз, чтобы выйти");
                     }
                 });
     }

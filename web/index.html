@@ -3329,22 +3329,33 @@ window.onHotspot = function(json){
 };
 window.onNativeOpenChat = function(id){ if (id) { openChat(id); } };
 
-/* свайп от левого края — открыть шторку, свайп влево в шторке — закрыть */
+/* свайп вправо — открыть шторку, свайп влево в шторке — закрыть.
+   Начинать можно не только у самого края: у края жест «назад» перехватывает
+   Android, поэтому свайп из левой половины экрана срабатывает надёжнее. */
 let swipe = null;
 document.addEventListener("touchstart", (e) => {
   if (DOCKED || e.touches.length !== 1) return;
   const t = e.touches[0];
-  const isOpen = $("#drawer").classList.contains("on");
-  if (!isOpen && t.clientX <= 28) swipe = { x: t.clientX, y: t.clientY, dir: "open" };
-  else if (isOpen && t.clientX < 300) swipe = { x: t.clientX, y: t.clientY, dir: "close" };
+  if ($("#drawer").classList.contains("on")) {
+    if (t.clientX < 300) swipe = { x: t.clientX, y: t.clientY, dir: "close" };
+    return;
+  }
+  const el = e.target;
+  if (el && el.closest && el.closest("input,textarea,select,video,audio,[contenteditable='true']")) return;
+  if ($("#imgView").classList.contains("on") || !$("#editor").hidden) return;
+  if (["#sheet", "#attachSheet", "#shareSheet", "#syncSheet", "#qrModal", "#tvModal", "#prompt", "#choice", "#connInfo"]
+      .some((s) => { const x = $(s); return x && !x.hidden; })) return;
+  if (t.clientX <= Math.max(120, window.innerWidth * 0.6)) {
+    swipe = { x: t.clientX, y: t.clientY, dir: "open" };
+  }
 }, { passive: true });
 document.addEventListener("touchend", (e) => {
   if (!swipe) return;
   const t = e.changedTouches[0];
   const dx = t.clientX - swipe.x;
   const dy = Math.abs(t.clientY - swipe.y);
-  if (swipe.dir === "open" && dx > 55 && dy < 90) openDrawer();
-  if (swipe.dir === "close" && dx < -55 && dy < 90) closeDrawer();
+  if (swipe.dir === "open" && dx > 60 && dy < 70 && dx > dy * 1.5) openDrawer();
+  if (swipe.dir === "close" && dx < -70 && dy < 90 && -dx > dy * 1.5) closeDrawer();
   swipe = null;
 }, { passive: true });
 $("#btnNewNote").addEventListener("click", newNote);
