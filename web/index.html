@@ -390,12 +390,19 @@
   body.docked #app{margin-left:300px}
   body.docked #btnDrawer{display:none}
 
+  /* режим гостя: только один чат */
+  body.guest #btnDrawer, body.guest #btnMenu, body.guest #btnShare,
+  body.guest #notesBtns, body.guest #btnConn, body.guest #btnQr {display:none !important}
+  body.guest #drawer{display:none !important}
+
   /* новости */
   #newsView{background:#fff;position:relative}
   #newsView iframe{flex:1;width:100%;border:0;background:#fff}
   .newsExt{position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;
            border:1px solid #2b3b4f;background:rgba(17,25,35,.92);color:#bcd3ee;border-radius:10px;
            padding:8px 12px;font:inherit;font-size:12.5px;cursor:pointer;backdrop-filter:blur(6px)}
+
+  #shareQr, #wifiQr{background:#fff;border-radius:14px;padding:10px;width:min(60vw,240px);height:min(60vw,240px);image-rendering:pixelated}
 
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
@@ -418,6 +425,9 @@
       <div class="sub" id="sub">подключение…</div>
     </div>
     <div class="hbtns" id="chatBtns">
+      <button class="ibtn" id="btnShare" title="Доступ к чату по QR" aria-label="Поделиться доступом">
+        <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.4 10.8l7.2-4.2M8.4 13.2l7.2 4.2"/></svg>
+      </button>
       <button class="ibtn" id="btnQr" title="QR-код для телефона" aria-label="QR-код">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3"/></svg>
       </button>
@@ -685,6 +695,29 @@
   </div>
 </div>
 
+<!-- доступ к чату -->
+<div class="sheet-wrap" id="shareSheet" hidden>
+  <div class="scrim" data-sclose="1"></div>
+  <div class="sheet">
+    <h3>Доступ к чату «<span id="shareChatName"></span>» <button class="x" data-sclose="1" aria-label="Закрыть">×</button></h3>
+    <div class="hint" id="shareHint"></div>
+    <div class="qrbox">
+      <canvas id="shareQr" width="520" height="520"></canvas>
+      <div class="qurl" id="shareUrl"></div>
+      <div class="row" style="justify-content:center"><button class="btn" id="shareCopy">Скопировать ссылку</button></div>
+    </div>
+    <div id="hotspotBox" hidden>
+      <div class="sep"></div>
+      <div class="hint" id="hotspotText"></div>
+      <div class="qrbox"><canvas id="wifiQr" width="520" height="520"></canvas></div>
+      <div class="hint" style="text-align:center">Сначала отсканируйте QR сети (камера предложит подключиться), затем — QR чата.</div>
+    </div>
+    <div class="row" id="shareRowHotspot" hidden>
+      <button class="btn pri" id="shareHotspot" style="flex:1">Создать точку доступа</button>
+    </div>
+  </div>
+</div>
+
 <!-- подтверждение -->
 <div id="confirm">
   <div class="box">
@@ -871,6 +904,19 @@ const S = {
 if (!S.id) { S.id = "d" + Math.random().toString(36).slice(2, 10); LS.set("lc.id", S.id); }
 if (!S.name) { S.name = guessName(); LS.set("lc.name", S.name); }
 
+/* гостевой токен: даёт доступ только к одному чату (живёт в рамках вкладки) */
+const TOKEN = (function(){
+  try {
+    const m = location.search.match(/[?&]token=([^&]+)/);
+    if (m) {
+      const t = decodeURIComponent(m[1]);
+      sessionStorage.setItem("lc.token", t);
+      return t;
+    }
+    return sessionStorage.getItem("lc.token") || "";
+  } catch(e){ return ""; }
+})();
+
 /* пароль можно передать ссылкой со страницы входа: /?pin=1234 */
 (function takePinFromUrl(){
   try {
@@ -887,7 +933,8 @@ function headers(extra){
   return Object.assign({
     "X-Device-Id": S.id,
     "X-Device-Name": encodeURIComponent(S.name),
-    "X-Pin": S.pin || ""
+    "X-Pin": S.pin || "",
+    "X-Token": TOKEN || ""
   }, extra || {});
 }
 function askPin(){
@@ -1552,7 +1599,22 @@ function renderInfo(){
 }
 async function loadInfo(){
   if (NATIVE && !API) return;
-  try { S.info = await api("/api/info"); renderInfo(); } catch(e){}
+  try {
+    S.info = await api("/api/info");
+    renderInfo();
+    if (S.info && S.info.role === "guest") enterGuest(S.info);
+  } catch(e){}
+}
+
+function enterGuest(info){
+  document.body.classList.add("guest");
+  if (info.chat) {
+    C.id = info.chat.id;
+    C.name = info.chat.name;
+    LS.set("lc.chat", C.id);
+    C.list = [{ id: C.id, name: C.name, count: 0, last: 0 }];
+  }
+  setView("chat");
 }
 
 function showConnectPanel(){
@@ -1601,27 +1663,62 @@ function openSheet(id){
   if (id === "sheet") { $("#devName").value = S.name; $("#srvEdit").value = API; $("#pinEdit").value = S.pin || ""; refreshAppVer(); }
   if (id === "qr") drawQr();
 }
-function closeSheets(){ $("#sheet").hidden = true; $("#qrModal").hidden = true; $("#syncSheet").hidden = true; }
+function closeSheets(){
+  $("#sheet").hidden = true;
+  $("#qrModal").hidden = true;
+  $("#syncSheet").hidden = true;
+  $("#shareSheet").hidden = true;
+  $("#attachSheet").hidden = true;
+}
 
 let currentQrUrl = "";
-function drawQr(){
-  const urls = (S.info && S.info.urls) || [location.origin];
-  const url = urls[0];
-  currentQrUrl = url;
-  $("#qurl").textContent = url;
+function drawQrTo(cv, text){
   try {
     const qr = qrcode(0, "M");
-    qr.addData(url); qr.make();
+    qr.addData(text);
+    qr.make();
     const n = qr.getModuleCount();
-    const cv = $("#qrcanvas");
     const px = Math.floor(cv.width / (n + 8));
     const off = Math.floor((cv.width - px * n) / 2);
     const ctx = cv.getContext("2d");
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.fillStyle = "#000";
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
-      if (qr.isDark(r, c)) ctx.fillRect(off + c * px, off + r * px, px, px);
-  } catch(e) { $("#qurl").textContent = "Введите адрес вручную: " + url; }
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        if (qr.isDark(r, c)) ctx.fillRect(off + c * px, off + r * px, px, px);
+    return true;
+  } catch(e) { return false; }
+}
+
+function drawQr(){
+  const urls = (S.info && S.info.urls) || [location.origin];
+  const url = urls[0];
+  currentQrUrl = url;
+  $("#qurl").textContent = url;
+  if (!drawQrTo($("#qrcanvas"), url)) $("#qurl").textContent = "Введите адрес вручную: " + url;
+}
+
+/* доступ к одному чату по ссылке/QR */
+let currentShareUrl = "";
+let currentToken = "";
+async function openShare(){
+  try {
+    const r = await api("/api/chats/" + encodeURIComponent(C.id) + "/share", { method: "POST" });
+    currentToken = r.token;
+    let base = (S.info && S.info.urls && S.info.urls[0]) || origin();
+    base = base.replace(/\/+$/, "");
+    const url = base + "/?token=" + encodeURIComponent(r.token);
+    currentShareUrl = url;
+    $("#shareChatName").textContent = chatName(C.id) || C.name || "чат";
+    $("#shareHint").textContent = NATIVE
+      ? "Гость подключается к этой же Wi-Fi (или к точке доступа ниже) и открывает ссылку — он увидит только этот чат."
+      : "Гость должен быть в этой же сети: открывает ссылку и видит только этот чат.";
+    $("#shareUrl").textContent = url.replace(/^https?:\/\//, "");
+    drawQrTo($("#shareQr"), url);
+    $("#shareRowHotspot").hidden = !NATIVE;
+    $("#hotspotBox").hidden = true;
+    $("#shareSheet").hidden = false;
+  } catch(e) { toast(e.message || "Не получилось"); }
 }
 
 /* ---------- вид, чаты и шторка ---------- */
@@ -2017,6 +2114,36 @@ $("#dNotes").addEventListener("click", () => { setView("notes"); closeDrawer(); 
 $("#dNews").addEventListener("click", () => { openNews(); closeDrawer(); });
 $("#newsOpenExt").addEventListener("click", () => goUrl(NEWS_URL));
 
+$("#btnShare").addEventListener("click", openShare);
+document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("click", () => { $("#shareSheet").hidden = true; }));
+$("#shareCopy").addEventListener("click", async () => {
+  if (!currentShareUrl) return;
+  toast(await copyText(currentShareUrl) ? "Ссылка скопирована" : "Не удалось");
+});
+$("#shareHotspot").addEventListener("click", () => {
+  $("#hotspotText").textContent = "Включаю точку доступа…";
+  try { Native.startHotspot(); }
+  catch(e) { $("#hotspotText").textContent = "На этом устройстве недоступно — подключите гостя к этой же Wi-Fi."; }
+});
+window.onHotspot = function(json){
+  let d = null;
+  try { d = JSON.parse(json); } catch(e){}
+  if (!d || !d.ssid) {
+    $("#hotspotText").textContent = "Не удалось включить точку доступа. Подключите гостя к этой же Wi-Fi.";
+    return;
+  }
+  drawQrTo($("#wifiQr"), "WIFI:T:WPA;S:" + d.ssid + ";P:" + d.pass + ";;");
+  $("#hotspotBox").hidden = false;
+  $("#hotspotText").textContent = "Сеть: " + d.ssid + " · пароль: " + d.pass;
+  if (d.ip) {
+    const base = "http://" + d.ip + (d.port == 80 ? "" : ":" + d.port);
+    currentShareUrl = base + "/?token=" + encodeURIComponent(currentToken);
+    $("#shareUrl").textContent = currentShareUrl.replace(/^https?:\/\//, "");
+    drawQrTo($("#shareQr"), currentShareUrl);
+  }
+};
+window.onNativeOpenChat = function(id){ if (id) { openChat(id); } };
+
 /* свайп от левого края — открыть шторку, свайп влево в шторке — закрыть */
 let swipe = null;
 document.addEventListener("touchstart", (e) => {
@@ -2248,6 +2375,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
 /* системная кнопка «назад» на Android */
 window.onAndroidBack = function(){
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
+  if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }
   if (!$("#attachSheet").hidden) { $("#attachSheet").hidden = true; return true; }
   if ($("#drawer").classList.contains("on")) { closeDrawer(); return true; }
   if (!$("#connInfo").hidden) { $("#connInfo").hidden = true; return true; }

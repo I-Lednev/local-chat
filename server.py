@@ -231,6 +231,26 @@ class Store:
             self.cond.notify_all()
             return removed
 
+    def ensure_token(self, cid):
+        """Гостевой токен для доступа только к одному чату."""
+        with self.cond:
+            for c in self.chats:
+                if c["id"] == cid:
+                    if not c.get("token"):
+                        c["token"] = secrets.token_hex(12)
+                        self._save_locked()
+                    return c["token"]
+        return None
+
+    def chat_by_token(self, token):
+        if not token:
+            return None
+        with self.cond:
+            for c in self.chats:
+                if c.get("token") and secrets.compare_digest(str(c["token"]), str(token)):
+                    return {"id": c["id"], "name": c.get("name", "Чат")}
+        return None
+
     # --- сообщения ----------------------------------------------------
 
     def add(self, msg):
@@ -455,6 +475,8 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _pin_ok(self):
+        if getattr(self, "guest", None):
+            return True
         pin = str(CFG.get("pin") or "")
         if not pin:
             return True
@@ -559,30 +581,72 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- GET -------------------------------------------------------------
 
+    def _guest_chat(self):
+        tok = self.headers.get("X-Token", "")
+        if not tok:
+            try:
+                tok = (parse_qs(urlsplit(self.path).query).get("token") or [""])[0]
+            except Exception:  # noqa: BLE001
+                tok = ""
+        return STORE.chat_by_token(tok) if tok else None
+
+    def _guest_guard(self, path, method):
+        """Гость с токеном видит только свой чат."""
+        g = self._guest_chat()
+        self.guest = g
+        if not g:
+            return None
+        # ограничения — только для API и файлов; статика (html/js) пусть грузится
+        if not (path.startswith("/api/") or path.startswith("/files/")):
+            return g
+        allowed = False
+        if path == "/api/info" and method == "GET":
+            allowed = True
+        elif path == "/api/chats" and method == "GET":
+            allowed = True
+        elif path == "/api/messages" and method in ("GET", "POST"):
+            allowed = True
+        elif path == "/api/upload" and method in ("PUT", "POST"):
+            allowed = True
+        elif path.startswith("/files/") and method in ("GET", "HEAD"):
+            allowed = True
+        if not allowed:
+            self._err(403, "открыт доступ только к одному чату")
+            self.guest = "deny"
+            return "deny"
+        return g
+
     def _route_get(self, head=False):
         url = urlsplit(self.path)
         path = url.path
         qs = parse_qs(url.query)
+        if self._guest_guard(path, "GET") == "deny":
+            return
 
         if path == "/api/info":
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
             port = CFG["port"]
             ips = local_ips()
-            return self._json(
-                {
-                    "app": "CleanLink",
-                    "version": VERSION,
-                    "name": CFG["name"],
-                    "port": port,
-                    "urls": ["http://%s:%d" % (ip, port) for ip in ips],
-                    "pin_required": bool(CFG.get("pin")),
-                    "files_dir": FILES_DIR,
-                    "can_open_folder": sys.platform.startswith("win") and self._is_local(),
-                    "host_os": sys.platform,
-                    "max_upload_mb": CFG.get("max_upload_mb", 4096),
-                }
-            )
+            g = getattr(self, "guest", None)
+            info = {
+                "app": "CleanLink",
+                "version": VERSION,
+                "name": CFG["name"],
+                "port": port,
+                "urls": ["http://%s:%d" % (ip, port) for ip in ips],
+                "pin_required": False if g else bool(CFG.get("pin")),
+                "files_dir": FILES_DIR,
+                "can_open_folder": sys.platform.startswith("win") and self._is_local(),
+                "host_os": sys.platform,
+                "max_upload_mb": CFG.get("max_upload_mb", 4096),
+            }
+            if g:
+                info["role"] = "guest"
+                info["chat"] = {"id": g["id"], "name": g["name"]}
+            else:
+                info["role"] = "host"
+            return self._json(info)
 
         if path == "/api/messages":
             if not self._pin_ok():
@@ -600,13 +664,21 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 wait = 20
             wait = max(0.0, min(wait, 30.0))
-            epoch, msgs = STORE.poll(since, epoch, wait, (qs.get("chat") or ["main"])[0])
+            epoch, msgs = STORE.poll(
+                since, epoch, wait,
+                getattr(self, "guest", None)["id"] if getattr(self, "guest", None)
+                else (qs.get("chat") or ["main"])[0],
+            )
             return self._json({"epoch": epoch, "last": STORE.seq, "messages": msgs})
 
         if path == "/api/chats":
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
-            return self._json({"chats": STORE.chat_list()})
+            g = getattr(self, "guest", None)
+            chats = STORE.chat_list()
+            if g:
+                chats = [c for c in chats if c["id"] == g["id"]]
+            return self._json({"chats": chats})
 
         if path == "/api/notes":
             if not self._pin_ok():
@@ -719,6 +791,9 @@ class Handler(BaseHTTPRequestHandler):
         msg = STORE.get(mid)
         if not msg or msg.get("kind") != "file":
             return self._err(404, "файл не найден")
+        g = getattr(self, "guest", None)
+        if g and msg.get("chat") != g["id"]:
+            return self._err(404, "файл не найден")
         info = msg.get("file") or {}
         path = os.path.join(FILES_DIR, info.get("stored", ""))
         if not info.get("stored") or not os.path.isfile(path):
@@ -759,6 +834,17 @@ class Handler(BaseHTTPRequestHandler):
     def _route_post(self):
         path = urlsplit(self.path).path
         qs = parse_qs(urlsplit(self.path).query)
+        if self._guest_guard(path, "POST") == "deny":
+            return
+
+        if path.startswith("/api/chats/") and path.endswith("/share"):
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            cid = unquote(path[len("/api/chats/"):-len("/share")])
+            tok = STORE.ensure_token(cid)
+            if not tok:
+                return self._err(404, "нет такого чата")
+            return self._json({"token": tok, "chatId": cid})
 
         if path == "/api/messages":
             if not self._pin_ok():
@@ -773,7 +859,7 @@ class Handler(BaseHTTPRequestHandler):
             text = str(data.get("text", ""))[:MAX_TEXT]
             if not text.strip():
                 return self._err(400, "пустое сообщение")
-            chat = str(data.get("chat") or "main")
+            chat = getattr(self, "guest", None)["id"] if getattr(self, "guest", None) else str(data.get("chat") or "main")
             if not STORE.get_chat(chat):
                 chat = "main"
             msg = STORE.add(
@@ -918,7 +1004,8 @@ class Handler(BaseHTTPRequestHandler):
             {
                 "ts": int(time.time() * 1000),
                 "kind": "file",
-                "chat": (parse_qs(urlsplit(self.path).query).get("chat") or ["main"])[0],
+                "chat": getattr(self, "guest", None)["id"] if getattr(self, "guest", None)
+                else (parse_qs(urlsplit(self.path).query).get("chat") or ["main"])[0],
                 "from": self._client_name(),
                 "fromId": self._client_id(),
                 "file": {
@@ -936,6 +1023,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _route_put(self):
         path = urlsplit(self.path).path
+        if self._guest_guard(path, "PUT") == "deny":
+            return
         if path == "/api/upload":
             return self._do_upload()
         if path.startswith("/api/chats/"):
@@ -966,6 +1055,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _route_delete(self):
         path = urlsplit(self.path).path
+        if self._guest_guard(path, "DELETE") == "deny":
+            return
         if not self._pin_ok():
             return self._err(401, "нужен PIN")
 

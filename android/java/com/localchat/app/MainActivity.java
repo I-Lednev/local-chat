@@ -13,10 +13,12 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
@@ -40,6 +42,7 @@ import android.provider.Settings;
 
 import fi.iki.elonen.NanoHTTPD;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -211,27 +214,117 @@ public class MainActivity extends Activity {
 
     void deliverShareWhenReady() {
         if (!sharePending) return;
-        if (serverPort <= 0) {
-            if (pubHandler != null) {
-                pubHandler.postDelayed(new Runnable() {
-                    public void run() {
-                        deliverShareWhenReady();
-                    }
-                }, 300);
-            }
-            return;
-        }
-        final String chat = prefs.getString("lastChat", "main");
-        final String devId = prefs.getString("devId", "");
-        final String devName = prefs.getString("devName", prefs.getString("name", "Телефон"));
-        final String text = shareText;
         final java.util.List<Uri> uris = new java.util.ArrayList<Uri>(shareUris);
+        final String text = shareText;
         sharePending = false;
         shareText = null;
         shareUris.clear();
-        if (text != null && text.trim().length() > 0) sendTextNative(chat, text, devId, devName);
-        for (Uri u : uris) uploadUri(u, chat, devId, devName);
-        if (text != null || !uris.isEmpty()) callJs("window.onNativeUploaded(true)");
+        promptShareChat(uris, text);
+    }
+
+    /** Спрашиваем, в какой чат отправить то, чем поделились. */
+    void promptShareChat(final java.util.List<Uri> uris, final String text) {
+        try {
+            final JSONArray arr = chat.chatListJson();
+            if (arr.length() == 0) return;
+            final String[] ids = new String[arr.length()];
+            final String[] names = new String[arr.length()];
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject c = arr.optJSONObject(i);
+                ids[i] = c.optString("id");
+                names[i] = c.optString("name", "Чат");
+            }
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle("Отправить в чат")
+                                .setItems(names, new DialogInterface.OnClickListener() {
+                                    public void onClick(DialogInterface d, int which) {
+                                        sendShareTo(ids[which], uris, text);
+                                    }
+                                })
+                                .show();
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        } catch (Exception e) {
+            Log.w(TAG, "share prompt: " + e);
+        }
+    }
+
+    void sendShareTo(String cid, java.util.List<Uri> uris, String text) {
+        String devId = prefs.getString("devId", "");
+        String devName = prefs.getString("devName", prefs.getString("name", "Телефон"));
+        if (text != null && text.trim().length() > 0) sendTextNative(cid, text, devId, devName);
+        for (Uri u : uris) uploadUri(u, cid, devId, devName);
+        callJs("window.onNativeOpenChat(" + JSONObject.quote(cid) + ")");
+    }
+
+    /** Локальная точка доступа (без интернета) для доступа гостя к одному чату. */
+    WifiManager.LocalOnlyHotspotReservation hotspotReservation;
+
+    void startHotspot() {
+        if (Build.VERSION.SDK_INT < 26) {
+            callJs("window.onHotspot(null)");
+            return;
+        }
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) throw new IOException("нет Wi-Fi");
+            wm.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
+                @Override
+                public void onStarted(WifiManager.LocalOnlyHotspotReservation r) {
+                    hotspotReservation = r;
+                    try {
+                        android.net.wifi.WifiConfiguration cfg = r.getWifiConfiguration();
+                        JSONObject o = new JSONObject();
+                        o.put("ssid", cfg.SSID);
+                        o.put("pass", cfg.preSharedKey);
+                        o.put("ip", hotspotIp());
+                        o.put("port", serverPort);
+                        callJs("window.onHotspot(" + JSONObject.quote(o.toString()) + ")");
+                    } catch (Exception e) {
+                        callJs("window.onHotspot(null)");
+                    }
+                }
+
+                @Override
+                public void onFailed(int reason) {
+                    callJs("window.onHotspot(null)");
+                }
+
+                @Override
+                public void onStopped() {
+                    hotspotReservation = null;
+                }
+            }, new Handler(getMainLooper()));
+        } catch (Exception e) {
+            Log.w(TAG, "hotspot: " + e);
+            callJs("window.onHotspot(null)");
+        }
+    }
+
+    String hotspotIp() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> ifs = java.net.NetworkInterface.getNetworkInterfaces();
+            while (ifs != null && ifs.hasMoreElements()) {
+                java.net.NetworkInterface ni = ifs.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                String name = ni.getName() == null ? "" : ni.getName().toLowerCase();
+                for (java.net.InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    java.net.InetAddress a = ia.getAddress();
+                    if (a == null || a.getAddress().length != 4) continue;
+                    String ip = a.getHostAddress();
+                    if (ip.startsWith("192.168.49.") || name.startsWith("ap") || name.startsWith("swlan")) {
+                        return ip;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "192.168.49.1";
     }
 
     void sendTextNative(final String chat, final String text, final String devId, final String devName) {
@@ -1042,6 +1135,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void cancelUpdate() {
             MainActivity.this.cancelUpdate();
+        }
+
+        @JavascriptInterface
+        public void startHotspot() {
+            MainActivity.this.startHotspot();
         }
 
         @JavascriptInterface

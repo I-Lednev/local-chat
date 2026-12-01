@@ -132,6 +132,47 @@ public class ChatStore {
 
     // --- чаты ---------------------------------------------------------
 
+    /** Гостевой токен для доступа только к одному чату. */
+    public String ensureToken(String cid) {
+        synchronized (lock) {
+            for (JSONObject c : chats) {
+                if (cid != null && cid.equals(c.optString("id"))) {
+                    String t = c.optString("token");
+                    if (t == null || t.length() == 0) {
+                        t = UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+                        try {
+                            c.put("token", t);
+                        } catch (Exception ignored) {
+                        }
+                        writeLocked();
+                    }
+                    return t;
+                }
+            }
+        }
+        return null;
+    }
+
+    public JSONObject chatByToken(String token) {
+        if (token == null || token.length() == 0) return null;
+        synchronized (lock) {
+            for (JSONObject c : chats) {
+                String t = c.optString("token");
+                if (t.length() > 0 && t.equals(token)) return c;
+            }
+        }
+        return null;
+    }
+
+    public JSONObject getChat(String cid) {
+        synchronized (lock) {
+            for (JSONObject c : chats) {
+                if (cid != null && cid.equals(c.optString("id"))) return c;
+            }
+        }
+        return null;
+    }
+
     public JSONArray chatListJson() {
         synchronized (lock) {
             List<JSONObject> out = new ArrayList<JSONObject>();
