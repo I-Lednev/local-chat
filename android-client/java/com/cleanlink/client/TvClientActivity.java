@@ -127,7 +127,8 @@ public class TvClientActivity extends Activity {
     void load(String b) {
         base = b;
         connected = false;
-        web.loadUrl(b + "/");
+        String u = b.replaceAll("/+$", "");
+        web.loadUrl(u + "/?client=tv");
     }
 
     void showSearching(String note) {
@@ -143,7 +144,8 @@ public class TvClientActivity extends Activity {
                 + "<p>__NOTE__</p>"
                 + (base.length() > 0 ? "<p class='u'>" + base + "</p>" : "")
                 + "<div class='h'>Телефон должен быть включён и в той же Wi-Fi сети.<br>"
-                + "Нажмите OK на пульте, чтобы ввести адрес вручную.</div></div></body></html>";
+                + "Нажмите OK на пульте, чтобы ввести адрес вручную.<br>"
+                + "<a href='https://chat.l-chat.ru/?client=tv' style='color:#8ec2ff;text-decoration:none'>Войти в облако по логину</a></div></div></body></html>";
         html = html.replace("__NOTE__", note == null ? "Ищу телефон в сети…" : note);
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
@@ -230,12 +232,13 @@ public class TvClientActivity extends Activity {
     }
 
     void showMenu(){
-        final String[] items = new String[]{"Проверить обновления", "Ввести адрес сервера"};
+        final String[] items = new String[]{"Проверить обновления", "Войти в облако", "Ввести адрес сервера"};
         new AlertDialog.Builder(this)
                 .setTitle("CleanLink Client " + versionName())
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         if (which == 0) checkUpdates(true);
+                        else if (which == 1) load("https://chat.l-chat.ru");
                         else askAddress();
                     }
                 })

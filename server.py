@@ -905,13 +905,18 @@ class Handler(BaseHTTPRequestHandler):
     def _current_account(self):
         if not CFG.get("auth") or ACCOUNTS is None:
             return None
-        token = self._cookie_token() or self._bearer_token()
-        if not token:
-            try:
-                token = (parse_qs(urlsplit(self.path).query).get("atoken") or [""])[0]
-            except Exception:  # noqa: BLE001
-                token = ""
-        return ACCOUNTS.session(token) if token else None
+        tokens = [self._bearer_token()]
+        try:
+            tokens.append((parse_qs(urlsplit(self.path).query).get("atoken") or [""])[0])
+        except Exception:  # noqa: BLE001
+            pass
+        tokens.append(self._cookie_token())
+        for token in tokens:
+            if token:
+                acc = ACCOUNTS.session(token)
+                if acc:
+                    return acc
+        return None
 
     def _account_id(self):
         acc = getattr(self, "account", None)
