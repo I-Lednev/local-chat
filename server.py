@@ -825,6 +825,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/manifest.webmanifest":
             return self._serve_manifest()
 
+        # установщик для Android TV / Google TV — тот же APK, что в android\
+        if path == "/app.apk":
+            return self._serve_apk(head=head)
+
         if path == "/":
             return self._serve_static("index.html", head=head)
 
@@ -866,6 +870,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if not head:
             self._write(data)
+
+    def _serve_apk(self, head=False):
+        """Отдаёт APK приложения, чтобы поставить его на телевизор из шторки."""
+        path = os.path.join(APP_DIR, "android", "localchat.apk")
+        if not os.path.isfile(path):
+            return self._err(404, "установщик не найден (соберите android\\localchat.apk)")
+        size = os.path.getsize(path)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/vnd.android.package-archive")
+        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Disposition", 'attachment; filename="CleanLink.apk"')
+        self.send_header("Cache-Control", "public, max-age=3600")
+        self.end_headers()
+        if head:
+            return
+        try:
+            with open(path, "rb") as f:
+                shutil.copyfileobj(f, self.wfile, CHUNK)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
 
     def _serve_manifest(self):
         port = CFG["port"]

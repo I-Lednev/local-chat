@@ -4,9 +4,11 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -18,6 +20,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
 import android.view.ViewGroup;
@@ -63,7 +66,7 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements ServerHost {
     static final String TAG = "LocalChat";
     static final int REQ_FILE = 1001;
     static final int REQ_CAMERA = 1003;
@@ -80,20 +83,14 @@ public class MainActivity extends Activity {
     String shareText;
     final java.util.List<Uri> shareUris = new java.util.ArrayList<Uri>();
     boolean sharePending = false;
-    NotesServer server;
-    MdnsResponder mdns;
     int serverPort = 0;
-    Handler pubHandler;
-    Runnable pubRun;
     ConnectivityManager.NetworkCallback netCallback;
-    volatile long lastPublish = 0;
+    boolean pageLoaded = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("localchat", MODE_PRIVATE);
-        notes = new NotesStore(this);
-        chat = new ChatStore(this);
 
         web = new WebView(this);
         setContentView(web, new ViewGroup.LayoutParams(
@@ -159,15 +156,25 @@ public class MainActivity extends Activity {
         });
 
         CookieManager.getInstance().setAcceptCookie(true);
-        // грузим интерфейс со своего же мини-сервера: так работают и QR, и API
-        // (с file:// вложенные assets на Windows-сборке не находятся)
-        startPhoneServer();
-        String startUrl = "file:///android_asset/index.html";
-        if (serverPort > 0) startUrl = phoneServerLocalUrl() + "/";
-        web.loadUrl(startUrl);
-        startPublishing();
+        // сервер живёт в фоновом сервисе: приложение можно свернуть или
+        // заблокировать экран — чат продолжит работать
+        AppCtx.init(this);
+        chat = AppCtx.chat();
+        notes = AppCtx.notes();
+        startServerService();
         registerNetworkWatch();
         handleShareIntent(getIntent());
+    }
+
+    /** Телевизор (Android TV / Google TV): другой стиль интерфейса и управление пультом. */
+    boolean isTvDevice() {
+        try {
+            if (getPackageManager().hasSystemFeature("android.software.leanback")) return true;
+        } catch (Throwable ignored) {
+        }
+        int mode = getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_TYPE_MASK;
+        return mode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
     }
 
     @Override
@@ -387,8 +394,7 @@ public class MainActivity extends Activity {
     }
 
     void republishSoon() {
-        if (pubHandler == null) return;
-        pubHandler.postDelayed(new Runnable() {
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             public void run() {
                 publishNow();
             }
@@ -396,40 +402,62 @@ public class MainActivity extends Activity {
     }
 
     void publishNow() {
-        lastPublish = 0;
-        publishAddress();
+        ServerService.publishNow();
     }
 
-    /** Поднимает мини-сервер и mDNS, чтобы телефон открывался как localchat.local */
-    void startPhoneServer() {
-        NotesServer s = null;
-        int port = 80;
+    boolean bound = false;
+
+    /** Запускает фоновый сервис с сервером и подключается к нему. */
+    void startServerService() {
+        Intent i = new Intent(this, ServerService.class);
         try {
-            s = new NotesServer(this, port);
-            s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+            else startService(i);
+            bound = bindService(i, conn, Context.BIND_AUTO_CREATE);
         } catch (Exception e) {
-            port = 8080;
-            try {
-                s = new NotesServer(this, port);
-                s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false);
-            } catch (Exception e2) {
-                Log.w(TAG, "сервер не запустился: " + e2);
-                s = null;
-            }
+            Log.w(TAG, "сервис не запустился: " + e);
+            loadPage();
         }
-        if (s == null) return;
-        server = s;
-        serverPort = port;
-        mdns = new MdnsResponder("localchat.local");
-        mdns.start();
-        Log.i(TAG, "сервер на порту " + port);
+        // страховка: если привязка почему-то не сработает, всё равно покажем интерфейс
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            public void run() {
+                loadPage();
+            }
+        }, 1500);
+    }
+
+    ServiceConnection conn = new ServiceConnection() {
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            syncPort();
+        }
+
+        public void onServiceDisconnected(ComponentName name) {
+            serverPort = 0;
+        }
+    };
+
+    void syncPort() {
+        int p = ServerService.port();
+        if (p > 0) serverPort = p;
+        loadPage();
+    }
+
+    /** Грузим интерфейс со своего же мини-сервера (так работают QR и API). */
+    void loadPage() {
+        if (pageLoaded) return;
+        pageLoaded = true;
+        if (serverPort <= 0) serverPort = ServerService.port();
+        String url = serverPort > 0
+                ? phoneServerLocalUrl() + "/"
+                : "file:///android_asset/index.html";
+        web.loadUrl(url);
     }
 
     String phoneServerUrl() {
         return "http://localchat.local" + (serverPort == 80 ? "" : ":" + serverPort);
     }
 
-    File chatFilesDir() {
+    public File chatFilesDir() {
         File d = new File(getFilesDir(), "files");
         if (!d.exists()) d.mkdirs();
         return d;
@@ -445,7 +473,7 @@ public class MainActivity extends Activity {
         return "http://127.0.0.1" + (serverPort == 80 ? "" : ":" + serverPort);
     }
 
-    String pinCode() {
+    public String pinCode() {
         return prefs.getString("pin", "");
     }
 
@@ -471,61 +499,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Публикует адрес телефона в ntfy, чтобы страница входа его нашла. */
-    void publishAddress() {
-        if (!prefs.getBoolean("publish", true)) return;
-        if (serverPort <= 0) return;
-        long now = System.currentTimeMillis();
-        if (now - lastPublish < 60000) return;
-        final String topic = ntfyTopic();
-        final String ip = MdnsResponder.localIpString();
-        if (topic == null || topic.length() == 0 || ip == null) return;
-        lastPublish = now;
-        new Thread(new Runnable() {
-            public void run() {
-                boolean ok = false;
-                try {
-                    JSONObject o = new JSONObject();
-                    o.put("ip", ip);
-                    o.put("port", serverPort);
-                    String nm = prefs.getString("name", "");
-                    o.put("name", nm.length() == 0 ? android.os.Build.MODEL : nm);
-                    String pin = pinCode();
-                    o.put("pinHash", pin.length() == 0 ? "" : sha256hex(pin));
-                    o.put("ts", System.currentTimeMillis());
-                    byte[] body = o.toString().getBytes("UTF-8");
-                    HttpURLConnection c = (HttpURLConnection) new URL("https://ntfy.sh/" + topic).openConnection();
-                    c.setConnectTimeout(15000);
-                    c.setReadTimeout(15000);
-                    c.setRequestMethod("POST");
-                    c.setDoOutput(true);
-                    c.setFixedLengthStreamingMode(body.length);
-                    c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
-                    OutputStream os = c.getOutputStream();
-                    os.write(body);
-                    os.close();
-                    ok = c.getResponseCode() == 200;
-                    c.disconnect();
-                } catch (Exception e) {
-                    Log.w(TAG, "publish: " + e);
-                }
-                callJs("window.onPublish(" + ok + ")");
-            }
-        }).start();
-    }
-
-    void startPublishing() {
-        pubHandler = new Handler();
-        pubRun = new Runnable() {
-            public void run() {
-                publishAddress();
-                if (pubHandler != null) pubHandler.postDelayed(this, 5 * 60 * 1000);
-            }
-        };
-        pubHandler.postDelayed(pubRun, 5000);
-    }
-
-    String phoneServerInfoJson() {
+    public String phoneServerInfoJson() {
         try {
             JSONObject o = new JSONObject();
             o.put("app", "CleanLink");
@@ -552,10 +526,36 @@ public class MainActivity extends Activity {
         }
     }
 
-    String phoneManifestJson() {
+    public String phoneManifestJson() {
         return "{\"name\":\"CleanLink\",\"short_name\":\"Заметки\",\"start_url\":\"./\","
                 + "\"display\":\"standalone\",\"background_color\":\"#0b0f14\","
                 + "\"theme_color\":\"#0b0f14\",\"icons\":[]}";
+    }
+
+    // ------------------------------------------------------------- ServerHost
+
+    @Override
+    public ChatStore chat() {
+        return chat;
+    }
+
+    @Override
+    public NotesStore notes() {
+        return notes;
+    }
+
+    @Override
+    public android.content.res.AssetManager assets() {
+        return getAssets();
+    }
+
+    @Override
+    public String ownApkPath() {
+        try {
+            return getPackageManager().getApplicationInfo(getPackageName(), 0).sourceDir;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Override
@@ -568,17 +568,11 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
         }
         try {
-            if (pubHandler != null) pubHandler.removeCallbacks(pubRun);
+            if (bound) unbindService(conn);
         } catch (Exception ignored) {
         }
-        try {
-            if (mdns != null) mdns.stop();
-        } catch (Exception ignored) {
-        }
-        try {
-            if (server != null) server.stop();
-        } catch (Exception ignored) {
-        }
+        bound = false;
+        // сервер остаётся жить в фоновом сервисе
         super.onDestroy();
     }
 
@@ -1228,14 +1222,24 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setPin(String p) {
             prefs.edit().putString("pin", p == null ? "" : p.trim()).apply();
-            lastPublish = 0;
-            publishAddress();
+            ServerService.publishNow();
         }
 
         @JavascriptInterface
         public void publishNow() {
-            lastPublish = 0;
-            publishAddress();
+            ServerService.publishNow();
+        }
+
+        /** true, если приложение запущено на телевизоре (Android TV / Google TV). */
+        @JavascriptInterface
+        public boolean isTv() {
+            return isTvDevice();
+        }
+
+        /** Адрес телефона, к которому подключён телевизор (пусто — ещё не найден). */
+        @JavascriptInterface
+        public String tvServer() {
+            return prefs.getString("server", "");
         }
 
         @JavascriptInterface

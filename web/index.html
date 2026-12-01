@@ -399,6 +399,22 @@
   body.guest #hdrLogo{display:block}
   body.guest .col{max-width:min(92%,760px)}
 
+  /* телевизор: крупнее текст, заметный фокус для пульта */
+  html.tv body{font-size:17px}
+  html.tv .bubble{font-size:17px}
+  html.tv .fname{font-size:17px}
+  html.tv .ditem{font-size:17px;padding:14px 18px}
+  html.tv .dhead{font-size:20px}
+  html.tv .btn{padding:14px 18px}
+  html.tv :focus{outline:3px solid var(--accent);outline-offset:2px}
+  html.tv .composer textarea{font-size:17px}
+  html.tv .col{max-width:min(92%,900px)}
+
+  /* установка на телевизор */
+  #tvModal .dput{font-family:ui-monospace,Consolas,monospace;font-size:19px;color:#bcd3ee;
+    word-break:break-all;text-align:center;background:#0e151e;border:1px solid var(--line);
+    border-radius:12px;padding:12px;margin:8px 0}
+
   /* новости */
   #newsView{background:#fff;position:relative}
   #newsView iframe{flex:1;width:100%;border:0;background:#fff}
@@ -538,6 +554,11 @@
     <div class="dsep"></div>
     <div class="dlabel"><span>Чаты</span><button id="dNew">+ Новый</button></div>
     <div id="dChats"></div>
+    <div class="dsep"></div>
+    <button class="ditem" id="dInstall">
+      <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 9v5M9.5 11.5L12 14l2.5-2.5"/></svg>
+      <span>Установить на ТВ</span>
+    </button>
     <div class="drawerFoot" id="dFoot">—</div>
   </aside>
 </div>
@@ -643,6 +664,24 @@
       <div class="row" style="width:100%;justify-content:center">
         <button class="btn" id="copyUrl">Скопировать адрес</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- установка приложения на телевизор -->
+<div class="sheet-wrap" id="tvModal" hidden>
+  <div class="scrim" data-close="1"></div>
+  <div class="sheet">
+    <h3>Установить на телевизор <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <div class="hint" style="text-align:center">Android TV и Google TV.</div>
+    <div class="dput" id="tvUrl">—</div>
+    <div class="hint" style="text-align:center">
+      Откройте этот адрес в браузере на телевизоре и установите приложение —
+      оно появится на главном экране, браузер больше не нужен.
+    </div>
+    <div class="row" style="width:100%;justify-content:center">
+      <button class="btn" id="copyTvUrl">Скопировать адрес</button>
+      <button class="btn pri" id="dlTvApk">Скачать APK</button>
     </div>
   </div>
 </div>
@@ -776,6 +815,8 @@
 const $ = (s) => document.querySelector(s);
 const isFine = window.matchMedia("(pointer:fine)").matches;
 const NATIVE = !!window.Native;                 // приложение на Android
+const TV = NATIVE && (() => { try { return !!Native.isTv(); } catch(e){ return false; } })();
+if (TV) document.documentElement.classList.add("tv");
 const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem(k, v); } catch(e){} },
@@ -889,13 +930,16 @@ function uiChoice(title, options){
 /* ============================ платформа ============================ */
 // На телефоне по умолчанию работаем со своим же сервером (127.0.0.1),
 // чтобы история была одна: и в приложении, и у гостей с компьютера.
-if (NATIVE && LS.get("lc.hub", "") !== "1") {
+if (NATIVE && !TV && LS.get("lc.hub", "") !== "1") {
   LS.del("lc.server");
   LS.set("lc.hub", "1");
 }
 const LOCAL_SRV = (NATIVE && window.Native && Native.localServerUrl)
   ? (Native.localServerUrl() || "") : "";
-let API = LS.get("lc.server", "") || (NATIVE ? LOCAL_SRV : "");
+// на телевизоре по умолчанию работаем с сервером телефона, а не со своим
+const TV_SRV = (NATIVE && TV && window.Native && Native.tvServer)
+  ? (Native.tvServer() || "") : "";
+let API = LS.get("lc.server", "") || TV_SRV || (NATIVE ? LOCAL_SRV : "");
 const origin = () => API || location.origin;
 
 function guessName(){
@@ -1743,15 +1787,32 @@ function updateSend(){ $("#btnSend").disabled = !ta.value.trim(); }
 function openSheet(id){
   $("#sheet").hidden = id !== "sheet";
   $("#qrModal").hidden = id !== "qr";
+  $("#tvModal").hidden = id !== "tv";
   if (id === "sheet") { $("#devName").value = S.name; $("#srvEdit").value = API; $("#pinEdit").value = S.pin || ""; refreshAppVer(); }
   if (id === "qr") drawQr();
+  if (id === "tv") drawTvInstall();
 }
 function closeSheets(){
   $("#sheet").hidden = true;
   $("#qrModal").hidden = true;
+  $("#tvModal").hidden = true;
   $("#syncSheet").hidden = true;
   $("#shareSheet").hidden = true;
   $("#attachSheet").hidden = true;
+}
+
+/* адрес, по которому телефон (или ПК) виден в локальной сети */
+function lanBase(){
+  const urls = (S.info && S.info.urls) || [];
+  for (const u of urls) if (!/\/\/(127\.|localhost)/i.test(u)) return u.replace(/\/+$/, "");
+  return (location.origin || "").replace(/\/+$/, "");
+}
+function tvApkUrl(){ return lanBase() + "/app.apk"; }
+function drawTvInstall(){
+  const url = tvApkUrl();
+  const el = $("#tvUrl");
+  if (el) el.textContent = url;
+  return url;
 }
 
 let currentQrUrl = "";
@@ -2097,6 +2158,13 @@ $("#btnMenu").addEventListener("click", () => openSheet("sheet"));
 $("#btnQr").addEventListener("click", () => openSheet("qr"));
 $("#btnQr2").addEventListener("click", () => openSheet("qr"));
 $("#copyUrl").addEventListener("click", async () => toast(await copyText(currentQrUrl) ? "Адрес скопирован" : "Не удалось"));
+$("#dInstall").addEventListener("click", () => { closeDrawer(); openSheet("tv"); });
+$("#copyTvUrl").addEventListener("click", async () => toast(await copyText(tvApkUrl()) ? "Адрес скопирован" : "Не удалось"));
+$("#dlTvApk").addEventListener("click", () => {
+  const u = tvApkUrl();
+  if (NATIVE) { try { Native.download(u, "CleanLink.apk"); return; } catch(e){} }
+  location.href = u;
+});
 document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeSheets));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSheets(); if (!$("#editor").hidden) closeEditor(); } });
 
@@ -2405,10 +2473,20 @@ window.onPublish = function(ok){
   const el = $("#pubStatus");
   if (el) el.textContent = ok ? "адрес для входа опубликован" : "не удалось опубликовать адрес";
 };
+let tvDiscoverTries = 0;
 window.onDiscovered = function (json) {
   try {
     const d = typeof json === "string" ? JSON.parse(json) : json;
-    if (!d || !d.url) { if ($("#srvStatus")) $("#srvStatus").textContent = "ПК не найден. Проверьте, что он включён и в той же Wi-Fi."; return; }
+    if (!d || !d.url) {
+      // телевизор ищет телефон сам, несколько попыток подряд
+      if (TV && tvDiscoverTries < 6) {
+        tvDiscoverTries++;
+        setTimeout(() => { try { Native.discover(); } catch(e){} }, 3000);
+      }
+      if ($("#srvStatus")) $("#srvStatus").textContent = "Телефон не найден. Проверьте, что он в той же Wi-Fi.";
+      return;
+    }
+    tvDiscoverTries = 99;
     if ($("#srvInput")) $("#srvInput").value = d.url;
     if ($("#srvStatus")) $("#srvStatus").textContent = "найден: " + d.name + " — " + d.url;
     connectTo(d.url);
@@ -2497,6 +2575,11 @@ loadInfo();
 loadChats();
 refreshAppVer();
 loadGuests();
+
+// телевизор: если сервер телефона ещё не известен — ищем его в сети
+if (TV && !LS.get("lc.server", "")) {
+  setTimeout(() => { try { Native.discover(); } catch(e){} }, 800);
+}
 setInterval(() => { if (!document.body.classList.contains("guest")) loadGuests(); }, 20000);
 
 /* запрос от ПК «пришли заметки» */
@@ -2540,7 +2623,7 @@ window.onAndroidBack = function(){
   if ($("#drawer").classList.contains("on")) { closeDrawer(); return true; }
   if (!$("#connInfo").hidden) { $("#connInfo").hidden = true; return true; }
   if (!$("#editor").hidden) { closeEditor(); return true; }
-  if (!$("#syncSheet").hidden || !$("#sheet").hidden || !$("#qrModal").hidden || !$("#prompt").hidden || !$("#choice").hidden) { closeSheets(); $("#prompt").hidden = true; $("#choice").hidden = true; return true; }
+  if (!$("#syncSheet").hidden || !$("#sheet").hidden || !$("#qrModal").hidden || !$("#tvModal").hidden || !$("#prompt").hidden || !$("#choice").hidden) { closeSheets(); $("#prompt").hidden = true; $("#choice").hidden = true; return true; }
   if (VIEW !== "chat") { setView("chat"); return true; }
   return false;
 };
