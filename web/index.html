@@ -93,6 +93,34 @@
   .acts button:hover{color:var(--txt);background:#1a2431}
   .acts button.del:hover{color:#ffb3b3;border-color:#57262b;background:#2a1418}
 
+  /* OpenCode: статус, вопрос и метаданные ответа */
+  .ocstatus{
+    display:flex;align-items:center;gap:9px;background:#0e151e;border:1px solid var(--line);
+    border-radius:14px;padding:9px 12px;max-width:min(78%,600px)
+  }
+  .ocstatus .octext{font-size:13px;color:#cfe3ff;white-space:pre-wrap}
+  .ocdots{display:inline-flex;gap:3px;flex:0 0 auto}
+  .ocdots i{width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:.35;animation:ocblink 1.1s infinite}
+  .ocdots i:nth-child(2){animation-delay:.18s}
+  .ocdots i:nth-child(3){animation-delay:.36s}
+  @keyframes ocblink{0%,70%,100%{opacity:.3;transform:translateY(0)}35%{opacity:1;transform:translateY(-2px)}}
+  .ocstop{
+    margin-left:auto;flex:0 0 auto;border:1px solid #5a262b;background:#2a1418;color:#ffb3b3;
+    border-radius:9px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer
+  }
+  .ocstop:hover{background:#3a1a20}
+  .ocstop:disabled{opacity:.6;cursor:default}
+  .ocreason{margin:4px 0 6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#0e151e;font-size:12.5px;color:var(--mute)}
+  .ocreason summary{cursor:pointer;color:#9ec6ff}
+  .ocreason div{white-space:pre-wrap;margin-top:6px;line-height:1.45;max-height:220px;overflow:auto}
+  .ocmeta{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+  .ocpill{font-size:10.5px;color:#9fb0c4;background:#0e151e;border:1px solid var(--line);border-radius:99px;padding:2px 7px;white-space:nowrap}
+  .ocoptions{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+  .ocopt{text-align:left;border:1px solid #2b3b4f;background:#12202f;color:#cfe3ff;border-radius:9px;padding:7px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+  .ocopt:hover{background:#17304a}
+  .ocopt:disabled{opacity:.55;cursor:default}
+  .octitle{font-size:11.5px;color:var(--mute);padding:0 2px 1px}
+
   .linkcard{
     display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);
     border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:9px 11px;margin:-2px -4px;
@@ -368,6 +396,9 @@
   .chatrow .cs{font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .chatrow .cm{border:0;background:none;color:var(--mute);font-size:18px;line-height:1;padding:6px 9px;cursor:pointer;border-radius:8px}
   .chatrow .cm:hover{background:#1a2431;color:var(--txt)}
+  .chatrow.ocrow{border-left:2px solid rgba(76,154,255,.55);padding-left:14px}
+  .chatrow.ocrow .ct{color:#a9c8f0}
+  .chatrow.ocrow.on .ct{color:#8ec2ff}
   .drawerFoot{padding:10px 16px calc(14px + env(safe-area-inset-bottom));font-size:11.5px;color:var(--mute);
               border-top:1px solid var(--line)}
 
@@ -628,6 +659,11 @@
         <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>
         <span>Выйти из облака</span>
       </button>
+    </div>
+    <div id="dOpenCodeBox" hidden>
+      <div class="dsep"></div>
+      <div class="dlabel"><span>Помощник</span></div>
+      <div id="dOpenCode"></div>
     </div>
     <div class="dsep"></div>
     <button class="ditem" id="dInstall" hidden>
@@ -1731,9 +1767,80 @@ const ICONS = {
   link: '<svg viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>'
 };
 
+/* ---------- OpenCode: помощник в чате ---------- */
+function removeOcStatus(id){
+  if (id == null) return;
+  const key = String(id);
+  const el = document.getElementById("m" + key);
+  if (el) el.remove();
+  for (let i = S.msgs.length - 1; i >= 0; i--) {
+    if (S.msgs[i] && String(S.msgs[i].id) === key) S.msgs.splice(i, 1);
+  }
+  S.seen.forEach(v => { if (String(v) === key) S.seen.delete(v); });
+}
+function ocTok(n){
+  n = Number(n) || 0;
+  return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+}
+function ocDur(ms){
+  ms = Math.max(0, Number(ms) || 0);
+  if (ms < 60000) return (ms / 1000).toFixed(1) + " с";
+  let min = Math.floor(ms / 60000);
+  let sec = Math.round((ms % 60000) / 1000);
+  if (sec === 60) { min += 1; sec = 0; }
+  return sec ? (min + " мин " + sec + " с") : (min + " мин");
+}
+function ocUsd(v){
+  v = Number(v);
+  if (!isFinite(v) || v <= 0) return "$0";
+  return "$" + (v >= 0.01 ? v.toFixed(3) : v.toFixed(6));
+}
+function ocSend(text, onFail){
+  return api("/api/messages", {
+    method: "POST", headers: jsonHeaders(),
+    body: JSON.stringify({ text: text, chat: C.id })
+  }).catch(e => { if (onFail) onFail(e); });
+}
+function renderOcStatus(m, wrap){
+  const col = document.createElement("div");
+  col.className = "col";
+  const card = document.createElement("div");
+  card.className = "ocstatus";
+  const dots = document.createElement("span");
+  dots.className = "ocdots";
+  dots.innerHTML = "<i></i><i></i><i></i>";
+  const txt = document.createElement("span");
+  txt.className = "octext";
+  txt.textContent = m.text || "OpenCode работает…";
+  const stop = document.createElement("button");
+  stop.type = "button";
+  stop.className = "ocstop";
+  stop.textContent = "Стоп";
+  stop.addEventListener("click", async (ev) => {
+    ev.stopPropagation();
+    stop.disabled = true;
+    stop.textContent = "Останавливаю…";
+    const sent = await ocSend("стоп", (e) => {
+      stop.disabled = false; stop.textContent = "Стоп";
+      toast(e.message || "Не получилось");
+    });
+    if (sent) { pollNow(); }
+  });
+  card.appendChild(dots); card.appendChild(txt); card.appendChild(stop);
+  col.appendChild(card);
+  wrap.appendChild(col);
+  addDay(m.ts);
+  feed.appendChild(wrap);
+  scrollBottom();
+  return wrap;
+}
+
 function renderMessage(m){
   if (S.seen.has(m.id)) return null;
   S.seen.add(m.id);
+  const oc = (m.meta && typeof m.meta === "object") ? m.meta : null;
+  // ответ OpenCode убирает из ленты сообщение-статус
+  if (oc && oc.statusId != null && String(oc.statusId) !== String(m.id)) removeOcStatus(oc.statusId);
   S.msgs.push(m);
   showEmpty(false);
   const own = !!m.fromId && m.fromId === S.id;
@@ -1741,9 +1848,12 @@ function renderMessage(m){
   const isGrp = S.lastAuthor !== authorKey;
   S.lastAuthor = authorKey;
   const wrap = document.createElement("div");
-  wrap.className = "msg" + (own ? " own" : "") + (isGrp ? " grp" : "");
+  wrap.className = "msg" + (own ? " own" : "") + (isGrp ? " grp" : "") +
+    (oc && oc.kind === "status" ? " ocmsg" : "");
   wrap.id = "m" + m.id;
+  if (oc && oc.kind === "status") return renderOcStatus(m, wrap);
   if (!own) wrap.appendChild(avatar(m.from));
+
   const col = document.createElement("div");
   col.className = "col";
   if (!own && m.from && isGrp) {
@@ -1760,6 +1870,9 @@ function renderMessage(m){
   }
   const b = document.createElement("div");
   b.className = "bubble solo";
+  // у ответа помощника может не быть текста — тогда пузырь не нужен
+  const emptyReply = !!(oc && oc.kind === "reply" && m.kind !== "file" && !String(m.text || "").trim());
+
   // имя файла дублируем в URL: браузеры на ТВ игнорируют Content-Disposition
   // и сохраняют файл как "29.bin", если в адресе нет расширения
   const fileUrl = (id2, name) => {
@@ -1851,10 +1964,80 @@ function renderMessage(m){
   });
   acts.appendChild(btnDel);
 
+  /* ---- OpenCode: размышление, варианты ответа и метаданные ---- */
+  const ocExtra = document.createDocumentFragment();
+  if (oc && oc.kind === "reply" && oc.reasoning) {
+    const det = document.createElement("details");
+    det.className = "ocreason";
+    const sum = document.createElement("summary");
+    sum.textContent = "Размышление";
+    const body = document.createElement("div");
+    body.textContent = String(oc.reasoning);
+    det.appendChild(sum); det.appendChild(body);
+    ocExtra.appendChild(det);
+  }
+  if (oc && oc.kind === "question" && Array.isArray(oc.options) && oc.options.length) {
+    const opts = document.createElement("div");
+    opts.className = "ocoptions";
+    if (oc.title) {
+      const ttl = document.createElement("div");
+      ttl.className = "octitle";
+      ttl.textContent = String(oc.title);
+      opts.appendChild(ttl);
+    }
+    oc.options.forEach((val) => {
+      const opt = document.createElement("button");
+      opt.type = "button";
+      opt.className = "ocopt";
+      opt.textContent = String(val);
+      opt.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const all = opts.querySelectorAll("button");
+        all.forEach(x => { x.disabled = true; });
+        opt.textContent = "Отправляю…";
+        const sent = await ocSend(String(val), (e) => {
+          all.forEach(x => { x.disabled = false; });
+          opt.textContent = String(val);
+          toast(e.message || "Не отправлено", 3500);
+        });
+        if (sent) {
+          if (sent.id != null && !S.seen.has(sent.id)) { renderMessage(sent); saveHist(); }
+          scrollBottom(true);
+          pollNow();
+        }
+      });
+      opts.appendChild(opt);
+    });
+    ocExtra.appendChild(opts);
+  }
+  if (oc && oc.kind === "reply") {
+    const metaEl = document.createElement("div");
+    metaEl.className = "ocmeta";
+    const pill = (txt) => {
+      const s = document.createElement("span");
+      s.className = "ocpill";
+      s.textContent = txt;
+      metaEl.appendChild(s);
+    };
+    if (oc.ms != null && isFinite(Number(oc.ms))) pill("⏱ " + ocDur(oc.ms));
+    if (oc.in != null && isFinite(Number(oc.in))) pill("↑ " + ocTok(oc.in));
+    if (oc.out != null && isFinite(Number(oc.out))) pill("↓ " + ocTok(oc.out));
+    if (oc.cost != null && isFinite(Number(oc.cost))) pill(ocUsd(oc.cost));
+    if (oc.model) pill(String(oc.model).split("/").pop());
+    const tools = Array.isArray(oc.tools) ? oc.tools : (oc.tools ? [oc.tools] : []);
+    tools.slice(0, 6).forEach(t => pill("⚙ " + String(t).split(":")[0]));
+    const st = { stopped: "⏹ остановлено", timeout: "⏳ таймаут", error: "⚠ ошибка" }[oc.state];
+    if (st) pill(st);
+    if (metaEl.childNodes.length) ocExtra.appendChild(metaEl);
+  }
+
   const time = document.createElement("div");
   time.className = "time";
   time.innerHTML = "<span>" + hhmm(m.ts) + "</span>" + (own ? '<span class="st">✓</span>' : "");
-  col.appendChild(b); col.appendChild(acts); col.appendChild(time);
+  if (!emptyReply) col.appendChild(b);
+  if (ocExtra.childNodes.length) col.appendChild(ocExtra);
+  col.appendChild(acts); col.appendChild(time);
+
   wrap.appendChild(col);
   b.addEventListener("click", (ev) => {
     if (ev.target.closest("a") || ev.target.tagName === "IMG") return;
@@ -2423,16 +2606,63 @@ async function loadChats(){
     renderChats();
     if (MODE !== "cloud") {
       if (C.list.length && !C.list.some(c => c.id === C.id)) { await openChat(C.list[0].id); return; }
+      if (C.list.some(c => c.id === C.id) && !feed.querySelector(".msg")) { await openChat(C.id); return; }
       updateHeader();
     }
   } catch(e) { /* нет связи — оставляем прежний список */ }
+}
+
+/* ---------- OpenCode: отдельный блок в шторке ---------- */
+let OC_ROWS = [];
+let OC_MODE = "local";
+function isOpenCodeChat(c){ return !!c && (c.kind === "opencode" || c.name === "OpenCode"); }
+function ocDrawerRow(c, mode){
+  const row = document.createElement("div");
+  row.className = "chatrow ocrow" + (MODE === mode && c.id === C.id ? " on" : "");
+  const cn = document.createElement("div");
+  cn.className = "cn";
+  const ct = document.createElement("div");
+  ct.className = "ct";
+  ct.textContent = c.name || "OpenCode";
+  const cs = document.createElement("div");
+  cs.className = "cs";
+  cs.textContent = (c.count ? (c.count + " сообщ.") : "чат с помощником") + (mode === "cloud" ? " · облако" : "");
+  cn.appendChild(ct); cn.appendChild(cs);
+  row.appendChild(cn);
+  row.addEventListener("click", () => {
+    if (mode === "cloud") {
+      MODE = "cloud";
+      document.body.classList.add("cloudmode");
+      openCloudChat(c.id);
+    } else {
+      MODE = "local";
+      document.body.classList.remove("cloudmode");
+      openChat(c.id);
+    }
+    closeDrawer();
+  });
+  return row;
+}
+function renderOpenCodeRows(){
+  const box = $("#dOpenCode"), wrap = $("#dOpenCodeBox");
+  if (!box || !wrap) return;
+  const rows = OC_ROWS || [];
+  box.innerHTML = "";
+  wrap.hidden = !rows.length;
+  if (!rows.length) return;
+  rows.forEach(c => box.appendChild(ocDrawerRow(c, OC_MODE)));
+}
+function renderOpenCodeBlock(list, mode){
+  OC_ROWS = (list || []).filter(isOpenCodeChat);
+  OC_MODE = mode;
+  renderOpenCodeRows();
 }
 
 function renderChats(){
   const box = $("#dChats");
   if (!box) return;
   box.innerHTML = "";
-  C.list.forEach(c => {
+  (C.list || []).filter(c => !isOpenCodeChat(c)).forEach(c => {
     const row = document.createElement("div");
     row.className = "chatrow" + (MODE === "local" && c.id === C.id ? " on" : "");
     const cn = document.createElement("div");
@@ -2455,6 +2685,7 @@ function renderChats(){
     row.addEventListener("click", () => { MODE = "local"; document.body.classList.remove("cloudmode"); openChat(c.id); closeDrawer(); });
     box.appendChild(row);
   });
+  renderOpenCodeBlock(C.list, "local");
   $("#dNotesCount").textContent = N.meta.length ? String(N.meta.length) : "";
   $("#dFoot").textContent = (S.info && S.info.cloud && S.info.account)
     ? (S.info.account.name + " · @" + S.info.account.login + " · " + C.list.length + " чат(ов)")
@@ -2476,7 +2707,7 @@ async function openChat(id){
   pollNow();
   loadGuests();
   renderChats();
-  renderCloudChats();
+  if (!(S.info && S.info.cloud)) renderCloudChats();
 }
 
 async function newChat(){
@@ -2543,6 +2774,7 @@ function openCloudSheet(){
   setTimeout(() => { try { $("#cloudLogin").focus(); } catch(e){} }, 60);
 }
 function cloudNeedLogin(){
+  if (S.info && S.info.cloud) return;
   S.running = false;
   CLOUD.token = ""; CLOUD.account = null; CLOUD.info = null; CLOUD.chats = [];
   LS.del("lc.cloud.token");
@@ -2594,6 +2826,7 @@ async function loadCloudInfo(){
   } catch(e){}
 }
 async function loadCloudChats(){
+  if (S.info && S.info.cloud) return;
   if (!CLOUD.token) { renderCloudChats(); return; }
   try {
     const r = await cloudApi("/api/chats");
@@ -2603,6 +2836,7 @@ async function loadCloudChats(){
   renderCloudChats();
 }
 function renderCloudChats(){
+  if (S.info && S.info.cloud) return;
   const box = $("#dCloudChats");
   if (!box) return;
   const logged = !!CLOUD.token;
@@ -2613,15 +2847,17 @@ function renderCloudChats(){
     : "вход по логину";
   $("#dCloudOut").hidden = !logged;
   box.innerHTML = "";
+  renderOpenCodeBlock(logged ? (CLOUD.chats || []) : [], "cloud");
   if (!logged) {
     box.innerHTML = '<div class="hint" style="padding:2px 4px 8px">Облачный чат работает без телефона и ПК.</div>';
     return;
   }
-  if (!CLOUD.chats.length) {
+  const regular = (CLOUD.chats || []).filter(c => !isOpenCodeChat(c));
+  if (!regular.length) {
     box.innerHTML = '<div class="hint" style="padding:2px 4px 8px">Чатов пока нет — нажмите «+ Новый».</div>';
     return;
   }
-  CLOUD.chats.forEach(c => {
+  regular.forEach(c => {
     const row = document.createElement("div");
     row.className = "chatrow" + (MODE === "cloud" && c.id === C.id ? " on" : "");
     const cn = document.createElement("div");
@@ -3162,8 +3398,10 @@ async function startApp(){
   setView("chat");
   await loadInfo();
   await loadChats();
-  renderCloudChats();
-  if (CLOUD.token) { loadCloudInfo(); loadCloudChats(); }
+  if (!(S.info && S.info.cloud)) {
+    renderCloudChats();
+    if (CLOUD.token) { loadCloudInfo(); loadCloudChats(); }
+  }
   loadNotes();
   refreshAppVer();
   loadGuests();

@@ -446,6 +446,7 @@ class Store:
                         "created": int(c.get("created", 0)),
                         "last": last,
                         "count": len(msgs),
+                        "kind": c.get("kind", ""),
                     }
                 )
             out.sort(key=lambda x: -(x["last"] or x["created"]))
@@ -458,13 +459,14 @@ class Store:
                     return dict(c)
         return None
 
-    def add_chat(self, name, owner=""):
+    def add_chat(self, name, owner="", kind=""):
         with self.cond:
             chat = {
                 "id": "c" + uuid.uuid4().hex[:10],
                 "name": (str(name or "").strip() or "Новый чат")[:60],
                 "created": int(time.time() * 1000),
                 "owner": owner or "",
+                "kind": (str(kind or "").strip())[:20],
             }
             self.chats.append(chat)
             self.epoch += 1
@@ -1075,6 +1077,8 @@ class Handler(BaseHTTPRequestHandler):
             allowed = True
         elif path == "/api/messages" and method in ("GET", "POST"):
             allowed = True
+        elif path.startswith("/api/messages/") and method == "DELETE":
+            allowed = True
         elif path == "/api/upload" and method in ("PUT", "POST"):
             allowed = True
         elif path.startswith("/files/") and method in ("GET", "HEAD"):
@@ -1479,6 +1483,23 @@ class Handler(BaseHTTPRequestHandler):
             text = str(data.get("text", ""))[:MAX_TEXT]
             if not text.strip():
                 return self._err(400, "пустое сообщение")
+            meta = data.get("meta")
+            if isinstance(meta, dict):
+                keys = ("kind", "state", "cost", "in", "out", "ms", "model",
+                        "reasoning", "tools", "statusId", "title", "options")
+                meta = {k: meta.get(k) for k in keys if k in meta}
+                if isinstance(meta.get("reasoning"), str):
+                    meta["reasoning"] = meta["reasoning"][:6000]
+                if isinstance(meta.get("tools"), list):
+                    meta["tools"] = [str(x)[:40] for x in meta["tools"][:20]]
+                if isinstance(meta.get("options"), list):
+                    meta["options"] = [str(x)[:200] for x in meta["options"][:12]]
+                if isinstance(meta.get("title"), str):
+                    meta["title"] = meta["title"][:200]
+                if isinstance(meta.get("model"), str):
+                    meta["model"] = meta["model"][:60]
+            else:
+                meta = None
             owner = self._account_id()
             if getattr(self, "guest", None):
                 chat = self.guest["id"]
@@ -1490,17 +1511,18 @@ class Handler(BaseHTTPRequestHandler):
                     if CFG.get("auth"):
                         return self._err(404, "нет такого чата")
                     chat = "main"
-            msg = STORE.add(
-                {
-                    "chat": chat,
-                    "ts": int(time.time() * 1000),
-                    "kind": "text",
-                    "text": text,
-                    "from": self._client_name(),
-                    "fromId": self._client_id(),
-                    "fromInfo": self._from_info(),
-                }
-            )
+            entry = {
+                "chat": chat,
+                "ts": int(time.time() * 1000),
+                "kind": "text",
+                "text": text,
+                "from": self._client_name(),
+                "fromId": self._client_id(),
+                "fromInfo": self._from_info(),
+            }
+            if meta:
+                entry["meta"] = meta
+            msg = STORE.add(entry)
             print("[%s] %s: %s" % (time.strftime("%H:%M"), msg["from"], text.replace("\n", " ")[:80]))
             return self._json(msg)
 
@@ -1760,6 +1782,11 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._err(400, "плохой id")
         found = STORE.get(mid)
+        guest = getattr(self, "guest", None)
+        if guest:
+            if (not found or found.get("chat") != guest["id"]
+                    or found.get("fromId") != self._client_id()):
+                return self._err(404, "нет такого сообщения")
         owner = self._account_id()
         if found and owner and not STORE.get_chat(found.get("chat", ""), owner):
             return self._err(404, "нет такого сообщения")
