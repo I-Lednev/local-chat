@@ -551,15 +551,8 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _pin_ok(self):
-        if getattr(self, "guest", None):
-            return True
-        pin = str(CFG.get("pin") or "")
-        if not pin:
-            return True
-        given = self.headers.get("X-Pin", "")
-        if not given:
-            given = (parse_qs(urlsplit(self.path).query).get("pin") or [""])[0]
-        return secrets.compare_digest(given.strip(), pin)
+        # пароль больше не используется: доступ даёт подтверждение на телефоне
+        return True
 
     def _client_name(self):
         raw = self.headers.get("X-Device-Name", "")
@@ -872,15 +865,17 @@ class Handler(BaseHTTPRequestHandler):
             self._write(data)
 
     def _serve_apk(self, head=False):
-        """Отдаёт APK приложения, чтобы поставить его на телевизор из шторки."""
-        path = os.path.join(APP_DIR, "android", "localchat.apk")
+        """Отдаёт клиент для телевизора (android-client\\CleanLink-TV.apk)."""
+        path = os.path.join(APP_DIR, "android-client", "CleanLink-TV.apk")
         if not os.path.isfile(path):
-            return self._err(404, "установщик не найден (соберите android\\localchat.apk)")
+            path = os.path.join(APP_DIR, "android", "localchat.apk")
+        if not os.path.isfile(path):
+            return self._err(404, "установщик не найден (соберите android-client)")
         size = os.path.getsize(path)
         self.send_response(200)
         self.send_header("Content-Type", "application/vnd.android.package-archive")
         self.send_header("Content-Length", str(size))
-        self.send_header("Content-Disposition", 'attachment; filename="CleanLink.apk"')
+        self.send_header("Content-Disposition", 'attachment; filename="CleanLink-TV.apk"')
         self.send_header("Cache-Control", "public, max-age=3600")
         self.end_headers()
         if head:

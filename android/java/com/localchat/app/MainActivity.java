@@ -550,12 +550,28 @@ public class MainActivity extends Activity implements ServerHost {
     }
 
     @Override
-    public String ownApkPath() {
-        try {
-            return getPackageManager().getApplicationInfo(getPackageName(), 0).sourceDir;
-        } catch (Exception e) {
-            return null;
-        }
+    public java.io.InputStream clientApk() {
+        return null; // установщик раздаёт сервис
+    }
+
+    @Override
+    public boolean deviceApproved(String id) {
+        return ServerService.isApprovedDevice(id);
+    }
+
+    @Override
+    public boolean requestDevice(String id, String name) {
+        return false; // запросы регистрирует сервис
+    }
+
+    @Override
+    public String pendingDevicesJson() {
+        return ServerService.pendingDevices();
+    }
+
+    @Override
+    public boolean approveDevice(String id, boolean allow) {
+        return ServerService.approveDeviceStatic(id, allow);
     }
 
     @Override

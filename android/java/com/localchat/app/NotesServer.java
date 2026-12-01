@@ -41,9 +41,9 @@ public class NotesServer extends NanoHTTPD {
             if (uri.equals("/") || uri.equals("/index.html")) {
                 return asset("index.html", "text/html; charset=utf-8");
             }
-            // установщик для Android TV / Google TV: раздаём собственный APK
+            // установщик клиента для Android TV / Google TV (assets/client.apk)
             if (uri.equals("/app.apk")) {
-                return ownApk();
+                return clientApk();
             }
 
             // гостевой токен: доступ только к одному чату (только API и файлы).
@@ -77,8 +77,22 @@ public class NotesServer extends NanoHTTPD {
                 guestId = "";
             }
 
-            if (uri.startsWith("/api/") && !pinOk(s)) {
-                return err(Response.Status.UNAUTHORIZED, "нужен пароль");
+            // --- допуск устройств вместо пароля ---
+            boolean local = isLocal(s);
+            if (uri.equals("/api/pending") || uri.equals("/api/approve")) {
+                if (!local) return err(Response.Status.FORBIDDEN, "только с телефона");
+                if (uri.equals("/api/pending")) {
+                    return json("{\"devices\":" + app.pendingDevicesJson() + "}", Response.Status.OK);
+                }
+                JSONObject in = new JSONObject(body(s));
+                app.approveDevice(in.optString("id", ""), in.optBoolean("allow", false));
+                return json("{\"ok\":true}", Response.Status.OK);
+            }
+            boolean gated = (uri.startsWith("/api/") && !uri.equals("/api/info"))
+                    || uri.startsWith("/files/");
+            if (gated && !local && !app.deviceApproved(clientId(s))) {
+                app.requestDevice(clientId(s), clientName(s));
+                return json("{\"error\":\"approval_required\"}", Response.Status.FORBIDDEN);
             }
             if (uri.equals("/manifest.webmanifest")) {
                 return newFixedLengthResponse(Response.Status.OK,
@@ -104,6 +118,7 @@ public class NotesServer extends NanoHTTPD {
                     } else {
                         o.put("role", "host");
                     }
+                    o.put("approved", local || app.deviceApproved(clientId(s)));
                 } catch (Exception ignored) {
                 }
                 return json(o.toString(), Response.Status.OK);
@@ -398,19 +413,29 @@ public class NotesServer extends NanoHTTPD {
         return json(msg.toString(), Response.Status.OK);
     }
 
-    /** Собственный APK — чтобы поставить приложение на ТВ прямо из шторки. */
-    private Response ownApk() throws Exception {
-        String path = app.ownApkPath();
-        File file = path == null ? null : new File(path);
-        if (file == null || !file.exists()) {
-            return err(Response.Status.NOT_FOUND, "установщик не найден");
-        }
+    /** Установщик клиента для ТВ — лежит в assets/client.apk. */
+    private Response clientApk() throws Exception {
+        InputStream in = app.clientApk();
+        if (in == null) return err(Response.Status.NOT_FOUND, "установщик клиента не найден");
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        byte[] data = bos.toByteArray();
         Response r = newFixedLengthResponse(Response.Status.OK,
                 "application/vnd.android.package-archive",
-                new java.io.FileInputStream(file), file.length());
-        r.addHeader("Content-Disposition", "attachment; filename=\"CleanLink.apk\"");
+                new java.io.ByteArrayInputStream(data), data.length);
+        r.addHeader("Content-Disposition", "attachment; filename=\"CleanLink-TV.apk\"");
         r.addHeader("Cache-Control", "public, max-age=3600");
         return r;
+    }
+
+    /** Запрос пришёл с самого телефона. */
+    private static boolean isLocal(IHTTPSession s) {
+        String ip = s.getRemoteIpAddress();
+        return ip == null || ip.length() == 0
+                || ip.equals("127.0.0.1") || ip.equals("::1") || ip.startsWith("127.");
     }
 
     private Response serveFile(String rawId, IHTTPSession s) throws Exception {

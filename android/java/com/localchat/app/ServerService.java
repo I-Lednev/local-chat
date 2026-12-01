@@ -34,6 +34,7 @@ public class ServerService extends Service implements ServerHost {
 
     NotesServer server;
     MdnsResponder mdns;
+    Devices devices;
     volatile int port = 0;
     SharedPreferences prefs;
     Handler pubHandler;
@@ -63,6 +64,7 @@ public class ServerService extends Service implements ServerHost {
         INSTANCE = this;
         AppCtx.init(this);
         prefs = AppCtx.prefs();
+        devices = new Devices(getFilesDir());
         startForegroundNotification();
         keepWifiAwake();
         startServer();
@@ -235,6 +237,36 @@ public class ServerService extends Service implements ServerHost {
         return b.build();
     }
 
+    /** Уведомление «устройство просит доступ» — чтобы не пропустить, когда приложение закрыто. */
+    void notifyNewDevice(String name) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String chId = CHANNEL + "_alerts";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(chId, "Запросы доступа",
+                        NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("Новое устройство хочет подключиться к чату");
+                nm.createNotificationChannel(ch);
+            }
+            Intent open = new Intent(this, MainActivity.class);
+            open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(this, 0, open,
+                    Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            String who = name == null || name.length() == 0 ? "Новое устройство" : name;
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, chId)
+                    : new Notification.Builder(this);
+            b.setContentTitle("Запрос доступа")
+                    .setContentText(who + " хочет подключиться к чату")
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi);
+            nm.notify(NOTIF_ID + 1, b.build());
+        } catch (Exception ignored) {
+        }
+    }
+
     void keepWifiAwake() {
         try {
             WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
@@ -357,12 +389,52 @@ public class ServerService extends Service implements ServerHost {
     }
 
     @Override
-    public String ownApkPath() {
+    public java.io.InputStream clientApk() {
         try {
-            return getPackageManager().getApplicationInfo(getPackageName(), 0).sourceDir;
+            return getAssets().open("client.apk");
         } catch (Exception e) {
             return null;
         }
+    }
+
+    @Override
+    public boolean deviceApproved(String id) {
+        return devices != null && devices.isApproved(id);
+    }
+
+    @Override
+    public boolean requestDevice(String id, String name) {
+        if (devices == null) return false;
+        boolean fresh = devices.request(id, name);
+        if (fresh) notifyNewDevice(name);
+        return fresh;
+    }
+
+    @Override
+    public String pendingDevicesJson() {
+        return devices == null ? "[]" : devices.pendingJson();
+    }
+
+    @Override
+    public boolean approveDevice(String id, boolean allow) {
+        return devices != null && devices.approve(id, allow);
+    }
+
+    // статические помощники: Activity обращается к сервису
+
+    static boolean isApprovedDevice(String id) {
+        ServerService s = INSTANCE;
+        return s != null && s.devices != null && s.devices.isApproved(id);
+    }
+
+    static String pendingDevices() {
+        ServerService s = INSTANCE;
+        return s == null || s.devices == null ? "[]" : s.devices.pendingJson();
+    }
+
+    static boolean approveDeviceStatic(String id, boolean allow) {
+        ServerService s = INSTANCE;
+        return s != null && s.devices != null && s.devices.approve(id, allow);
     }
 
     @Override

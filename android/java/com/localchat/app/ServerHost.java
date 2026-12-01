@@ -23,6 +23,17 @@ public interface ServerHost {
 
     AssetManager assets();
 
-    /** Путь к собственному APK (для раздачи установщика на ТВ), может быть null. */
-    String ownApkPath();
+    /** Установщик клиента для ТВ (assets/client.apk), может быть null. */
+    java.io.InputStream clientApk();
+
+    // --- допуск устройств: вместо PIN владелец подтверждает подключение ---
+
+    boolean deviceApproved(String id);
+
+    /** Запрос доступа от нового устройства (true — появилось впервые). */
+    boolean requestDevice(String id, String name);
+
+    String pendingDevicesJson();
+
+    boolean approveDevice(String id, boolean allow);
 }

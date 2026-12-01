@@ -415,6 +415,18 @@
     word-break:break-all;text-align:center;background:#0e151e;border:1px solid var(--line);
     border-radius:12px;padding:12px;margin:8px 0}
 
+  /* ожидание подтверждения на телефоне */
+  #approveWait{position:fixed;inset:0;z-index:95;display:none;place-items:center;
+    background:rgba(5,8,12,.93);backdrop-filter:blur(4px);padding:22px}
+  #approveWait.on{display:grid}
+  #approveWait .aw{max-width:440px;text-align:center;padding:26px 24px;border:1px solid var(--line);
+    border-radius:18px;background:var(--panel);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  #approveWait .aw h3{margin:0 0 8px;font-size:19px}
+  #approveWait .aw p{margin:0;color:var(--mute);font-size:14px;line-height:1.5}
+  #approveWait .spin{width:34px;height:34px;margin:0 auto 16px;border-radius:50%;
+    border:3px solid #24303f;border-top-color:var(--accent);animation:awspin 1s linear infinite}
+  @keyframes awspin{to{transform:rotate(360deg)}}
+
   /* новости */
   #newsView{background:#fff;position:relative}
   #newsView iframe{flex:1;width:100%;border:0;background:#fff}
@@ -617,10 +629,9 @@
     </div>
     <div id="pinRow" hidden>
       <div class="sep"></div>
-      <div class="hint">Доступ с компьютера через интернет</div>
-      <div class="row"><input class="inp" id="pinEdit" maxlength="12" inputmode="numeric" placeholder="Пароль (например 4821)"></div>
-      <div class="row"><button class="btn" id="btnSavePin">Сохранить пароль</button></div>
+      <div class="hint">Доступ с других устройств</div>
       <div class="hint" id="pubStatus"></div>
+      <div class="hint">Новое устройство спросит разрешение прямо в этом приложении — пароль не нужен.</div>
     </div>
 
     <div class="row" id="rowFolder" hidden><button class="btn" id="btnFolder">Открыть папку с файлами</button></div>
@@ -665,6 +676,16 @@
         <button class="btn" id="copyUrl">Скопировать адрес</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ожидание подтверждения на телефоне -->
+<div id="approveWait">
+  <div class="aw">
+    <div class="spin"></div>
+    <h3>Ожидаем подтверждения</h3>
+    <p>На телефоне откройте приложение CleanLink и нажмите «Подключить»
+       для этого устройства. Страница откроется сама.</p>
   </div>
 </div>
 
@@ -815,7 +836,10 @@
 const $ = (s) => document.querySelector(s);
 const isFine = window.matchMedia("(pointer:fine)").matches;
 const NATIVE = !!window.Native;                 // приложение на Android
-const TV = NATIVE && (() => { try { return !!Native.isTv(); } catch(e){ return false; } })();
+// телевизор: либо нативное приложение на ТВ, либо WebView клиента (в UA нет "Mobile")
+const TV = NATIVE
+  ? (() => { try { return !!Native.isTv(); } catch(e){ return false; } })()
+  : (/Android/i.test(navigator.userAgent) && !/Mobile/i.test(navigator.userAgent));
 if (TV) document.documentElement.classList.add("tv");
 const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
@@ -1027,38 +1051,47 @@ const TOKEN = (function(){
 })();
 
 /* пароль можно передать ссылкой со страницы входа: /?pin=1234 */
-(function takePinFromUrl(){
-  try {
-    const m = location.search.match(/[?&]pin=([^&]+)/);
-    if (m) {
-      S.pin = decodeURIComponent(m[1]);
-      LS.set("lc.pin", S.pin);
-      history.replaceState(null, "", location.pathname + location.hash);
-    }
-  } catch(e){}
-})();
-
 function headers(extra){
   return Object.assign({
     "X-Device-Id": S.id,
     "X-Device-Name": encodeURIComponent(S.name),
     "X-Device-Info": encodeURIComponent(DEVINFO || ""),
-    "X-Pin": S.pin || "",
     "X-Token": TOKEN || ""
   }, extra || {});
 }
-function askPin(){
-  const p = prompt("Введите PIN для этого чата:");
-  if (p !== null && p.trim()) { S.pin = p.trim(); LS.set("lc.pin", S.pin); location.reload(); }
+
+/* --- допуск устройств: вместо пароля подтверждение на телефоне --- */
+function showApprovalWait(){
+  const el = $("#approveWait");
+  if (el) el.classList.add("on");
+  if (window.__approveTimer) return;
+  window.__approveTimer = setInterval(async () => {
+    try {
+      const r = await fetch(API + "/api/info", { headers: headers(), cache: "no-store" });
+      const j = await r.json();
+      if (j && j.approved) {
+        clearInterval(window.__approveTimer);
+        window.__approveTimer = null;
+        const w = $("#approveWait");
+        if (w) w.classList.remove("on");
+        S.last = 0; S.epoch = 0; S.seen.clear();
+        pollNow();
+      }
+    } catch(e){}
+  }, 2000);
 }
+
 async function api(path, opts, signal){
   const init = Object.assign({ headers: headers() }, opts || {});
   if (signal) init.signal = signal;
   const r = await fetch(API + path, init);
-  if (r.status === 401) { askPin(); throw new Error("нужен PIN"); }
   if (!r.ok) {
-    let msg = "Ошибка " + r.status;
-    try { const j = await r.json(); if (j && j.error) msg = j.error; } catch(e){}
+    let msg = "Ошибка " + r.status, code = "";
+    try { const j = await r.json(); if (j && j.error) { msg = j.error; code = j.error; } } catch(e){}
+    if (r.status === 403 && code === "approval_required") {
+      showApprovalWait();
+      throw new Error("ждём подтверждения на телефоне");
+    }
     throw new Error(msg);
   }
   return r.json();
@@ -1608,8 +1641,9 @@ function upload(file){
       else {
         let msg = "ошибка " + xhr.status;
         try { const j = JSON.parse(xhr.responseText); if (j.error) msg = j.error; } catch(e){}
-        if (xhr.status === 401) askPin();
-        pb.fail(msg); reject(new Error(msg));
+        if (xhr.status === 403 && msg === "approval_required") showApprovalWait();
+        pb.fail(msg === "approval_required" ? "ждём подтверждения" : msg);
+        reject(new Error(msg));
       }
     };
     xhr.onerror = () => { pb.fail("нет связи с сервером"); reject(new Error("сеть")); };
@@ -1720,7 +1754,7 @@ function renderInfo(){
     b.addEventListener("click", async () => toast(await copyText(u) ? "Адрес скопирован" : "Не удалось"));
     row.appendChild(b); urls.appendChild(row);
   });
-  if (!S.pin && info.pin_required) askPin();
+  if (info.approved === false) showApprovalWait();
 }
 async function loadInfo(){
   if (NATIVE && !API) return;
@@ -1788,7 +1822,7 @@ function openSheet(id){
   $("#sheet").hidden = id !== "sheet";
   $("#qrModal").hidden = id !== "qr";
   $("#tvModal").hidden = id !== "tv";
-  if (id === "sheet") { $("#devName").value = S.name; $("#srvEdit").value = API; $("#pinEdit").value = S.pin || ""; refreshAppVer(); }
+  if (id === "sheet") { $("#devName").value = S.name; $("#srvEdit").value = API; refreshAppVer(); }
   if (id === "qr") drawQr();
   if (id === "tv") drawTvInstall();
 }
@@ -2462,12 +2496,33 @@ $("#btnReconnect").addEventListener("click", () => {
   connectTo(v);
 });
 
-$("#btnSavePin").addEventListener("click", () => {
-  const v = $("#pinEdit").value.trim();
-  try { Native.setPin(v); } catch(e){}
-  if (v) LS.set("lc.pin", v); else LS.del("lc.pin");
-  toast(v ? "Пароль сохранён" : "Пароль убран");
-});
+/* --- подтверждение новых устройств на телефоне --- */
+let approveBusy = false;
+async function checkPendingDevices(){
+  if (!NATIVE || approveBusy) return;
+  try {
+    const r = await api("/api/pending");
+    const list = (r && r.devices) || [];
+    if (!list.length) return;
+    const d = list[0];
+    approveBusy = true;
+    const name = d.name || "Устройство";
+    const ok = await uiConfirm("Подключить устройство «" + name + "» к чату?", "Подключить");
+    try {
+      await api("/api/approve", {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
+        body: JSON.stringify({ id: d.id, allow: !!ok })
+      });
+    } catch(e){}
+    approveBusy = false;
+    if (ok) toast("Устройство подключено");
+    setTimeout(checkPendingDevices, 500);
+  } catch(e) {
+    approveBusy = false;
+  }
+}
+setInterval(checkPendingDevices, 3000);
 
 window.onPublish = function(ok){
   const el = $("#pubStatus");

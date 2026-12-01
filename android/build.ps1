@@ -76,6 +76,14 @@ Copy-Item (Join-Path $proj 'AndroidManifest.xml') $work
 Copy-Item (Join-Path $proj 'res\*') (Join-Path $work 'res') -Recurse -Force
 Copy-Item (Join-Path $proj 'java') (Join-Path $work 'java') -Recurse -Force
 Copy-Item (Join-Path $root 'web\*') (Join-Path $work 'assets') -Recurse -Force
+# установщик клиента для ТВ раздаётся телефоном как /app.apk
+$clientApk = Join-Path $root 'android-client\CleanLink-TV.apk'
+if (Test-Path $clientApk) {
+    Copy-Item $clientApk (Join-Path $work 'assets\client.apk') -Force
+    Write-Host "   клиент ТВ: $(Split-Path $clientApk -Leaf)"
+} else {
+    Write-Host "   клиент ТВ не собран (android-client\build-client.ps1)" -ForegroundColor Yellow
+}
 Get-ChildItem (Join-Path $work 'assets') -Filter '_*' -File | Remove-Item -Force
 
 # номер версии проставляем прямо в копию манифеста: aapt2 --version-code

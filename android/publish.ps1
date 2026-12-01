@@ -59,6 +59,14 @@ $ver = [ordered]@{
 
 $assets = @((Join-Path $out 'LocalChat.apk'), (Join-Path $out 'version.json'))
 
+# клиент для телевизора — отдельное приложение
+$tvApk = Join-Path $root 'android-client\CleanLink-TV.apk'
+if (Test-Path $tvApk) {
+    Copy-Item $tvApk (Join-Path $out 'CleanLink-TV.apk') -Force
+    $assets += (Join-Path $out 'CleanLink-TV.apk')
+    Write-Host "  клиент ТВ: CleanLink-TV.apk" -ForegroundColor DarkGray
+}
+
 if (-not $SkipPc) {
     $pcDir = Join-Path $out 'pc'
     New-Item -ItemType Directory -Force $pcDir | Out-Null
