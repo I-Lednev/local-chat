@@ -3116,6 +3116,7 @@ $("#btnQr").addEventListener("click", () => openSheet("qr"));
 $("#btnQr2").addEventListener("click", () => openSheet("qr"));
 $("#copyUrl").addEventListener("click", async () => toast(await copyText(currentQrUrl) ? "Адрес скопирован" : "Не удалось"));
 $("#dInstall").addEventListener("click", () => { closeDrawer(); openSheet("tv"); });
+$("#dLocal").addEventListener("click", () => { location.href = "https://l-chat.ru"; });
 document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeSheets));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSheets(); if (!$("#editor").hidden) closeEditor(); } });
 
@@ -3550,6 +3551,7 @@ async function startApp(){
   S.running = true;
   hideAuth();
   $("#dInstall").hidden = !CLIENT_MODE;
+  $("#dLocal").hidden = NATIVE;
   showEmpty(true);
   autosize(); updateSend();
   setView("chat");
