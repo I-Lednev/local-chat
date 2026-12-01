@@ -118,15 +118,20 @@ def local_ips():
 
 
 class Store:
-    """Список сообщений в памяти + на диске (data/messages.json)."""
+    """Чаты и сообщения в памяти + на диске (data/messages.json)."""
 
     def __init__(self):
         self.cond = threading.Condition()
+        self.chats = []
         self.messages = []
         self.seq = 0
         self.epoch = 1
         os.makedirs(FILES_DIR, exist_ok=True)
         self._load()
+        if not self.chats:
+            self.chats = [{"id": "main", "name": "Личный чат", "created": int(time.time() * 1000)}]
+            with self.cond:
+                self._save_locked()
 
     def _load(self):
         try:
@@ -135,20 +140,103 @@ class Store:
             self.messages = data.get("messages", [])
             self.seq = data.get("seq", 0)
             self.epoch = data.get("epoch", 1)
+            self.chats = data.get("chats", []) or []
+            for m in self.messages:
+                if not m.get("chat"):
+                    m["chat"] = "main"
         except FileNotFoundError:
             pass
         except Exception as exc:  # noqa: BLE001
             print("[!] история не прочитана:", exc)
 
     def _save_locked(self):
-        payload = {"epoch": self.epoch, "seq": self.seq, "messages": self.messages}
+        payload = {
+            "epoch": self.epoch,
+            "seq": self.seq,
+            "chats": self.chats,
+            "messages": self.messages,
+        }
         tmp = LOG_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False)
         os.replace(tmp, LOG_PATH)
 
+    # --- чаты ---------------------------------------------------------
+
+    def chat_list(self):
+        with self.cond:
+            out = []
+            for c in self.chats:
+                msgs = [m for m in self.messages if m.get("chat") == c["id"]]
+                last = max([int(m.get("ts", 0)) for m in msgs], default=0)
+                out.append(
+                    {
+                        "id": c["id"],
+                        "name": c.get("name", "Чат"),
+                        "created": int(c.get("created", 0)),
+                        "last": last,
+                        "count": len(msgs),
+                    }
+                )
+            out.sort(key=lambda x: -(x["last"] or x["created"]))
+            return out
+
+    def get_chat(self, cid):
+        with self.cond:
+            for c in self.chats:
+                if c["id"] == cid:
+                    return dict(c)
+        return None
+
+    def add_chat(self, name):
+        with self.cond:
+            chat = {
+                "id": "c" + uuid.uuid4().hex[:10],
+                "name": (str(name or "").strip() or "Новый чат")[:60],
+                "created": int(time.time() * 1000),
+            }
+            self.chats.append(chat)
+            self.epoch += 1
+            self._save_locked()
+            self.cond.notify_all()
+            return dict(chat)
+
+    def rename_chat(self, cid, name):
+        with self.cond:
+            for c in self.chats:
+                if c["id"] == cid:
+                    c["name"] = (str(name or "").strip() or c["name"])[:60]
+                    self.epoch += 1
+                    self._save_locked()
+                    self.cond.notify_all()
+                    return dict(c)
+        return None
+
+    def delete_chat(self, cid):
+        with self.cond:
+            chat = None
+            for c in list(self.chats):
+                if c["id"] == cid:
+                    chat = c
+                    self.chats.remove(c)
+                    break
+            if chat is None:
+                return None
+            removed = [m for m in self.messages if m.get("chat") == cid]
+            self.messages = [m for m in self.messages if m.get("chat") != cid]
+            if not self.chats:
+                self.chats = [{"id": "main", "name": "Личный чат", "created": int(time.time() * 1000)}]
+            self.epoch += 1
+            self._save_locked()
+            self.cond.notify_all()
+            return removed
+
+    # --- сообщения ----------------------------------------------------
+
     def add(self, msg):
         with self.cond:
+            if not msg.get("chat"):
+                msg["chat"] = "main"
             self.seq += 1
             msg["id"] = self.seq
             self.messages.append(msg)
@@ -156,13 +244,14 @@ class Store:
             self.cond.notify_all()
             return msg
 
-    def poll(self, since, epoch, timeout):
+    def poll(self, since, epoch, timeout, chat="main"):
         with self.cond:
             if epoch != self.epoch:
-                return self.epoch, list(self.messages)
-            if self.seq <= since and timeout > 0:
+                return self.epoch, [m for m in self.messages if m.get("chat") == chat]
+            mine = [m for m in self.messages if m.get("chat") == chat]
+            if (not mine or mine[-1]["id"] <= since) and timeout > 0:
                 self.cond.wait(timeout)
-            return self.epoch, [m for m in self.messages if m["id"] > since]
+            return self.epoch, [m for m in self.messages if m.get("chat") == chat and m["id"] > since]
 
     def get(self, mid):
         with self.cond:
@@ -183,10 +272,14 @@ class Store:
                 self._save_locked()
             return found
 
-    def clear(self):
+    def clear(self, chat=None):
         with self.cond:
-            old = list(self.messages)
-            self.messages = []
+            if chat:
+                old = [m for m in self.messages if m.get("chat") == chat]
+                self.messages = [m for m in self.messages if m.get("chat") != chat]
+            else:
+                old = list(self.messages)
+                self.messages = []
             self.epoch += 1
             self._save_locked()
             self.cond.notify_all()
@@ -507,8 +600,13 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 wait = 20
             wait = max(0.0, min(wait, 30.0))
-            epoch, msgs = STORE.poll(since, epoch, wait)
+            epoch, msgs = STORE.poll(since, epoch, wait, (qs.get("chat") or ["main"])[0])
             return self._json({"epoch": epoch, "last": STORE.seq, "messages": msgs})
+
+        if path == "/api/chats":
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            return self._json({"chats": STORE.chat_list()})
 
         if path == "/api/notes":
             if not self._pin_ok():
@@ -675,8 +773,12 @@ class Handler(BaseHTTPRequestHandler):
             text = str(data.get("text", ""))[:MAX_TEXT]
             if not text.strip():
                 return self._err(400, "пустое сообщение")
+            chat = str(data.get("chat") or "main")
+            if not STORE.get_chat(chat):
+                chat = "main"
             msg = STORE.add(
                 {
+                    "chat": chat,
                     "ts": int(time.time() * 1000),
                     "kind": "text",
                     "text": text,
@@ -693,15 +795,32 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/clear":
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")
-            old = STORE.clear()
+            chat = (qs.get("chat") or [""])[0]
+            if not chat:
+                try:
+                    body = self._read_json() or {}
+                except Exception:  # noqa: BLE001
+                    body = {}
+                chat = str(body.get("chat") or "")
+            old = STORE.clear(chat or None)
             for m in old:
                 if m.get("kind") == "file":
                     try:
                         os.remove(os.path.join(FILES_DIR, (m.get("file") or {}).get("stored", "")))
                     except OSError:
                         pass
-            print("[%s] история очищена" % time.strftime("%H:%M"))
+            print("[%s] очищено: %s" % (time.strftime("%H:%M"), chat or "всё"))
             return self._json({"ok": True})
+
+        if path == "/api/chats":
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            data = self._read_json()
+            if not isinstance(data, dict):
+                return self._err(400, "плохой JSON")
+            chat = STORE.add_chat(data.get("name"))
+            print("[%s] новый чат: %s" % (time.strftime("%H:%M"), chat["name"]))
+            return self._json(chat)
 
         if path == "/api/open-folder":
             if not self._is_local():
@@ -799,6 +918,7 @@ class Handler(BaseHTTPRequestHandler):
             {
                 "ts": int(time.time() * 1000),
                 "kind": "file",
+                "chat": (parse_qs(urlsplit(self.path).query).get("chat") or ["main"])[0],
                 "from": self._client_name(),
                 "fromId": self._client_id(),
                 "file": {
@@ -818,6 +938,17 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/upload":
             return self._do_upload()
+        if path.startswith("/api/chats/"):
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            cid = unquote(path[11:].split("/")[0])
+            data = self._read_json()
+            if not isinstance(data, dict):
+                return self._err(400, "плохой JSON")
+            chat = STORE.rename_chat(cid, data.get("name"))
+            if not chat:
+                return self._err(404, "нет такого чата")
+            return self._json(chat)
         if not path.startswith("/api/notes/"):
             return self._err(404, "не найдено")
         if not self._pin_ok():
@@ -837,6 +968,19 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if not self._pin_ok():
             return self._err(401, "нужен PIN")
+
+        if path.startswith("/api/chats/"):
+            cid = unquote(path[11:].split("/")[0])
+            removed = STORE.delete_chat(cid)
+            if removed is None:
+                return self._err(404, "нет такого чата")
+            for m in removed:
+                if m.get("kind") == "file":
+                    try:
+                        os.remove(os.path.join(FILES_DIR, (m.get("file") or {}).get("stored", "")))
+                    except OSError:
+                        pass
+            return self._json({"ok": True})
 
         if path.startswith("/api/notes/"):
             nid = Notes.clean_id(unquote(path[11:].split("/")[0]))
