@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     ChatStore chat;
     SharedPreferences prefs;
     ValueCallback<Uri[]> pendingFiles;
+    Uri cameraUri;
     NotesServer server;
     MdnsResponder mdns;
     int serverPort = 0;
@@ -721,6 +722,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Интент камеры: фото пишется во временный файл через наш провайдер. */
+    Intent buildCameraIntent() {
+        try {
+            File f = new File(getCacheDir(), "camera.jpg");
+            if (f.exists()) f.delete();
+            cameraUri = Uri.parse("content://" + UpdateProvider.AUTHORITY + "/camera.jpg");
+            Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraUri);
+            i.setClipData(android.content.ClipData.newRawUri("photo", cameraUri));
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            return i;
+        } catch (Exception e) {
+            Log.w(TAG, "camera: " + e);
+            return null;
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_FILE) {
@@ -733,6 +751,8 @@ public class MainActivity extends Activity {
                 } else if (data.getData() != null) {
                     result = new Uri[]{data.getData()};
                 }
+            } else if (resultCode == RESULT_OK && cameraUri != null) {
+                result = new Uri[]{cameraUri};
             }
             if (pendingFiles != null) {
                 pendingFiles.onReceiveValue(result);
@@ -874,12 +894,19 @@ public class MainActivity extends Activity {
                                          FileChooserParams params) {
             if (pendingFiles != null) pendingFiles.onReceiveValue(null);
             pendingFiles = callback;
+            cameraUri = null;
             try {
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResult(Intent.createChooser(i, "Выберите файл"), REQ_FILE);
+                Intent content = new Intent(Intent.ACTION_GET_CONTENT);
+                content.addCategory(Intent.CATEGORY_OPENABLE);
+                content.setType("*/*");
+                content.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+
+                Intent camera = buildCameraIntent();
+                Intent chooser = Intent.createChooser(content, "Добавить файл");
+                if (camera != null) {
+                    chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                }
+                startActivityForResult(chooser, REQ_FILE);
                 return true;
             } catch (Exception e) {
                 pendingFiles = null;

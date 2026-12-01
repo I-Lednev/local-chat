@@ -28,8 +28,18 @@ public class UpdateProvider extends ContentProvider {
             throw new FileNotFoundException("bad name");
         }
         File file = new File(getContext().getCacheDir(), name);
-        if (!file.exists()) throw new FileNotFoundException(name);
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+        int flags;
+        if ("w".equals(mode) || "wt".equals(mode)) {
+            flags = ParcelFileDescriptor.MODE_WRITE_ONLY
+                    | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE;
+        } else if ("rw".equals(mode) || "rwt".equals(mode)) {
+            flags = ParcelFileDescriptor.MODE_READ_WRITE
+                    | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE;
+        } else {
+            if (!file.exists()) throw new FileNotFoundException(name);
+            flags = ParcelFileDescriptor.MODE_READ_ONLY;
+        }
+        return ParcelFileDescriptor.open(file, flags);
     }
 
     @Override

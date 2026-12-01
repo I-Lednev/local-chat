@@ -371,6 +371,18 @@
   .drawerFoot{padding:10px 16px calc(14px + env(safe-area-inset-bottom));font-size:11.5px;color:var(--mute);
               border-top:1px solid var(--line)}
 
+  /* просмотр фото */
+  #imgView{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:10px}
+  #imgView.on{display:flex}
+  #imgView img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+  #imgView .x2{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;
+               border:0;background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;text-decoration:none}
+  #imgView .x2 svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #imgView #imgDl{right:62px}
+  #imgView video{max-width:100%;max-height:100%;border-radius:8px;background:#000}
+  #imgView .hint2{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;
+                  font-size:12px;color:#9fb0c4}
+
   @media (min-width:760px){
     .col{max-width:min(66%,640px)}
     #feed{padding:18px 22px 6px}
@@ -494,6 +506,16 @@
     <span class="edmeta" id="edMeta"></span>
     <button class="btn" id="edPush" hidden>На ПК</button>
   </div>
+</div>
+
+<!-- просмотр изображения -->
+<div id="imgView">
+  <img id="imgBig" alt="">
+  <a class="x2" id="imgDl" href="#" download title="Скачать">
+    <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
+  </a>
+  <button class="x2" id="imgClose" aria-label="Закрыть">×</button>
+  <div class="hint2">нажмите на фото, чтобы закрыть</div>
 </div>
 
 <div class="drop" id="drop"><div>Отпустите, чтобы отправить</div></div>
@@ -1225,13 +1247,27 @@ function renderMessage(m){
 
   if (m.kind === "file") {
     const f = m.file || {};
-    const isImg = /^image\//.test(f.mime || "") && /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(f.name || "");
-    if (isImg && f.size < 12 * 1024 * 1024) {
+    const nm = (f.name || "").toLowerCase();
+    const isImg = /^image\//.test(f.mime || "") || /\.(png|jpe?g|gif|webp|avif|bmp|heic)$/i.test(nm);
+    const isVid = /^video\//.test(f.mime || "") || /\.(mp4|webm|mkv|mov|3gp)$/i.test(nm);
+    const isAud = /^audio\//.test(f.mime || "") || /\.(mp3|ogg|wav|m4a|aac|flac)$/i.test(nm);
+    if (isImg && f.size < 30 * 1024 * 1024) {
       const img = document.createElement("img");
       img.className = "thumb"; img.loading = "lazy"; img.alt = f.name || "image";
       img.src = fileUrl(m.id) + "?inline=1";
-      img.addEventListener("click", () => goUrl(fileUrl(m.id) + "?inline=1"));
+      img.addEventListener("click", () => openImage(fileUrl(m.id) + "?inline=1", fileUrl(m.id), f.name || "image"));
       b.appendChild(img);
+    } else if (isVid) {
+      const v = document.createElement("video");
+      v.className = "thumb"; v.controls = true; v.preload = "metadata";
+      v.src = fileUrl(m.id) + "?inline=1";
+      b.appendChild(v);
+    } else if (isAud) {
+      const a = document.createElement("audio");
+      a.controls = true; a.preload = "metadata";
+      a.src = fileUrl(m.id) + "?inline=1";
+      a.style.width = "100%";
+      b.appendChild(a);
     }
     const card = document.createElement("div");
     card.className = "filecard";
@@ -1305,6 +1341,30 @@ function renderMessage(m){
 function goUrl(url){
   if (NATIVE) Native.open(url); else window.open(url, "_blank");
 }
+
+/* просмотр фото на весь экран (скачивание при этом остаётся) */
+function openImage(url, dlUrl, name){
+  const box = $("#imgView");
+  $("#imgBig").src = url;
+  const dl = $("#imgDl");
+  dl.href = dlUrl || url;
+  dl.setAttribute("download", name || "image");
+  box.classList.add("on");
+}
+function closeImage(){
+  $("#imgView").classList.remove("on");
+  $("#imgBig").src = "";
+}
+$("#imgClose").addEventListener("click", closeImage);
+$("#imgView").addEventListener("click", (e) => {
+  if (e.target.id === "imgView" || e.target.id === "imgBig") closeImage();
+});
+$("#imgDl").addEventListener("click", (e) => {
+  if (NATIVE) {
+    e.preventDefault();
+    Native.download($("#imgDl").href, $("#imgDl").getAttribute("download") || "image");
+  }
+});
 
 /* загрузка файлов */
 let upSeq = 0;
@@ -2074,6 +2134,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
 
 /* системная кнопка «назад» на Android */
 window.onAndroidBack = function(){
+  if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
   if ($("#drawer").classList.contains("on")) { closeDrawer(); return true; }
   if (!$("#connInfo").hidden) { $("#connInfo").hidden = true; return true; }
   if (!$("#editor").hidden) { closeEditor(); return true; }
