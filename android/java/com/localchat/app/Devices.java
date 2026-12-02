@@ -136,4 +136,22 @@ class Devices {
     synchronized int pendingCount() {
         return pending.length();
     }
+
+    /** Одобренные устройства [{id,name,ts}] — для списка клиентов в вебе. */
+    synchronized JSONArray approvedDevices() {
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < approved.length(); i++) {
+            JSONObject src = approved.optJSONObject(i);
+            if (src == null) continue;
+            JSONObject o = new JSONObject();
+            try {
+                o.put("id", src.optString("id", ""));
+                o.put("name", src.optString("name", ""));
+                o.put("ts", src.optLong("ts", 0));
+            } catch (Exception ignored) {
+            }
+            out.put(o);
+        }
+        return out;
+    }
 }

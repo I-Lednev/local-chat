@@ -682,6 +682,16 @@ public class MainActivity extends Activity implements ServerHost {
     }
 
     @Override
+    public void noteClientRequest(String id, String name, String info, int ping) {
+        ServerService.noteClientRequestStatic(id, name, info, ping);
+    }
+
+    @Override
+    public String clientsJson() {
+        return ServerService.clientsJsonStatic();
+    }
+
+    @Override
     public String cloudSessionJson() {
         return ServerService.cloudSessionJsonStatic();
     }

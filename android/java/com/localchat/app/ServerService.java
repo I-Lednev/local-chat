@@ -18,6 +18,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -44,6 +45,28 @@ public class ServerService extends Service implements ServerHost {
 
     static final long IDLE_CHECK_MS = 20000L;
     static final long NO_CLIENTS_MS = 60000L;
+
+    /** Клиент считается онлайн, если обращался к серверу меньше 45 с назад. */
+    static final long CLIENT_ONLINE_MS = 45000L;
+
+    /**
+     * Последний запрос от каждого клиента (deviceId). NanoHTTPD обслуживает
+     * запросы в нескольких потоках, поэтому доступ — под synchronized(clients).
+     */
+    static final class ClientEntry {
+        final String id;
+        volatile String name = "";
+        volatile String info = "";
+        volatile long last = 0;
+        volatile int ping = 0;
+
+        ClientEntry(String id) {
+            this.id = id;
+        }
+    }
+
+    static final java.util.concurrent.ConcurrentHashMap<String, ClientEntry> clients =
+            new java.util.concurrent.ConcurrentHashMap<String, ClientEntry>();
 
     static final String PREF_LOCAL_MODE = "local_mode";
     static final String PREF_LOCAL_MINUTES = "local_minutes";
@@ -263,6 +286,7 @@ public class ServerService extends Service implements ServerHost {
         mdns = null;
         INSTANCE = null;
         port = 0;
+        clients.clear();
         super.onDestroy();
     }
 
@@ -368,6 +392,7 @@ public class ServerService extends Service implements ServerHost {
         mdns = null;
         udp = null;
         port = 0;
+        clients.clear();
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(NOTIF_ID);
@@ -728,6 +753,106 @@ public class ServerService extends Service implements ServerHost {
     @Override
     public void noteRemoteRequest() {
         noteRemoteActivity();
+    }
+
+    @Override
+    public void noteClientRequest(String id, String name, String info, int ping) {
+        noteClientRequestStatic(id, name, info, ping);
+    }
+
+    @Override
+    public String clientsJson() {
+        return clientsJsonStatic();
+    }
+
+    /** Обновить карту клиентов (вызывается из потоков NanoHTTPD). */
+    static void noteClientRequestStatic(String id, String name, String info, int ping) {
+        if (id == null) return;
+        id = id.trim();
+        if (id.length() == 0) return;
+        if (ping < 0) ping = 0;
+        synchronized (clients) {
+            ClientEntry e = clients.get(id);
+            if (e == null) {
+                e = new ClientEntry(id);
+                clients.put(id, e);
+            }
+            if (name != null && name.length() > 0) e.name = name;
+            if (info != null) e.info = info;
+            e.ping = ping;
+            e.last = System.currentTimeMillis();
+        }
+    }
+
+    /**
+     * Список клиентов: одобренные устройства (даже без запросов) + все, кто
+     * реально обращался к серверу. Телефон/локальные запросы сюда не попадают.
+     */
+    static String clientsJsonStatic() {
+        ServerService s = INSTANCE;
+        String name = "";
+        try {
+            SharedPreferences p = AppCtx.prefs();
+            if (p != null) name = p.getString("name", "");
+        } catch (Exception ignored) {
+        }
+        if (name == null) name = "";
+        if (name.length() == 0) name = Build.MODEL;
+        return clientsJsonFor(s == null ? null : s.devices, name,
+                s == null ? "" : s.versionName());
+    }
+
+    /** Сборка ответа /api/clients (вынесено для проверки без Android). */
+    static String clientsJsonFor(Devices devices, String serverName, String serverVersion) {
+        try {
+            long now = System.currentTimeMillis();
+            JSONArray arr = new JSONArray();
+            java.util.HashSet<String> seen = new java.util.HashSet<String>();
+            if (devices != null) {
+                JSONArray approved = devices.approvedDevices();
+                for (int i = 0; i < approved.length(); i++) {
+                    JSONObject d = approved.optJSONObject(i);
+                    if (d == null) continue;
+                    String id = d.optString("id", "").trim();
+                    if (id.length() == 0 || seen.contains(id)) continue;
+                    seen.add(id);
+                    arr.put(clientJson(id, d.optString("name", ""), clients.get(id), now));
+                }
+            }
+            // runtime-клиенты, которых нет среди одобренных (ещё не подтверждены)
+            for (ClientEntry e : clients.values()) {
+                if (e == null || e.id == null || e.id.length() == 0) continue;
+                if (seen.contains(e.id)) continue;
+                seen.add(e.id);
+                arr.put(clientJson(e.id, "", e, now));
+            }
+            int pending = devices == null ? 0 : devices.pendingCount();
+            JSONObject srv = new JSONObject();
+            srv.put("name", serverName == null ? "" : serverName);
+            srv.put("version", serverVersion == null ? "" : serverVersion);
+            JSONObject o = new JSONObject();
+            o.put("clients", arr);
+            o.put("pending", pending);
+            o.put("server", srv);
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"clients\":[],\"pending\":0,\"server\":{\"name\":\"CleanLink\",\"version\":\"\"}}";
+        }
+    }
+
+    private static JSONObject clientJson(String id, String fallbackName, ClientEntry e, long now)
+            throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("id", id);
+        String name = e != null && e.name != null && e.name.length() > 0
+                ? e.name : (fallbackName == null ? "" : fallbackName);
+        o.put("name", name);
+        o.put("info", e == null || e.info == null ? "" : e.info);
+        long last = e == null ? 0 : e.last;
+        o.put("last", last);
+        o.put("online", last > 0 && now - last < CLIENT_ONLINE_MS);
+        o.put("ping", e == null ? 0 : e.ping);
+        return o;
     }
 
     // ------------------------------------------------------- облачная сессия

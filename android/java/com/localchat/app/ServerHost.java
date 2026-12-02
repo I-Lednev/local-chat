@@ -53,4 +53,13 @@ public interface ServerHost {
 
     /** Отметить запрос от не-локального клиента (телефон/ПК в сети). */
     void noteRemoteRequest();
+
+    /**
+     * Запрос от не-локального клиента: обновить карту подключённых устройств.
+     * id — X-Device-Id, ping — X-Client-Ping в мс (0, если не передан).
+     */
+    void noteClientRequest(String id, String name, String info, int ping);
+
+    /** JSON для GET /api/clients: {"clients":[...],"pending":N,"server":{...}}. */
+    String clientsJson();
 }

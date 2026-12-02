@@ -31,14 +31,17 @@ public class NotesServer extends NanoHTTPD {
         // локальные запросы самого телефона (WebView на 127.0.0.1)
         // клиентами не считаются и сервер «живым» не держат
         boolean local = isLocal(s);
-        if (!local) app.noteRemoteRequest();
+        if (!local) {
+            app.noteRemoteRequest();
+            app.noteClientRequest(clientId(s), clientName(s), clientInfo(s), clientPing(s));
+        }
         try {
             if (m == Method.OPTIONS) {
                 Response pre = newFixedLengthResponse(Response.Status.OK, "text/plain", "");
                 pre.addHeader("Access-Control-Allow-Origin", "*");
                 pre.addHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
                 pre.addHeader("Access-Control-Allow-Headers",
-                        "Content-Type, X-Device-Id, X-Device-Name, X-Device-Info, X-Token, X-Pin");
+                        "Content-Type, X-Device-Id, X-Device-Name, X-Device-Info, X-Token, X-Pin, X-Client-Ping");
                 pre.addHeader("Access-Control-Max-Age", "86400");
                 return pre;
             }
@@ -105,6 +108,9 @@ public class NotesServer extends NanoHTTPD {
             }
             if (uri.equals("/api/cloud-session") && m == Method.GET) {
                 return json(app.cloudSessionJson(), Response.Status.OK);
+            }
+            if (uri.equals("/api/clients") && m == Method.GET) {
+                return json(app.clientsJson(), Response.Status.OK);
             }
             if (uri.equals("/manifest.webmanifest")) {
                 return newFixedLengthResponse(Response.Status.OK,
@@ -350,6 +356,12 @@ public class NotesServer extends NanoHTTPD {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    /** X-Client-Ping в миллисекундах; 0, если заголовка нет или он некорректен. */
+    private static int clientPing(IHTTPSession s) {
+        int p = intParam(s.getHeaders().get("x-client-ping"), 0);
+        return p < 0 ? 0 : p;
     }
 
     private static String safeName(String name) {
