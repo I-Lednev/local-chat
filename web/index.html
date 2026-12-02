@@ -93,6 +93,56 @@
   .acts button:hover{color:var(--txt);background:#1a2431}
   .acts button.del:hover{color:#ffb3b3;border-color:#57262b;background:#2a1418}
 
+  /* ---------- Telegram-подобное выделение сообщений ---------- */
+  .selbar{
+    position:fixed;top:0;left:0;right:0;z-index:40;
+    display:flex;align-items:center;gap:10px;
+    padding:calc(8px + env(safe-area-inset-top)) 12px 8px;
+    background:#101821;border-bottom:1px solid #2b3b4f;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);
+  }
+  .selbar[hidden]{display:none !important}
+  .selcount{flex:1;min-width:0;font-size:15px;font-weight:650;color:var(--txt);
+            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .selbar .selclose,.selbar .seltrash{
+    width:40px;height:40px;flex:0 0 auto;border-radius:12px;border:1px solid var(--line);
+    background:#131b25;color:var(--txt);display:grid;place-items:center;cursor:pointer;
+    transition:background .15s,transform .1s
+  }
+  .selbar .selclose:hover,.selbar .seltrash:hover{background:#1a2431}
+  .selbar .selclose:active,.selbar .seltrash:active{transform:scale(.96)}
+  .selbar .seltrash{color:#ffb3b3;border-color:#4a2126;background:#2a1418}
+  .selbar .seltrash:hover{background:#34181d}
+  .selbar .seltrash:disabled{
+    opacity:.4;cursor:default;transform:none;color:#8b98a8;
+    border-color:var(--line);background:#161b22
+  }
+  .selbar svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;
+              stroke-linecap:round;stroke-linejoin:round}
+  .selbar button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .feed.selecting .msg{padding-left:36px}
+  .feed.selecting .msg[id^="up"]{padding-left:0}
+  .feed.selecting .msg.open .acts{display:none}
+  .selcircle{
+    position:absolute;left:2px;top:50%;transform:translateY(-50%);
+    width:22px;height:22px;border-radius:50%;border:2px solid #5d6d80;background:#0b1118;
+    z-index:4;pointer-events:none;display:none;place-items:center
+  }
+  .feed.selecting .msg:not(.ocmsg):not(.pending) .selcircle{display:grid}
+  .selcircle::after{
+    content:"";width:11px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;
+    transform:rotate(-45deg) translateY(-1px);opacity:0;transition:opacity .12s
+  }
+  .msg.sel{background:rgba(76,154,255,.06);border-radius:12px}
+  .msg.sel .selcircle{border-color:var(--accent);background:var(--accent)}
+  .msg.sel .selcircle::after{opacity:1}
+  .msg.sel .bubble{box-shadow:0 0 0 2px rgba(76,154,255,.75),0 1px 0 rgba(255,255,255,.03) inset}
+  .msg.sel .thumbwrap,.msg.sel .filecard,.msg.sel .linkcard{outline:2px solid rgba(76,154,255,.75);outline-offset:1px}
+  .msg.sel .bubble .thumbwrap,.msg.sel .bubble .filecard,.msg.sel .bubble .linkcard{outline:none}
+  .msg.sel .time{color:#8ec2ff}
+  html.tv .selbar .selclose,html.tv .selbar .seltrash{width:48px;height:48px}
+  html.tv .selcount{font-size:18px}
+
   /* OpenCode: статус, вопрос и метаданные ответа */
   .ocstatus{
     display:flex;align-items:center;gap:9px;background:#0e151e;border:1px solid var(--line);
@@ -399,7 +449,49 @@
   .setmain b{font-size:15.5px;font-weight:600}
   .setmain span{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .setarrow{flex:0 0 auto;color:#5c6b7d;font-size:22px;line-height:1;padding-right:2px}
-  #setLocal{width:100%;margin-top:8px}
+
+  /* локальная сеть */
+  #localNet,#localServer{
+    position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
+    padding-top:env(safe-area-inset-top)
+  }
+  #localNet{z-index:97}
+  #localServer{z-index:98}
+  #localNet[hidden],#localServer[hidden]{display:none}
+  .lncard{
+    display:flex;flex-direction:column;gap:5px;padding:16px;
+    background:#101821;border:1px solid var(--line);border-radius:14px
+  }
+  .lnname{font-size:17px;font-weight:650;word-break:break-word}
+  .lnaddr{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#bcd3ee;word-break:break-all}
+  .lnstate{font-size:12.5px;color:#7fd6a3;margin-top:2px}
+  .lnstate.off{color:var(--mute)}
+  .lsactions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .lsactions .btn{flex:1 1 140px}
+  .lsgroup{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+  .lsset{
+    display:flex;align-items:flex-start;gap:12px;padding:14px;cursor:pointer;
+    background:#101821;border:1px solid var(--line);border-radius:14px;
+    color:var(--txt);font:inherit;text-align:left
+  }
+  .lsset:hover{background:#151f2b}
+  .lsset input[type=radio],.lsset input[type=checkbox]{
+    flex:0 0 auto;width:19px;height:19px;margin:1px 0 0;
+    accent-color:var(--accent);cursor:pointer
+  }
+  .lsset > div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .lsset b{font-size:14.5px;font-weight:600}
+  .lsset span{font-size:12px;color:var(--mute);line-height:1.4}
+  .lsminutes{display:flex;align-items:center;gap:12px;padding:0 14px 0 45px;transition:opacity .15s}
+  .lsminutes.off{opacity:.5}
+  .lsminutes label{flex:1;font-size:13px;color:var(--mute)}
+  .lsminutes input{
+    width:84px;background:#151d27;border:1px solid #22303f;color:var(--txt);
+    border-radius:10px;padding:9px 11px;font:inherit;outline:none;text-align:center
+  }
+  .lsminutes input:focus{border-color:#35506d}
+  .lsminutes input:disabled{opacity:.45}
+  #lsSave{width:100%;margin-top:18px}
 
   /* существующие шторки на весь экран */
   .sheet-wrap.set-full{z-index:97;align-items:stretch}
@@ -767,6 +859,17 @@
     </div>
   </header>
 
+  <!-- панель массового выделения сообщений -->
+  <div id="selBar" class="selbar" role="toolbar" aria-label="Выбранные сообщения" hidden>
+    <button type="button" class="selclose" id="selClose" title="Отменить выбор" aria-label="Отменить выбор">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <span class="selcount" id="selcount" aria-live="polite">Выбрано: 0</span>
+    <button type="button" class="seltrash" id="selTrash" title="Удалить выбранные" aria-label="Удалить выбранные" disabled>
+      <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 10v6M14 10v6"/></svg>
+    </button>
+  </div>
+
   <!-- ================= ЧАТ ================= -->
   <main id="chatView" class="view">
     <div id="connectPanel" class="connect" hidden>
@@ -782,7 +885,7 @@
       <div class="hint" id="srvStatus">Адрес показан на ПК: значок в трее → «Скопировать адрес для телефона».</div>
     </div>
 
-    <div id="feed">
+    <div id="feed" class="feed">
       <div class="empty" id="empty">
         <svg class="big" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#111a24"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#111a24"/><circle cx="256" cy="230" r="18" fill="#111a24"/><circle cx="316" cy="230" r="18" fill="#111a24"/></svg>
         <h2>Пока пусто</h2>
@@ -965,11 +1068,6 @@
       <span id="phoneIpUrl" style="color:#8b98a8;display:block;margin-top:2px"></span>
       <div class="row"><button class="btn" id="btnCopyPhoneUrl">Скопировать адрес</button></div>
     </div>
-    <div id="setLocalRow" hidden>
-      <div class="sep"></div>
-      <div class="hint">Локальная сеть</div>
-      <button class="btn" id="setLocal">Подключиться к локальному телефону</button>
-    </div>
     <div class="row"><button class="btn danger" id="btnClear">Очистить историю чата</button></div>
     <div class="sep"></div>
     <div class="hint">Приложение</div>
@@ -1116,6 +1214,13 @@
       <div class="setmain"><b>Системное</b><span>Имя, адрес, QR, сервер, обновления</span></div>
       <div class="setarrow">›</div>
     </button>
+    <button class="setrow" id="setLocalRow">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M4 9a8 8 0 0 1 2.5-2.5"/><path d="M20 9a8 8 0 0 0-2.5-2.5"/></svg>
+      </div>
+      <div class="setmain"><b id="setLocal">Локальная сеть</b><span id="setLocalHint">Телефон в этой сети</span></div>
+      <div class="setarrow">›</div>
+    </button>
     <button class="setrow" id="setDevices" hidden>
       <div class="seticon">
         <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M9 10.5l2 2 4-4"/></svg>
@@ -1148,6 +1253,72 @@
     <div class="devfield"><span>Последний вход</span><b id="devFLast">—</b></div>
     <div class="devfield"><span>Это устройство</span><b id="devFCur">—</b></div>
     <button id="deviceRevoke">Отключить устройство</button>
+  </div>
+</div>
+
+<!-- локальная сеть -->
+<div id="localNet" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="localNetBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Локальная сеть</div>
+  </div>
+  <div class="setbody">
+    <div id="localNetOn">
+      <div class="lncard">
+        <div class="lnname" id="lnName">Телефон</div>
+        <div class="lnaddr" id="lnAddr">—</div>
+        <div class="lnstate">Подключено</div>
+      </div>
+      <button class="btn danger" id="localNetOff" style="width:100%;margin-top:16px">Отключиться от локальной сети</button>
+    </div>
+    <div id="localNetEmpty" hidden>
+      <div class="hint">Телефон в этой сети не подключён.</div>
+      <button class="btn pri" id="localNetConnect" style="width:100%;margin-top:16px">Подключиться к телефону</button>
+      <div class="hint" style="margin-top:12px">Откроется поиск телефона в этой сети. Телефон и это устройство должны быть в одной Wi-Fi.</div>
+    </div>
+  </div>
+</div>
+
+<!-- локальная сеть: сервер -->
+<div id="localServer" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="localServerBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Локальная сеть</div>
+  </div>
+  <div class="setbody">
+    <div class="lncard">
+      <div class="lnname">Локальный сервер</div>
+      <div class="lnaddr" id="lsAddr">—</div>
+      <div class="lnstate" id="lsStatus">Сервер работает</div>
+    </div>
+    <div class="lsactions">
+      <button class="btn pri" id="lsStart">Запустить сервер</button>
+      <button class="btn danger" id="lsStop">Остановить сейчас</button>
+    </div>
+    <div class="lsgroup">
+      <label class="lsset">
+        <input type="radio" name="lsMode" id="lsAlways" value="always">
+        <div><b>Всегда оставаться в локальной сети</b><span>Локальный сервер не отключается сам.</span></div>
+      </label>
+      <label class="lsset">
+        <input type="radio" name="lsMode" id="lsTimer" value="timer">
+        <div><b>Отключать локальный сервер по таймеру</b><span>Сервер выключается, если им не пользуются указанное время.</span></div>
+      </label>
+      <div class="lsminutes" id="lsMinutesRow">
+        <label for="lsMinutes">Минут без активности</label>
+        <input type="number" id="lsMinutes" min="1" max="1440" step="1" inputmode="numeric" value="10">
+      </div>
+    </div>
+    <label class="lsset" style="margin-top:12px">
+      <input type="checkbox" id="lsNoClients">
+      <div><b>Отключать сервер через 1 минуту, если нет подключённых клиентов</b><span>Работает в любом режиме.</span></div>
+    </label>
+    <div class="hint" style="margin-top:14px">Режимы 1 и 2 взаимоисключающие. Пункт 3 работает в любом режиме.</div>
+    <button class="btn pri" id="lsSave">Сохранить</button>
   </div>
 </div>
 
@@ -2171,6 +2342,9 @@ async function doSync(){
 const feed = $("#feed");
 const MAX_CACHE = 300;
 
+/* состояние мультивыделения сообщений (long-press → выбрать → удалить) */
+const SEL = { on:false, ids:new Set(), hist:false, suppress:false, suppressT:0 };
+
 /* история хранится и локально (в браузере), чтобы пережить перезагрузку
    и показываться, даже если сервер временно недоступен */
 function histKey(){
@@ -2433,6 +2607,7 @@ function renderMessage(m){
   wrap.className = "msg" + (own ? " own" : "") + (isGrp ? " grp" : "") +
     (oc && oc.kind === "status" ? " ocmsg" : "");
   wrap.id = "m" + m.id;
+  wrap.dataset.mid = String(m.id);
   if (oc && oc.kind === "status") return renderOcStatus(m, wrap);
   if (!own) wrap.appendChild(avatar(m.from));
 
@@ -2575,10 +2750,13 @@ function renderMessage(m){
     if (!await uiConfirm("Удалить это сообщение" + (m.kind === "file" ? " и файл" : "") + "?", "Удалить")) return;
     try {
       await api("/api/messages/" + m.id, { method: "DELETE" });
-      const el = $("#m" + m.id); if (el) el.remove();
-      S.seen.delete(m.id);
+      selRemoveLocal(m.id);
+      saveHist();
+      updateOcBar();
+      selAdjustChatCount(1);
       toast("Удалено");
-      if (!feed.querySelector(".msg")) showEmpty(true);
+      showEmpty(!feed.querySelector(".msg"));
+      if (!feed.querySelector(".msg")) feed.querySelectorAll(".day").forEach(d => d.remove());
     } catch(e){ toast(e.message || "Не удалось удалить"); }
   });
   acts.appendChild(btnDel);
@@ -2670,9 +2848,263 @@ function renderMessage(m){
   });
   addDay(m.ts);
   feed.appendChild(wrap);
+  if (SEL.on && selSelectable(wrap)) {
+    if (!wrap.querySelector(".selcircle")) {
+      const c = document.createElement("span");
+      c.className = "selcircle";
+      c.setAttribute("aria-hidden", "true");
+      wrap.appendChild(c);
+    }
+    wrap.classList.toggle("sel", SEL.ids.has(String(m.id)));
+  }
   updateOcBar();
   return wrap;
 }
+
+/* ---------- мультивыделение сообщений ---------- */
+function selMsgId(el){
+  if (!el) return "";
+  const mid = (el.dataset && el.dataset.mid) ? String(el.dataset.mid) : "";
+  if (mid) return mid;
+  const id = String(el.id || "");
+  return id.charAt(0) === "m" ? id.slice(1) : "";
+}
+function selSelectable(el){
+  return !!(el && el.classList && el.classList.contains("msg")
+    && !el.classList.contains("ocmsg") && !el.classList.contains("pending")
+    && selMsgId(el));
+}
+function selEnsureCircles(){
+  feed.querySelectorAll(".msg").forEach((w) => {
+    if (!selSelectable(w) || w.querySelector(".selcircle")) return;
+    const c = document.createElement("span");
+    c.className = "selcircle";
+    c.setAttribute("aria-hidden", "true");
+    w.appendChild(c);
+  });
+}
+function selMarkAll(){
+  feed.querySelectorAll(".msg").forEach((w) => {
+    if (!selSelectable(w)) return;
+    w.classList.toggle("sel", SEL.ids.has(selMsgId(w)));
+  });
+}
+function selUpdateBar(){
+  if (SEL.on) {
+    const alive = new Set();
+    feed.querySelectorAll(".msg").forEach((w) => { if (selSelectable(w)) alive.add(selMsgId(w)); });
+    SEL.ids.forEach((id) => { if (!alive.has(String(id))) SEL.ids.delete(id); });
+  }
+  const n = SEL.ids.size;
+  const count = $("#selcount");
+  if (count) count.textContent = "Выбрано: " + n;
+  const trash = $("#selTrash");
+  if (trash) trash.disabled = !SEL.on || n === 0;
+}
+function selEnter(id){
+  const mid = id == null ? "" : String(id);
+  const was = SEL.on;
+  SEL.on = true;
+  SEL.ids.clear();
+  if (mid) SEL.ids.add(mid);
+  feed.classList.add("selecting");
+  selEnsureCircles();
+  selMarkAll();
+  const bar = $("#selBar");
+  if (bar) bar.hidden = false;
+  selUpdateBar();
+  if (!was) {
+    try { history.pushState({ lcSelection: 1 }, ""); SEL.hist = true; } catch(e){ SEL.hist = false; }
+  }
+  const close = $("#selClose");
+  if (close) { try { close.focus({ preventScroll: true }); } catch(e){ try { close.focus(); } catch(e2){} } }
+}
+function selExit(fromPop){
+  if (!SEL.on) { SEL.ids.clear(); return; }
+  selLpCancel();
+  SEL.on = false;
+  SEL.ids.clear();
+  feed.classList.remove("selecting");
+  feed.querySelectorAll(".msg.sel").forEach((w) => w.classList.remove("sel"));
+  feed.querySelectorAll(".selcircle").forEach((c) => c.remove());
+  const bar = $("#selBar");
+  if (bar) bar.hidden = true;
+  selUpdateBar();
+  try {
+    const ae = document.activeElement;
+    if (ae && ae.closest && ae.closest("#selBar")) ae.blur();
+  } catch(e){}
+  const goBack = SEL.hist && !fromPop;
+  SEL.hist = false;
+  if (goBack) { try { history.back(); } catch(e){} }
+}
+function selToggle(id, force){
+  const mid = String(id || "");
+  if (!mid) return;
+  if (!SEL.on) { selEnter(mid); return; }
+  const on = (force === undefined) ? !SEL.ids.has(mid) : !!force;
+  if (on) SEL.ids.add(mid); else SEL.ids.delete(mid);
+  const el = document.getElementById("m" + mid);
+  if (el) el.classList.toggle("sel", on);
+  selUpdateBar();
+}
+function selSuppressClick(){
+  SEL.suppress = true;
+  clearTimeout(SEL.suppressT);
+  SEL.suppressT = 0;
+}
+function selRemoveLocal(id){
+  const key = String(id);
+  const el = document.getElementById("m" + key);
+  if (el) el.remove();
+  S.seen.forEach((v) => { if (String(v) === key) S.seen.delete(v); });
+  S.msgs = S.msgs.filter((m) => !m || String(m.id) !== key);
+}
+function selAdjustChatCount(delta){
+  if (!delta) return;
+  const arr = MODE === "cloud" ? (CLOUD.chats || []) : (C.list || []);
+  const c = arr.find((x) => x && x.id === C.id);
+  if (c && c.count != null) c.count = Math.max(0, (Number(c.count) || 0) - delta);
+  try { if (MODE === "cloud") renderCloudChats(); else renderChats(); } catch(e){}
+}
+async function selDeleteSelected(){
+  if (!SEL.on || !SEL.ids.size) return;
+  const ids = Array.from(SEL.ids);
+  const ok = await uiConfirm("Вы точно хотите удалить выбранные сообщения? Фото и файлы будут удалены без возможности восстановления.", "Удалить");
+  if (!ok || !SEL.on) return;
+  const trash = $("#selTrash");
+  if (trash) trash.disabled = true;
+  let done = 0;
+  const errors = [];
+  for (const id of ids) {
+    try {
+      await api("/api/messages/" + encodeURIComponent(id), { method: "DELETE" });
+      selRemoveLocal(id);
+      done++;
+    } catch(e) {
+      errors.push((e && e.message) ? e.message : String(e));
+    }
+  }
+  if (done) {
+    SEL.ids.clear();
+    saveHist();
+    selAdjustChatCount(done);
+  }
+  showEmpty(!feed.querySelector(".msg"));
+  if (!feed.querySelector(".msg")) feed.querySelectorAll(".day").forEach(d => d.remove());
+  updateOcBar();
+  const tb = $("#toBottom");
+  if (tb) tb.classList.toggle("on", !!feed.querySelector(".msg") && !nearBottom());
+  selExit();
+  if (errors.length) {
+    toast((done ? ("Удалено: " + done + ". ") : "") +
+      "Не удалось удалить: " + errors.length + (errors[0] ? " — " + errors[0] : ""), 4200);
+  } else if (done) {
+    toast(done === 1 ? "Удалено" : "Удалено: " + done);
+  }
+  pollNow();
+}
+
+/* long-press: touch и мышь, ~450 мс; отмена при движении/отпускании */
+let selLp = null;
+function selLpCancel(){
+  if (!selLp) return;
+  clearTimeout(selLp.timer);
+  selLp = null;
+}
+function selBlocked(){
+  const c = $("#confirm");
+  if (c && c.classList.contains("on")) return true;
+  const iv = $("#imgView");
+  if (iv && iv.classList.contains("on")) return true;
+  const aw = $("#approveWait");
+  if (aw && aw.classList.contains("on")) return true;
+  return ["#sheet", "#attachSheet", "#shareSheet", "#syncSheet", "#qrModal", "#tvModal",
+    "#prompt", "#choice", "#connInfo", "#cloudInfo", "#editor"]
+    .some((s) => { const x = $(s); return x && !x.hidden; });
+}
+function selIgnoreTarget(t){
+  return !!(t && t.closest && t.closest("button,a,input,textarea,select,audio,video,.acts,[contenteditable='true']"));
+}
+feed.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (e.isPrimary === false) return;
+  // новый жест — это уже не «отпускание» после long-press
+  if (SEL.suppress) { SEL.suppress = false; clearTimeout(SEL.suppressT); SEL.suppressT = 0; }
+  const t = e.target;
+  const msg = (t && t.closest) ? t.closest(".msg") : null;
+  if (!selSelectable(msg) || selIgnoreTarget(t) || selBlocked()) return;
+  selLpCancel();
+  selLp = {
+    x: e.clientX, y: e.clientY, msg: msg,
+    timer: setTimeout(() => {
+      const m = selLp ? selLp.msg : null;
+      selLp = null;
+      if (!m) return;
+      selSuppressClick();
+      try { window.getSelection().removeAllRanges(); } catch(err){}
+      if (SEL.on) { selExit(); return; }
+      const id = selMsgId(m);
+      if (id) selEnter(id);
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch(err){}
+    }, 450)
+  };
+}, { passive: true });
+window.addEventListener("pointermove", (e) => {
+  if (!selLp) return;
+  if (Math.abs(e.clientX - selLp.x) > 10 || Math.abs(e.clientY - selLp.y) > 10) selLpCancel();
+}, { passive: true });
+window.addEventListener("pointerup", (e) => {
+  selLpCancel();
+  if (SEL.suppress) {
+    clearTimeout(SEL.suppressT);
+    SEL.suppressT = setTimeout(() => { SEL.suppress = false; SEL.suppressT = 0; }, 180);
+  }
+}, true);
+window.addEventListener("pointercancel", () => {
+  selLpCancel();
+  SEL.suppress = false;
+  clearTimeout(SEL.suppressT);
+  SEL.suppressT = 0;
+}, true);
+window.addEventListener("blur", () => {
+  selLpCancel();
+  SEL.suppress = false;
+  clearTimeout(SEL.suppressT);
+  SEL.suppressT = 0;
+});
+feed.addEventListener("contextmenu", (e) => {
+  if (SEL.on || selLp) e.preventDefault();
+});
+
+/* в режиме выделения тап переключает выбор, а не открывает фото/ссылку/видео */
+feed.addEventListener("click", (e) => {
+  const t = e.target;
+  const msg = (t && t.closest) ? t.closest(".msg") : null;
+  if (!msg) return;
+  if (SEL.suppress) {
+    SEL.suppress = false;
+    clearTimeout(SEL.suppressT);
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  if (!SEL.on || !selSelectable(msg)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  selToggle(selMsgId(msg));
+}, true);
+
+$("#selClose").addEventListener("click", (e) => { e.stopPropagation(); selExit(); });
+$("#selTrash").addEventListener("click", (e) => { e.stopPropagation(); selDeleteSelected(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !SEL.on) return;
+  const c = $("#confirm");
+  if (c && c.classList.contains("on")) return;
+  e.preventDefault();
+  selExit();
+});
+window.addEventListener("popstate", () => { if (SEL.on) selExit(true); });
 
 function goUrl(url){
   if (NATIVE) Native.open(url); else window.open(url, "_blank");
@@ -2897,6 +3329,7 @@ async function poll(){
     S.fails = 0;
     if (!S.connected) { S.connected = true; hideConnectPanel(); }
     if (r.epoch !== S.epoch) {
+      if (SEL.on) selExit();
       S.epoch = r.epoch; S.last = 0; S.seen.clear(); S.lastDay = ""; S.lastAuthor = "";
       S.msgs = [];
       feed.querySelectorAll(".msg,.day").forEach(n => n.remove());
@@ -2928,15 +3361,45 @@ async function poll(){
 }
 
 /* инфо и подключение */
+function localPhoneConnected(){
+  const info = S.info;
+  return !!info && (info.host_os === "android" || info.role === "phone");
+}
+function localPhoneAddress(){
+  const info = S.info || {};
+  let u = (info.urls && info.urls[0]) || "";
+  if (!u && NATIVE && window.Native && Native.serverUrlIp) {
+    try { u = Native.serverUrlIp() || ""; } catch(e){}
+  }
+  if (!u) u = origin();
+  return String(u || "").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+}
 function updateLocalItem(){
   const row = $("#setLocalRow");
-  const btn = $("#setLocal");
-  if (!row || !btn) return;
-  const server = isServerApp();
-  row.hidden = server;
-  if (server) return;
-  const onPhone = !!S.info && (S.info.host_os === "android" || S.info.role === "phone");
-  btn.textContent = onPhone ? "Отключиться от локальной сети" : "Подключиться к локальному телефону";
+  const hint = $("#setLocalHint");
+  if (!row) return;
+  row.hidden = false;
+  if (!hint) return;
+  if (isServerApp()) {
+    hint.textContent = "Автоотключение локального сервера";
+  } else if (localPhoneConnected()) {
+    hint.textContent = ((S.info && S.info.name) || "Телефон") + " · подключено";
+  } else {
+    hint.textContent = "Телефон не подключён";
+  }
+}
+function renderLocalNet(){
+  const on = localPhoneConnected();
+  const boxOn = $("#localNetOn");
+  const boxEmpty = $("#localNetEmpty");
+  if (boxOn) boxOn.hidden = !on;
+  if (boxEmpty) boxEmpty.hidden = on;
+  if (!on) return;
+  const info = S.info || {};
+  const nm = $("#lnName");
+  const ad = $("#lnAddr");
+  if (nm) nm.textContent = info.name || "Телефон";
+  if (ad) ad.textContent = localPhoneAddress() || "—";
 }
 function renderInfo(){
   const info = S.info;
@@ -3055,11 +3518,119 @@ function openSheet(id){
 /* ---------- полноэкранные настройки ---------- */
 let curDeviceView = null;
 
+/* локальная сеть: настройки сервера */
+const LOCAL_SRV_SETTINGS = "lc.local.server.settings";
+function defaultLocalServerSettings(){
+  return { mode: "always", minutes: 10, stopNoClients: false };
+}
+function normalizeLocalServerSettings(v){
+  if (typeof v === "string") {
+    try { v = JSON.parse(v); } catch(e){ v = null; }
+  }
+  if (!v || typeof v !== "object") return defaultLocalServerSettings();
+  let minutes = parseInt(v.minutes, 10);
+  if (!isFinite(minutes)) minutes = 10;
+  minutes = Math.min(1440, Math.max(1, minutes));
+  const flag = v.stopNoClients;
+  return {
+    mode: v.mode === "timer" ? "timer" : "always",
+    minutes: minutes,
+    stopNoClients: flag === true || flag === 1 || flag === "1" || flag === "true"
+  };
+}
+function readLocalServerSettings(){
+  if (NATIVE && window.Native && Native.getLocalServerSettings) {
+    try {
+      const v = Native.getLocalServerSettings();
+      if (v !== undefined && v !== null && v !== "") return normalizeLocalServerSettings(v);
+    } catch(e){}
+  }
+  return normalizeLocalServerSettings(LS.get(LOCAL_SRV_SETTINGS, ""));
+}
+function saveLocalServerSettings(s){
+  const json = JSON.stringify(s);
+  LS.set(LOCAL_SRV_SETTINGS, json);
+  if (NATIVE && window.Native && Native.setLocalServerSettings) {
+    try { Native.setLocalServerSettings(json); } catch(e){}
+  }
+  return s;
+}
+function syncLocalServerMode(){
+  const timer = !!($("#lsTimer") && $("#lsTimer").checked);
+  const inp = $("#lsMinutes");
+  if (inp) inp.disabled = !timer;
+  const row = $("#lsMinutesRow");
+  if (row) row.classList.toggle("off", !timer);
+}
+function renderLocalServerSettings(s){
+  s = s || readLocalServerSettings();
+  if ($("#lsAlways")) $("#lsAlways").checked = s.mode !== "timer";
+  if ($("#lsTimer")) $("#lsTimer").checked = s.mode === "timer";
+  if ($("#lsMinutes")) $("#lsMinutes").value = s.minutes;
+  if ($("#lsNoClients")) $("#lsNoClients").checked = !!s.stopNoClients;
+  syncLocalServerMode();
+}
+function localServerAddress(){
+  let u = "";
+  if (NATIVE && window.Native) {
+    try {
+      u = (Native.serverUrl && Native.serverUrl()) || (Native.serverUrlIp && Native.serverUrlIp()) || "";
+    } catch(e){}
+  }
+  if (!u) u = LOCAL_SRV || origin();
+  return String(u || "").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+}
+let localServerRunning = null;
+function renderLocalServerStatus(){
+  const running = localServerRunning === null ? !!(S.info && !S.info.error) : localServerRunning;
+  const st = $("#lsStatus");
+  if (st) {
+    st.textContent = running ? "Сервер работает" : "Сервер остановлен";
+    st.classList.toggle("off", !running);
+  }
+  const ad = $("#lsAddr");
+  if (ad) ad.textContent = localServerAddress() || "—";
+  const start = $("#lsStart");
+  const stop = $("#lsStop");
+  const canStart = NATIVE && window.Native && typeof Native.startServer === "function";
+  const canStop = NATIVE && window.Native && typeof Native.stopServer === "function";
+  if (start) start.hidden = !canStart;
+  if (stop) stop.hidden = !canStop;
+}
+function hideLocalPages(){
+  const net = $("#localNet");
+  const srv = $("#localServer");
+  if (net) net.hidden = true;
+  if (srv) srv.hidden = true;
+}
+function openLocalNet(){
+  const page = $("#localNet");
+  if (!page) return;
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = false;
+  document.body.classList.add("settings-open");
+  hideLocalPages();
+  page.hidden = false;
+  renderLocalNet();
+}
+function openLocalServer(){
+  const page = $("#localServer");
+  if (!page) return;
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = false;
+  document.body.classList.add("settings-open");
+  hideLocalPages();
+  page.hidden = false;
+  renderLocalServerSettings();
+  renderLocalServerStatus();
+}
+
 function openSettings(){
   const sc = $("#settingsScreen");
   if (!sc) return;
   sc.hidden = false;
   document.body.classList.add("settings-open");
+  hideLocalPages();
   $("#sheet").hidden = true;
   $("#sheet").classList.remove("set-full");
   $("#devicesSheet").hidden = true;
@@ -3074,6 +3645,7 @@ function closeSettings(){
   const sc = $("#settingsScreen");
   if (sc) sc.hidden = true;
   document.body.classList.remove("settings-open");
+  hideLocalPages();
   $("#sheet").hidden = true;
   $("#sheet").classList.remove("set-full");
   $("#devicesSheet").hidden = true;
@@ -3086,6 +3658,7 @@ function closeSettings(){
 function openSettingsSystem(){
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
+  hideLocalPages();
   $("#devicesSheet").hidden = true;
   $("#devicesSheet").classList.remove("set-full");
   $("#tvModal").hidden = true;
@@ -3100,6 +3673,7 @@ function openSettingsDevices(){
   if (!isServerApp()) return;
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
+  hideLocalPages();
   $("#sheet").hidden = true;
   $("#sheet").classList.remove("set-full");
   $("#tvModal").hidden = true;
@@ -3115,6 +3689,7 @@ function openSettingsApps(){
   if (isServerApp()) return;
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
+  hideLocalPages();
   $("#sheet").hidden = true;
   $("#sheet").classList.remove("set-full");
   $("#devicesSheet").hidden = true;
@@ -3150,6 +3725,8 @@ function closeSheets(){
   if (!$("#cloudMenu").hidden) { closeCloudMenu(); return; }
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return; }
   // полноэкранная навигация настроек: устройство → список → меню
+  if (!$("#localServer").hidden) { openSettings(); return; }
+  if (!$("#localNet").hidden) { openSettings(); return; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return; }
   if (!$("#devicesSheet").hidden && $("#devicesSheet").classList.contains("set-full")) { openSettings(); return; }
   if (!$("#sheet").hidden && $("#sheet").classList.contains("set-full")) { openSettings(); return; }
@@ -3420,6 +3997,7 @@ function updateHeader(){
 }
 
 function setView(v){
+  if (v !== "chat" && SEL.on) selExit();
   VIEW = v;
   $("#chatView").hidden = v !== "chat";
   $("#notesView").hidden = v !== "notes";
@@ -3560,6 +4138,7 @@ function renderChats(){
 
 async function openChat(id){
   if (!id) return;
+  if (SEL.on) selExit();
   C.id = id;
   if (MODE === "cloud") { CLOUD.lastChat = id; LS.set("lc.cloud.chat", id); }
   else { LS.set("lc.chat", id); }
@@ -3884,6 +4463,7 @@ function updateSettingsVisibility(){
   if (apps) apps.hidden = isServerApp();
   const back = $("#dSettings");
   if (back) back.hidden = false;
+  updateLocalItem();
   if (!isServerApp()) {
     $("#devicesSheet").hidden = true;
     $("#devicesSheet").classList.remove("set-full");
@@ -4175,10 +4755,50 @@ $("#btnQr2").addEventListener("click", () => openSheet("qr"));
 $("#copyUrl").addEventListener("click", async () => toast(await copyText(currentQrUrl) ? "Адрес скопирован" : "Не удалось"));
 $("#setApps").addEventListener("click", openSettingsApps);
 $("#tvBack").addEventListener("click", openSettings);
-$("#setLocal").addEventListener("click", () => {
-  const onPhone = !!S.info && (S.info.host_os === "android" || S.info.role === "phone");
-  if (onPhone) S.running = false;
+$("#setLocalRow").addEventListener("click", () => {
+  if (isServerApp()) openLocalServer();
+  else openLocalNet();
+});
+$("#localNetBack").addEventListener("click", openSettings);
+$("#localServerBack").addEventListener("click", openSettings);
+$("#localNetOff").addEventListener("click", () => {
+  S.running = false;
   location.href = "https://l-chat.ru";
+});
+$("#localNetConnect").addEventListener("click", () => {
+  location.href = "https://l-chat.ru";
+});
+$("#lsAlways").addEventListener("change", syncLocalServerMode);
+$("#lsTimer").addEventListener("change", syncLocalServerMode);
+$("#lsSave").addEventListener("click", () => {
+  let minutes = parseInt($("#lsMinutes").value, 10);
+  if (!isFinite(minutes)) minutes = 10;
+  minutes = Math.min(1440, Math.max(1, minutes));
+  $("#lsMinutes").value = minutes;
+  saveLocalServerSettings({
+    mode: $("#lsTimer").checked ? "timer" : "always",
+    minutes: minutes,
+    stopNoClients: !!$("#lsNoClients").checked
+  });
+  toast("Настройки сохранены");
+});
+$("#lsStart").addEventListener("click", () => {
+  try {
+    if (!(NATIVE && window.Native && Native.startServer)) throw new Error("unavailable");
+    Native.startServer();
+    toast("Сервер запускается");
+    setTimeout(() => { localServerRunning = true; renderLocalServerStatus(); loadInfo(); }, 1500);
+  } catch(e){ toast("Не удалось запустить сервер"); }
+});
+$("#lsStop").addEventListener("click", () => {
+  try {
+    if (!(NATIVE && window.Native && Native.stopServer)) throw new Error("unavailable");
+    Native.stopServer();
+    localServerRunning = false;
+    renderLocalServerStatus();
+    toast("Сервер остановлен");
+    setTimeout(renderLocalServerStatus, 800);
+  } catch(e){ toast("Не удалось остановить сервер"); }
 });
 const sheetXBtn = document.querySelector("#sheet .sheet > h3 > .x");
 if (sheetXBtn) sheetXBtn.addEventListener("click", () => {
@@ -4721,6 +5341,8 @@ window.onAndroidBack = function(){
   if (!$("#authScreen").hidden) return true;
   if (!$("#cloudMenu").hidden) { closeCloudMenu(); return true; }
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return true; }
+  if (!$("#localServer").hidden) { openSettings(); return true; }
+  if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }

@@ -45,4 +45,9 @@ public interface ServerHost {
     void setCloudSession(String token, String accountJson);
 
     void clearCloudSession();
+
+    // --- активность удалённых клиентов: сервер может уснуть без них ---
+
+    /** Отметить запрос от не-локального клиента (телефон/ПК в сети). */
+    void noteRemoteRequest();
 }

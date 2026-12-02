@@ -461,9 +461,14 @@ public class MainActivity extends Activity implements ServerHost {
     void startServerService() {
         Intent i = new Intent(this, ServerService.class);
         try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-            else startService(i);
-            bound = bindService(i, conn, Context.BIND_AUTO_CREATE);
+            // если сервис уже жив, но сервер внутри остановлен таймером,
+            // повторный startForegroundService ничего не пересоздаст
+            if (!ServerService.serviceAlive()) {
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            }
+            if (!bound) bound = bindService(i, conn, Context.BIND_AUTO_CREATE);
+            if (ServerService.serviceAlive()) ServerService.startServerIfNeeded();
         } catch (Exception e) {
             Log.w(TAG, "сервис не запустился: " + e);
             loadPage();
@@ -474,6 +479,12 @@ public class MainActivity extends Activity implements ServerHost {
                 loadPage();
             }
         }, 1500);
+    }
+
+    /** Кнопка «Запустить сервер» в настройках. */
+    void startServerFromUi() {
+        if (ServerService.serviceAlive()) ServerService.startServerIfNeeded();
+        else startServerService();
     }
 
     ServiceConnection conn = new ServiceConnection() {
@@ -625,6 +636,11 @@ public class MainActivity extends Activity implements ServerHost {
     }
 
     @Override
+    public void noteRemoteRequest() {
+        ServerService.noteRemoteActivity();
+    }
+
+    @Override
     public String cloudSessionJson() {
         return ServerService.cloudSessionJsonStatic();
     }
@@ -653,6 +669,7 @@ public class MainActivity extends Activity implements ServerHost {
         } catch (Exception ignored) {
         }
         bound = false;
+        ServerService.appVisible = false;
         // сервер остаётся жить в фоновом сервисе
         super.onDestroy();
     }
@@ -660,13 +677,17 @@ public class MainActivity extends Activity implements ServerHost {
     @Override
     protected void onResume() {
         super.onResume();
+        ServerService.appVisible = true;
         if (web != null) web.onResume();
         applyEdgeExclusion();
+        // если сервер уснул в фоне — при возвращении в приложение поднимаем его
+        if (pageLoaded && !ServerService.running()) startServerService();
         publishNow();
     }
 
     @Override
     protected void onPause() {
+        ServerService.appVisible = false;
         if (web != null) web.onPause();
         super.onPause();
     }
@@ -1350,6 +1371,37 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public String getCloudSession() {
             return ServerService.cloudSessionJsonStatic();
+        }
+
+        // ---- локальный сервер: настройки сна и ручной запуск/остановка ----
+
+        @JavascriptInterface
+        public String getLocalServerSettings() {
+            return ServerService.localServerSettingsJson();
+        }
+
+        @JavascriptInterface
+        public void setLocalServerSettings(String json) {
+            ServerService.setLocalServerSettings(json);
+        }
+
+        @JavascriptInterface
+        public void startServer() {
+            MainActivity.this.runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.startServerFromUi();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopServer() {
+            ServerService.stopServerStatic();
+        }
+
+        @JavascriptInterface
+        public boolean serverRunning() {
+            return ServerService.running();
         }
     }
 

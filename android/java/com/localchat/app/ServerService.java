@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.AssetManager;
@@ -12,6 +13,8 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import org.json.JSONObject;
@@ -32,6 +35,19 @@ public class ServerService extends Service implements ServerHost {
 
     static volatile ServerService INSTANCE;
 
+    /** true, пока Activity на переднем плане — в это время сервер не усыпляем. */
+    static volatile boolean appVisible = false;
+
+    /** elapsedRealtime последнего запроса от НЕ-локального клиента. */
+    static volatile long lastRemoteActivity = 0;
+
+    static final long IDLE_CHECK_MS = 20000L;
+    static final long NO_CLIENTS_MS = 60000L;
+
+    static final String PREF_LOCAL_MODE = "local_mode";
+    static final String PREF_LOCAL_MINUTES = "local_minutes";
+    static final String PREF_LOCAL_STOP_NO_CLIENTS = "local_stop_no_clients";
+
     NotesServer server;
     MdnsResponder mdns;
     Devices devices;
@@ -41,6 +57,13 @@ public class ServerService extends Service implements ServerHost {
     Runnable pubRun;
     volatile long lastPublish = 0;
     WifiManager.WifiLock wifiLock;
+
+    Handler mainHandler;
+    Runnable idleRun;
+    /** Сервер сейчас поднят (порт открыт). */
+    volatile boolean active = false;
+    /** Идёт остановка — публикация и таймер больше не срабатывают. */
+    volatile boolean stopping = false;
 
     /** Порт сервера или 0, если он ещё не поднялся. */
     static int port() {
@@ -52,10 +75,126 @@ public class ServerService extends Service implements ServerHost {
         return INSTANCE != null && INSTANCE.port > 0;
     }
 
+    /** Сервис существует (даже если сервер внутри уже остановлен). */
+    static boolean serviceAlive() {
+        return INSTANCE != null;
+    }
+
     /** Переопубликовать адрес (например, после смены PIN). */
     static void publishNow() {
         ServerService s = INSTANCE;
         if (s != null) s.publishAddress(true);
+    }
+
+    /** Запрос от удалённого клиента — сбрасывает счётчик простоя. */
+    static void noteRemoteActivity() {
+        lastRemoteActivity = SystemClock.elapsedRealtime();
+    }
+
+    /** Запустить сервер, если он остановлен (из Activity или по возвращении в foreground). */
+    static void startServerIfNeeded() {
+        final ServerService s = INSTANCE;
+        if (s != null) {
+            Runnable r = new Runnable() {
+                public void run() {
+                    s.ensureStarted();
+                }
+            };
+            Handler h = s.mainHandler;
+            if (h == null) s.ensureStarted();
+            else if (Looper.myLooper() == h.getLooper()) s.ensureStarted();
+            else h.post(r);
+            return;
+        }
+        Context c = AppCtx.context();
+        if (c == null) return;
+        Intent i = new Intent(c, ServerService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+            else c.startService(i);
+        } catch (Exception e) {
+            Log.w(TAG, "startServerIfNeeded: " + e);
+        }
+    }
+
+    /** Остановить сервер сейчас (из UI или таймера). */
+    static void stopServerStatic() {
+        final ServerService s = INSTANCE;
+        if (s == null) return;
+        Runnable r = new Runnable() {
+            public void run() {
+                s.stopServerInternal();
+            }
+        };
+        Handler h = s.mainHandler;
+        if (h == null) s.stopServerInternal();
+        else if (Looper.myLooper() == h.getLooper()) s.stopServerInternal();
+        else h.post(r);
+    }
+
+    /** Текущие настройки локального сервера в виде JSON. */
+    static String localServerSettingsJson() {
+        String mode = "timer";
+        int minutes = 10;
+        boolean stopNoClients = false;
+        try {
+            SharedPreferences p = AppCtx.prefs();
+            if (p != null) {
+                mode = p.getString(PREF_LOCAL_MODE, "timer");
+                minutes = p.getInt(PREF_LOCAL_MINUTES, 10);
+                stopNoClients = p.getBoolean(PREF_LOCAL_STOP_NO_CLIENTS, false);
+            }
+        } catch (Exception ignored) {
+        }
+        if (!"always".equals(mode)) mode = "timer";
+        if (minutes < 1) minutes = 1;
+        if (minutes > 1440) minutes = 1440;
+        try {
+            JSONObject o = new JSONObject();
+            o.put("mode", mode);
+            o.put("minutes", minutes);
+            o.put("stopNoClients", stopNoClients);
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"mode\":\"timer\",\"minutes\":10,\"stopNoClients\":false}";
+        }
+    }
+
+    /** Сохранить настройки и перезапустить отсчёт простоя. */
+    static void setLocalServerSettings(String json) {
+        try {
+            JSONObject o = new JSONObject(json == null ? "{}" : json);
+            String mode = o.optString("mode", "timer");
+            if (!"always".equals(mode)) mode = "timer";
+            int minutes = o.optInt("minutes", 10);
+            if (minutes < 1) minutes = 1;
+            if (minutes > 1440) minutes = 1440;
+            boolean stopNoClients = o.optBoolean("stopNoClients", false);
+            SharedPreferences p = AppCtx.prefs();
+            if (p != null) {
+                p.edit()
+                        .putString(PREF_LOCAL_MODE, mode)
+                        .putInt(PREF_LOCAL_MINUTES, minutes)
+                        .putBoolean(PREF_LOCAL_STOP_NO_CLIENTS, stopNoClients)
+                        .apply();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "setLocalServerSettings: " + e);
+        }
+        // новые настройки считаем с текущего момента
+        noteRemoteActivity();
+        ServerService s = INSTANCE;
+        if (s != null) {
+            Handler h = s.mainHandler;
+            if (h != null) {
+                h.post(new Runnable() {
+                    public void run() {
+                        ServerService x = INSTANCE;
+                        if (x != null) x.startIdleWatch();
+                    }
+                });
+            }
+        }
     }
 
     @Override
@@ -64,19 +203,22 @@ public class ServerService extends Service implements ServerHost {
         INSTANCE = this;
         AppCtx.init(this);
         prefs = AppCtx.prefs();
+        mainHandler = new Handler(Looper.getMainLooper());
         devices = new Devices(getFilesDir());
         startForegroundNotification();
         keepWifiAwake();
         startServer();
         startPublishing();
         if (!isTvDevice()) startDiscovery();
+        active = port > 0;
+        startIdleWatch();
         Log.i(TAG, "сервис запущен, порт " + port);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) {
-            stopSelf();
+            stopServerInternal();
             return START_NOT_STICKY;
         }
         return START_STICKY;
@@ -89,6 +231,12 @@ public class ServerService extends Service implements ServerHost {
 
     @Override
     public void onDestroy() {
+        active = false;
+        stopping = true;
+        try {
+            if (mainHandler != null && idleRun != null) mainHandler.removeCallbacks(idleRun);
+        } catch (Exception ignored) {
+        }
         try {
             if (pubHandler != null) pubHandler.removeCallbacks(pubRun);
         } catch (Exception ignored) {
@@ -109,9 +257,127 @@ public class ServerService extends Service implements ServerHost {
             if (udp != null) udp.close();
         } catch (Exception ignored) {
         }
+        udp = null;
+        server = null;
+        mdns = null;
         INSTANCE = null;
         port = 0;
         super.onDestroy();
+    }
+
+    // ------------------------------------------------------- сон без клиентов
+
+    void startIdleWatch() {
+        if (mainHandler == null) return;
+        if (idleRun == null) {
+            idleRun = new Runnable() {
+                public void run() {
+                    try {
+                        checkIdle();
+                    } catch (Exception e) {
+                        Log.w(TAG, "idle: " + e);
+                    }
+                    if (mainHandler != null && !stopping) {
+                        mainHandler.postDelayed(this, IDLE_CHECK_MS);
+                    }
+                }
+            };
+        }
+        mainHandler.removeCallbacks(idleRun);
+        mainHandler.postDelayed(idleRun, IDLE_CHECK_MS);
+    }
+
+    /**
+     * Проверка простоя. Работает только когда приложение не на переднем плане:
+     * в foreground сервер не останавливаем, чтобы не ломать UI.
+     */
+    void checkIdle() {
+        if (!active || stopping || appVisible) return;
+        SharedPreferences p = prefs != null ? prefs : AppCtx.prefs();
+        boolean stopNoClients = p != null && p.getBoolean(PREF_LOCAL_STOP_NO_CLIENTS, false);
+        String mode = p == null ? "timer" : p.getString(PREF_LOCAL_MODE, "timer");
+        int minutes = p == null ? 10 : p.getInt(PREF_LOCAL_MINUTES, 10);
+        if (minutes < 1) minutes = 1;
+        if (minutes > 1440) minutes = 1440;
+        long idle = SystemClock.elapsedRealtime() - lastRemoteActivity;
+        if (stopNoClients && idle > NO_CLIENTS_MS) {
+            Log.i(TAG, "нет клиентов " + (idle / 1000) + " с — останавливаю сервер");
+            stopServerInternal();
+            return;
+        }
+        if ("timer".equals(mode) && idle > minutes * 60000L) {
+            Log.i(TAG, "простой " + (idle / 60000) + " мин — останавливаю сервер");
+            stopServerInternal();
+        }
+    }
+
+    /** Поднять сервер в уже существующем сервисе (после авто-остановки). */
+    void ensureStarted() {
+        if (active && port > 0) {
+            stopping = false;
+            noteRemoteActivity();
+            return;
+        }
+        stopping = false;
+        active = false;
+        startForegroundNotification();
+        if (wifiLock == null || !wifiLock.isHeld()) keepWifiAwake();
+        startServer();
+        startPublishing();
+        if (udp == null && !isTvDevice()) startDiscovery();
+        active = port > 0;
+        noteRemoteActivity();
+        startIdleWatch();
+        Log.i(TAG, "сервер снова запущен, порт " + port);
+    }
+
+    /**
+     * Полная остановка: NanoHTTPD, mDNS, discovery, уведомление и сам сервис.
+     * Вызывается с main-потока.
+     */
+    void stopServerInternal() {
+        if (stopping) return;
+        stopping = true;
+        active = false;
+        try {
+            if (mainHandler != null && idleRun != null) mainHandler.removeCallbacks(idleRun);
+        } catch (Exception ignored) {
+        }
+        try {
+            if (pubHandler != null) pubHandler.removeCallbacks(pubRun);
+        } catch (Exception ignored) {
+        }
+        try {
+            if (server != null) server.stop();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (mdns != null) mdns.stop();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (udp != null) udp.close();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+        } catch (Exception ignored) {
+        }
+        server = null;
+        mdns = null;
+        udp = null;
+        port = 0;
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(NOTIF_ID);
+        } catch (Exception ignored) {
+        }
+        try {
+            stopForeground(true);
+        } catch (Exception ignored) {
+        }
+        Log.i(TAG, "сервер остановлен без клиентов");
+        stopSelf();
     }
 
     // ---------------------------------------------------------------- сервер
@@ -135,6 +401,8 @@ public class ServerService extends Service implements ServerHost {
         if (s == null) return;
         server = s;
         port = p;
+        stopping = false;
+        noteRemoteActivity();
         mdns = new MdnsResponder("localchat.local");
         mdns.start();
         updateNotification();
@@ -282,6 +550,7 @@ public class ServerService extends Service implements ServerHost {
     // -------------------------------------------------------------- публикация
 
     void startPublishing() {
+        if (pubHandler != null && pubRun != null) pubHandler.removeCallbacks(pubRun);
         pubHandler = new Handler();
         pubRun = new Runnable() {
             public void run() {
@@ -293,6 +562,7 @@ public class ServerService extends Service implements ServerHost {
     }
 
     void publishAddress(boolean force) {
+        if (stopping) return;
         if (!prefs.getBoolean("publish", true)) return;
         if (port <= 0) return;
         long now = System.currentTimeMillis();
@@ -418,6 +688,11 @@ public class ServerService extends Service implements ServerHost {
     @Override
     public boolean approveDevice(String id, boolean allow) {
         return devices != null && devices.approve(id, allow);
+    }
+
+    @Override
+    public void noteRemoteRequest() {
+        noteRemoteActivity();
     }
 
     // ------------------------------------------------------- облачная сессия

@@ -28,6 +28,10 @@ public class NotesServer extends NanoHTTPD {
     public Response serve(IHTTPSession s) {
         String uri = s.getUri();
         Method m = s.getMethod();
+        // локальные запросы самого телефона (WebView на 127.0.0.1)
+        // клиентами не считаются и сервер «живым» не держат
+        boolean local = isLocal(s);
+        if (!local) app.noteRemoteRequest();
         try {
             if (m == Method.OPTIONS) {
                 Response pre = newFixedLengthResponse(Response.Status.OK, "text/plain", "");
@@ -81,7 +85,6 @@ public class NotesServer extends NanoHTTPD {
             }
 
             // --- допуск устройств вместо пароля ---
-            boolean local = isLocal(s);
             if (uri.equals("/api/pending") || uri.equals("/api/approve")) {
                 if (!local) return err(Response.Status.FORBIDDEN, "только с телефона");
                 if (uri.equals("/api/pending")) {
