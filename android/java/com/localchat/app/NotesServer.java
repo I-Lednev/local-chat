@@ -478,20 +478,237 @@ public class NotesServer extends NanoHTTPD {
         }
         JSONObject f = msg.optJSONObject("file");
         String stored = f == null ? "" : f.optString("stored", "");
-        if (stored.length() == 0) return err(Response.Status.NOT_FOUND, "файл удалён");
-        File file = new File(app.chatFilesDir(), stored);
-        if (!file.isFile()) return err(Response.Status.NOT_FOUND, "файл удалён");
+        String linked = f == null ? "" : f.optString("uri", "");
+        if (stored.length() == 0 && linked.length() == 0) {
+            return err(Response.Status.NOT_FOUND, "файл удалён");
+        }
         String name = f.optString("name", "file");
         String mime = f.optString("mime", "");
         if (mime.length() == 0 || mime.startsWith("application/octet-stream")) {
             mime = guessMime(name);
         }
-        Response r = newFixedLengthResponse(Response.Status.OK, mime,
-                new java.io.FileInputStream(file), file.length());
-        r.addHeader("Content-Disposition", contentDisposition(name, "1".equals(s.getParms().get("inline"))));
+        boolean inline = "1".equals(s.getParms().get("inline"));
+        boolean head = s.getMethod() == Method.HEAD;
+
+        InputStream in = null;
+        try {
+            long total;
+            if (stored.length() > 0) {
+                File file = new File(app.chatFilesDir(), stored);
+                if (!file.isFile()) return err(Response.Status.NOT_FOUND, "файл удалён");
+                total = file.length();
+                if (!head) in = new java.io.FileInputStream(file);
+            } else {
+                // файл-ссылка: оригинал остаётся в галерее, читаем через ContentResolver
+                if (head) {
+                    total = f.optLong("size", 0);
+                    if (total <= 0) total = -1;
+                } else {
+                    in = app.openLinkedFile(linked);
+                    if (in == null) return err(Response.Status.NOT_FOUND, "оригинал недоступен");
+                    long meta = f.optLong("size", 0);
+                    total = meta > 0 ? meta : streamSize(in);
+                    if (total < 0) total = -1;
+                }
+            }
+
+            String rangeHeader = s.getHeaders().get("range");
+            if (rangeHeader == null || rangeHeader.trim().length() == 0 || total < 0) {
+                // размер неизвестен — обычный chunked-ответ, Range не поддерживаем
+                Response r;
+                if (head) {
+                    r = newFixedLengthResponse(Response.Status.OK, mime, emptyStream(),
+                            total < 0 ? 0 : total);
+                } else if (total >= 0) {
+                    r = newFixedLengthResponse(Response.Status.OK, mime, buffered(in), total);
+                } else {
+                    r = newChunkedResponse(Response.Status.OK, mime, buffered(in));
+                }
+                if (total >= 0) r.addHeader("Accept-Ranges", "bytes");
+                return fileResponse(r, name, inline);
+            }
+
+            long[] rng = parseRange(rangeHeader, total);
+            if (rng == null) {
+                closeQuietly(in);
+                in = null;
+                Response r = newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE,
+                        mime, emptyStream(), 0);
+                r.addHeader("Content-Range", "bytes */" + total);
+                r.addHeader("Accept-Ranges", "bytes");
+                return fileResponse(r, name, inline);
+            }
+
+            long start = rng[0];
+            long end = rng[1];
+            long len = end - start + 1;
+            if (head) {
+                Response r = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT,
+                        mime, emptyStream(), len);
+                r.addHeader("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                r.addHeader("Accept-Ranges", "bytes");
+                return fileResponse(r, name, inline);
+            }
+            if (!seek(in, start)) {
+                closeQuietly(in);
+                in = null;
+                Response r = newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE,
+                        mime, emptyStream(), 0);
+                r.addHeader("Content-Range", "bytes */" + total);
+                r.addHeader("Accept-Ranges", "bytes");
+                return fileResponse(r, name, inline);
+            }
+
+            Response r = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mime,
+                    buffered(new LimitedInputStream(in, len)), len);
+            r.addHeader("Content-Range", "bytes " + start + "-" + end + "/" + total);
+            r.addHeader("Accept-Ranges", "bytes");
+            return fileResponse(r, name, inline);
+        } catch (Exception e) {
+            closeQuietly(in);
+            throw e;
+        }
+    }
+
+    private static Response fileResponse(Response r, String name, boolean inline) throws Exception {
+        r.addHeader("Content-Disposition", contentDisposition(name, inline));
         r.addHeader("X-Content-Type-Options", "nosniff");
         r.addHeader("Cache-Control", "public, max-age=31536000");
         return r;
+    }
+
+    private static InputStream emptyStream() {
+        return new java.io.ByteArrayInputStream(new byte[0]);
+    }
+
+    private static InputStream buffered(InputStream in) {
+        return new java.io.BufferedInputStream(in, 65536);
+    }
+
+    private static long streamSize(InputStream in) {
+        try {
+            if (in instanceof java.io.FileInputStream) {
+                long n = ((java.io.FileInputStream) in).getChannel().size();
+                if (n >= 0) return n;
+            }
+        } catch (Exception ignored) {
+        }
+        return -1;
+    }
+
+    /** Перемещение к началу куска: seek, если поток seekable, иначе skip. */
+    private static boolean seek(InputStream in, long start) {
+        if (start <= 0) return true;
+        try {
+            if (in instanceof java.io.FileInputStream) {
+                ((java.io.FileInputStream) in).getChannel().position(start);
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            long left = start;
+            while (left > 0) {
+                long n = in.skip(left);
+                if (n > 0) {
+                    left -= n;
+                } else if (in.read() >= 0) {
+                    left--;
+                } else {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * bytes=start-end, bytes=start-, bytes=-suffix. Несколько диапазонов
+     * не поддерживаем — берём первый. null — заголовок некорректен.
+     */
+    private static long[] parseRange(String header, long total) {
+        try {
+            String h = header.trim();
+            if (!h.toLowerCase(java.util.Locale.US).startsWith("bytes=")) return null;
+            String spec = h.substring(6).trim();
+            int comma = spec.indexOf(',');
+            if (comma >= 0) spec = spec.substring(0, comma).trim();
+            int dash = spec.indexOf('-');
+            if (dash < 0) return null;
+            String a = spec.substring(0, dash).trim();
+            String b = spec.substring(dash + 1).trim();
+            long start;
+            long end;
+            if (a.length() == 0) {
+                if (b.length() == 0) return null;
+                long suffix = Long.parseLong(b);
+                if (suffix <= 0 || total <= 0) return null;
+                start = Math.max(0, total - suffix);
+                end = total - 1;
+            } else {
+                start = Long.parseLong(a);
+                if (start < 0 || start >= total) return null;
+                if (b.length() == 0) {
+                    end = total - 1;
+                } else {
+                    end = Long.parseLong(b);
+                    if (end < start) return null;
+                    if (end >= total) end = total - 1;
+                }
+            }
+            if (total <= 0 || start > end) return null;
+            return new long[]{start, end};
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void closeQuietly(InputStream in) {
+        if (in == null) return;
+        try {
+            in.close();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Не даёт отдать больше длины куска. */
+    static class LimitedInputStream extends java.io.FilterInputStream {
+        private long left;
+
+        LimitedInputStream(InputStream in, long length) {
+            super(in);
+            left = length;
+        }
+
+        @Override
+        public int read() throws java.io.IOException {
+            if (left <= 0) return -1;
+            int b = super.read();
+            if (b >= 0) left--;
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws java.io.IOException {
+            if (left <= 0) return -1;
+            int n = super.read(b, off, (int) Math.min(len, left));
+            if (n > 0) left -= n;
+            return n;
+        }
+
+        @Override
+        public long skip(long n) throws java.io.IOException {
+            long k = super.skip(Math.min(n, left));
+            if (k > 0) left -= k;
+            return k;
+        }
+
+        @Override
+        public int available() throws java.io.IOException {
+            return (int) Math.min(super.available(), left);
+        }
     }
 
     private Response saveNote(String id, IHTTPSession s) throws Exception {

@@ -26,6 +26,9 @@ public interface ServerHost {
     /** Установщик клиента для ТВ (assets/client.apk), может быть null. */
     java.io.InputStream clientApk();
 
+    /** Открыть оригинал по content:// URI (файл-ссылка из галереи), null при ошибке. */
+    java.io.InputStream openLinkedFile(String uri);
+
     // --- допуск устройств: вместо PIN владелец подтверждает подключение ---
 
     boolean deviceApproved(String id);

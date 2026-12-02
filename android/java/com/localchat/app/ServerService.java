@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.AssetManager;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
@@ -663,6 +664,40 @@ public class ServerService extends Service implements ServerHost {
         try {
             return getAssets().open("client.apk");
         } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    public java.io.InputStream openLinkedFile(String uri) {
+        if (uri == null || uri.length() == 0) return null;
+        android.net.Uri u;
+        try {
+            u = android.net.Uri.parse(uri);
+        } catch (Exception e) {
+            return null;
+        }
+        // openFileDescriptor + AutoCloseInputStream (это FileInputStream):
+        // для видео нужен seek по FileChannel, без чтения всего файла.
+        try {
+            android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(u, "r");
+            if (pfd != null) {
+                try {
+                    return new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd);
+                } catch (Exception e) {
+                    try {
+                        pfd.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "linked pfd: " + e.getMessage());
+        }
+        try {
+            return getContentResolver().openInputStream(u);
+        } catch (Exception e) {
+            Log.w(TAG, "linked file: " + e.getMessage());
             return null;
         }
     }

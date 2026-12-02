@@ -442,6 +442,38 @@ public class ChatStore {
         }
     }
 
+    /**
+     * Файл-ссылка на оригинал в галерее: байты не копируются, в file лежит
+     * content:// URI. Отдаётся клиентам тем же /files/<id>.
+     */
+    public JSONObject addLinkedFile(String chat, String name, long size, String mime, String uri,
+                                    String from, String fromId, String fromInfo) {
+        JSONObject m = new JSONObject();
+        try {
+            m.put("kind", "file");
+            m.put("chat", chat);
+            m.put("from", trim(from, 40));
+            m.put("fromId", trim(fromId, 40));
+            m.put("fromInfo", trim(fromInfo, 60));
+            JSONObject f = new JSONObject();
+            f.put("name", trim(name, 180));
+            f.put("size", size);
+            f.put("mime", trim(mime, 120));
+            f.put("uri", uri == null ? "" : uri);
+            m.put("file", f);
+        } catch (Exception ignored) {
+        }
+        synchronized (lock) {
+            if (chat == null || !chatExists(chat)) {
+                try {
+                    m.put("chat", "main");
+                } catch (Exception ignored) {
+                }
+            }
+            return addLocked(m);
+        }
+    }
+
     /** Долгий опрос по одному чату. */
     public JSONObject poll(int since, int clientEpoch, long waitMs, String chat) throws InterruptedException {
         if (chat == null || chat.length() == 0) chat = "main";

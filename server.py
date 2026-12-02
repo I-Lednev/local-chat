@@ -46,6 +46,7 @@ MAX_TEXT = 20000
 MAX_NOTE = 2 * 1024 * 1024
 DISCOVERY_PORT = 8099
 CHUNK = 256 * 1024
+CLOUD_MAX_UPLOAD_MB = 300  # жёсткий потолок загрузки в облачном режиме (auth)
 
 # типы, которых нет в системной таблице Windows: иначе браузеры на ТВ
 # сохраняют файл как «29.bin» вместо исходного имени с расширением
@@ -96,6 +97,49 @@ def human_size(n):
         if n < 1024 or unit == "ТБ":
             return ("%d %s" % (n, unit)) if unit == "Б" else ("%.1f %s" % (n, unit))
         n /= 1024.0
+
+
+def parse_byte_range(value, size):
+    """Разбирает Range: bytes=start-end / start- / -suffix.
+
+    Возвращает (start, end) включительно или None, если диапазон
+    некорректный либо выходит за пределы файла (тогда отдаём 416).
+    Многодиапазонный запрос сводим к первому диапазону.
+    """
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value.lower().startswith("bytes="):
+        return None
+    spec = value[len("bytes="):].strip()
+    if not spec:
+        return None
+    if "," in spec:
+        spec = spec.split(",", 1)[0].strip()
+    if "-" not in spec:
+        return None
+    first, last = (part.strip() for part in spec.split("-", 1))
+    if not first:
+        # bytes=-N — последние N байт
+        if not last.isdigit():
+            return None
+        suffix = int(last)
+        if suffix <= 0 or size <= 0:
+            return None
+        return max(0, size - suffix), size - 1
+    if not first.isdigit():
+        return None
+    start = int(first)
+    if start >= size:
+        return None
+    if not last:
+        return start, size - 1
+    if not last.isdigit():
+        return None
+    end = int(last)
+    if end < start:
+        return None
+    return start, min(end, size - 1)
 
 
 def local_ips():
@@ -1528,20 +1572,53 @@ class Handler(BaseHTTPRequestHandler):
         size = os.path.getsize(path)
         disp = "inline" if inline else "attachment"
         ascii_name = re.sub(r'[^A-Za-z0-9._-]', "_", name) or "file"
-        self.send_response(200)
+        cache = "public, max-age=31536000, immutable"
+
+        # Range нужен видеоплеерам: без него браузер тянет файл целиком,
+        # а seek по большому видео с ПК/облака невозможен.
+        start, end = 0, size - 1
+        code = 200
+        range_header = self.headers.get("Range")
+        if range_header:
+            parsed = parse_byte_range(range_header, size)
+            if parsed is None:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Content-Length", "0")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            start, end = parsed
+            code = 206
+
+        length = max(0, end - start + 1)
+        self.send_response(code)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Length", str(length))
         self.send_header(
             "Content-Disposition",
             '%s; filename="%s"; filename*=UTF-8\'\'%s' % (disp, ascii_name, quote(name)),
         )
-        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", cache)
+        if code == 206:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
         self.end_headers()
-        if head:
+        if head or length <= 0:
             return
         try:
             with open(path, "rb") as f:
-                shutil.copyfileobj(f, self.wfile, CHUNK)
+                f.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = f.read(min(64 * 1024, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
 
@@ -1842,10 +1919,22 @@ class Handler(BaseHTTPRequestHandler):
             pass
         name = os.path.basename(name.replace("\\", "/")).strip() or "file"
         name = name[:180]
-        limit = int(CFG.get("max_upload_mb", 4096)) * 1024 * 1024
+        raw_limit_mb = int(CFG.get("max_upload_mb", 4096))
+        cloud = bool(CFG.get("auth"))
+        # в облаке жёсткий потолок 300 МБ; локальный сервер не ограничиваем им
+        limit_mb = min(raw_limit_mb, CLOUD_MAX_UPLOAD_MB) if cloud else raw_limit_mb
+        limit = limit_mb * 1024 * 1024
         length = self._body(limit)
         if length is None:
-            return self._err(413, "файл пустой или больше лимита (%s МБ)" % CFG.get("max_upload_mb"))
+            try:
+                declared = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                declared = 0
+            if cloud and declared > limit:
+                return self._err(
+                    413, "в облако можно отправлять файлы до %d МБ" % limit_mb
+                )
+            return self._err(413, "файл пустой или больше лимита (%s МБ)" % raw_limit_mb)
         try:
             free = shutil.disk_usage(FILES_DIR).free
         except OSError:

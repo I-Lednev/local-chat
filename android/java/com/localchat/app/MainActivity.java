@@ -72,7 +72,11 @@ public class MainActivity extends Activity implements ServerHost {
     static final int REQ_FILE = 1001;
     static final int REQ_CAMERA = 1003;
     static final int REQ_GALLERY = 1004;
+    static final int REQ_LINK_FILE = 1005;
     static final int DISCOVERY_PORT = 8099;
+
+    /** true — файлы из галереи храним ссылкой на оригинал, false — копией в files/. */
+    static final String PREF_LINK_ORIGINALS = "link_originals";
 
     WebView web;
     NotesStore notes;
@@ -521,6 +525,44 @@ public class MainActivity extends Activity implements ServerHost {
         File d = new File(getFilesDir(), "files");
         if (!d.exists()) d.mkdirs();
         return d;
+    }
+
+    @Override
+    public InputStream openLinkedFile(String uri) {
+        if (uri == null || uri.length() == 0) return null;
+        Uri u;
+        try {
+            u = Uri.parse(uri);
+        } catch (Exception e) {
+            return null;
+        }
+        // openFileDescriptor + AutoCloseInputStream (это FileInputStream):
+        // для видео нужен seek по FileChannel, без чтения всего файла.
+        try {
+            android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(u, "r");
+            if (pfd != null) {
+                try {
+                    return new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd);
+                } catch (Exception e) {
+                    try {
+                        pfd.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "linked pfd: " + e.getMessage());
+        }
+        try {
+            return getContentResolver().openInputStream(u);
+        } catch (Exception e) {
+            Log.w(TAG, "linked file: " + e.getMessage());
+            return null;
+        }
+    }
+
+    boolean linkOriginals() {
+        return prefs.getBoolean(PREF_LINK_ORIGINALS, true);
     }
 
     String phoneServerIpUrl() {
@@ -1077,6 +1119,12 @@ public class MainActivity extends Activity implements ServerHost {
 
     /** Читает выбранный файл и отправляет его на локальный сервер. */
     void uploadUri(final Uri uri, final String chat, final String devId, final String devName) {
+        uploadUri(uri, chat, devId, devName, false);
+    }
+
+    /** deleteSource — удалить исходный camera-файл после успешной загрузки. */
+    void uploadUri(final Uri uri, final String chat, final String devId, final String devName,
+                   final boolean deleteSource) {
         new Thread(new Runnable() {
             public void run() {
                 boolean ok = false;
@@ -1117,20 +1165,104 @@ public class MainActivity extends Activity implements ServerHost {
                 } catch (Exception e) {
                     Log.w(TAG, "upload: " + e);
                 }
+                if (ok && deleteSource) deleteCameraSource(uri);
                 callJs("window.onNativeUploaded(" + ok + ")");
             }
         }).start();
+    }
+
+    /** Камера пишет во временный getCacheDir()/camera.jpg — после копии его удаляем. */
+    void deleteCameraSource(Uri uri) {
+        try {
+            File f = new File(getCacheDir(), "camera.jpg");
+            if (f.isFile()) f.delete();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (uri != null && UpdateProvider.AUTHORITY.equals(uri.getAuthority())) {
+                getContentResolver().delete(uri, null, null);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Отправляет файл ссылкой на оригинал: байты не копируются, в сообщении
+     * остаётся content:// URI. Если провайдер не даёт persistable-доступ —
+     * откатываемся на обычную копию, чтобы не потерять отправку.
+     */
+    void linkUri(final Uri uri, final String chat, final String devId, final String devName) {
+        if (uri == null) {
+            callJs("window.onNativeUploaded(false)");
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                boolean ok = false;
+                try {
+                    try {
+                        getContentResolver().takePersistableUriPermission(
+                                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (SecurityException se) {
+                        Log.w(TAG, "persistable: " + se.getMessage());
+                        uploadUri(uri, chat, devId, devName, false);
+                        return;
+                    }
+                    String name = displayName(uri, "file");
+                    String mime = getContentResolver().getType(uri);
+                    if (mime == null || mime.length() == 0) mime = mimeByName(name);
+                    long size = fileSize(uri);
+                    AppCtx.chat().addLinkedFile(chat, name, size, mime, uri.toString(),
+                            devName, devId, "Android " + Build.VERSION.RELEASE);
+                    ok = true;
+                } catch (Exception e) {
+                    Log.w(TAG, "link: " + e);
+                }
+                callJs("window.onNativeUploaded(" + ok + ")");
+            }
+        }).start();
+    }
+
+    /** Размер из OpenableColumns.SIZE, 0 если провайдер не сообщает. */
+    long fileSize(Uri uri) {
+        try {
+            android.database.Cursor c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.SIZE}, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+                } finally {
+                    c.close();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return 0;
+    }
+
+    static String mimeByName(String name) {
+        try {
+            int dot = name == null ? -1 : name.lastIndexOf('.');
+            if (dot >= 0) {
+                String ext = name.substring(dot + 1).toLowerCase();
+                String m = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                if (m != null && m.length() > 0) return m;
+            }
+        } catch (Exception ignored) {
+        }
+        return "application/octet-stream";
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_CAMERA) {
             if (resultCode == RESULT_OK && cameraUri != null) {
-                uploadUri(cameraUri, pickChat, pickDevId, pickDevName);
+                // камера всегда копируется в files/, исходник удаляем после успеха
+                uploadUri(cameraUri, pickChat, pickDevId, pickDevName, true);
             }
             return;
         }
-        if (requestCode == REQ_GALLERY) {
+        if (requestCode == REQ_GALLERY || requestCode == REQ_LINK_FILE) {
             java.util.List<Uri> uris = new java.util.ArrayList<Uri>();
             if (resultCode == RESULT_OK && data != null) {
                 if (data.getClipData() != null) {
@@ -1141,7 +1273,11 @@ public class MainActivity extends Activity implements ServerHost {
                     uris.add(data.getData());
                 }
             }
-            for (Uri u : uris) uploadUri(u, pickChat, pickDevId, pickDevName);
+            boolean link = linkOriginals();
+            for (Uri u : uris) {
+                if (link) linkUri(u, pickChat, pickDevId, pickDevName);
+                else uploadUri(u, pickChat, pickDevId, pickDevName, false);
+            }
             return;
         }
         if (requestCode == REQ_FILE) {
@@ -1308,14 +1444,45 @@ public class MainActivity extends Activity implements ServerHost {
             pickDevId = devId;
             pickDevName = devName;
             try {
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("image/*");
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResult(Intent.createChooser(i, "Альбом"), REQ_GALLERY);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                startActivityForResult(i, REQ_GALLERY);
             } catch (Exception e) {
                 toast("Галерея недоступна: " + e.getMessage());
             }
+        }
+
+        @JavascriptInterface
+        public void pickFile(String chat, String devId, String devName) {
+            pickChat = chat;
+            pickDevId = devId;
+            pickDevName = devName;
+            try {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                startActivityForResult(i, REQ_LINK_FILE);
+            } catch (Exception e) {
+                toast("Файлы недоступны: " + e.getMessage());
+            }
+        }
+
+        /** Хранить ссылки на оригиналы (true) или копировать файлы в files/. */
+        @JavascriptInterface
+        public boolean getLinkOriginals() {
+            return linkOriginals();
+        }
+
+        @JavascriptInterface
+        public void setLinkOriginals(boolean enabled) {
+            prefs.edit().putBoolean(PREF_LINK_ORIGINALS, enabled).apply();
         }
 
         @JavascriptInterface
