@@ -513,6 +513,8 @@
   .authalt{margin-top:12px;font-size:13px;color:var(--mute)}
   .authalt button{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:4px}
   .authErr{min-height:18px;margin-top:10px;color:#ffb3b3;font-size:13px}
+  .chk{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--mute);font-size:13px;cursor:pointer}
+  .chk input{width:16px;height:16px;accent-color:var(--accent)}
   body.cloud #dNotes, body.cloud #notesBtns,
   body.cloud #srvRow, body.cloud #pinRow, body.cloud #rowFolder,
   body.cloud #btnQr, body.cloud #pcAddr {display:none !important}
@@ -546,6 +548,7 @@
     <div id="authLoginBox">
       <input class="inp" id="authLogin" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
       <input class="inp" id="authPass" type="password" placeholder="Пароль" autocomplete="current-password">
+      <label class="chk"><input type="checkbox" id="authRemember" checked> Запомнить меня</label>
       <button class="btn pri" id="authDoLogin">Войти</button>
       <div class="authalt"><button id="authToRegister">У меня есть приглашение</button></div>
       <div class="authalt" style="margin-top:4px"><button id="authLocal">Подключиться к телефону в сети</button></div>
@@ -827,8 +830,8 @@
   <div class="aw">
     <div class="spin"></div>
     <h3>Ожидаем подтверждения</h3>
-    <p>На телефоне откройте приложение CleanLink и нажмите «Подключить»
-       для этого устройства. Страница откроется сама.</p>
+    <p>На телефоне откройте приложение CleanLink и подтвердите, что это вы.
+       Страница откроется сама.</p>
   </div>
 </div>
 
@@ -895,6 +898,7 @@
     <input class="inp" id="cloudUrl" placeholder="https://chat.l-chat.ru" inputmode="url" autocomplete="off">
     <input class="inp" id="cloudLogin" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
     <input class="inp" id="cloudPass" type="password" placeholder="Пароль" autocomplete="current-password">
+    <label class="chk"><input type="checkbox" id="cloudRemember" checked> Запомнить меня</label>
     <div class="row"><button class="btn pri" id="cloudDoLogin" style="flex:1">Войти в облако</button></div>
     <div class="authErr" id="cloudErr"></div>
   </div>
@@ -1017,6 +1021,11 @@ const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem(k, v); } catch(e){} },
   del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const SS = {
+  get(k, d){ try { const v = sessionStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
+  set(k, v){ try { sessionStorage.setItem(k, v); } catch(e){} },
+  del(k){ try { sessionStorage.removeItem(k); } catch(e){} }
 };
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -1185,7 +1194,7 @@ function guessInfo(){
   return parts.join(" · ").slice(0, 60);
 }
 const S = {
-  id: LS.get("lc.id", ""),
+  id: LS.get("lc.id", "") || SS.get("lc.id", ""),
   name: LS.get("lc.name", ""),
   pin: LS.get("lc.pin", ""),
   last: 0, epoch: 0,
@@ -1198,6 +1207,23 @@ const S = {
   offline: false,
   connected: !NATIVE || !!API
 };
+/* id устройства из ссылки l-chat.ru: ?did=...&remember=0|1 */
+(function takeDeviceFromUrl(){
+  try {
+    const m = location.search.match(/[?&]did=([^&]+)/);
+    if (!m) return;
+    const did = decodeURIComponent(m[1] || "");
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(did)) return;
+    const remember = !/[?&]remember=0/.test(location.search);
+    S.id = did;
+    if (remember) { LS.set("lc.id", did); SS.del("lc.id"); }
+    else { SS.set("lc.id", did); LS.del("lc.id"); }
+    // убираем только свои параметры, не трогая auth/token/invite
+    const rest = location.search.replace(/^\?/, "").split("&")
+      .filter((p) => p && !/^(did|remember)=/.test(p)).join("&");
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  } catch(e){}
+})();
 if (!S.id) { S.id = "d" + Math.random().toString(36).slice(2, 10); LS.set("lc.id", S.id); }
 if (!S.name) { S.name = guessName(); LS.set("lc.name", S.name); }
 /* обновляем имя телефона, если приложение теперь умеет отдавать модель */
@@ -1234,10 +1260,13 @@ const AUTH_TOKEN = (function(){
   try {
     const m = location.search.match(/[?&]auth=([^&]+)/);
     if (m) {
-      LS.set("lc.auth.token", decodeURIComponent(m[1]));
+      const remembered = /[?&]remember=0/.test(location.search) ? false
+        : (/[?&]remember=1/.test(location.search) ? true
+          : (LS.get("lc.remember.auth", "1") !== "0"));
+      saveAuthToken(decodeURIComponent(m[1]), remembered);
       history.replaceState(null, "", location.pathname + location.hash);
     }
-    return LS.get("lc.auth.token", "");
+    return LS.get("lc.auth.token", "") || SS.get("lc.auth.token", "");
   } catch(e){ return ""; }
 })();
 
@@ -1279,6 +1308,8 @@ function showAuth(mode){
   const reg = mode === "register";
   $("#authLoginBox").hidden = reg;
   $("#authRegBox").hidden = !reg;
+  $("#authLogin").value = LS.get("lc.cloud.login", "");
+  $("#authRemember").checked = LS.get("lc.remember.auth", "1") !== "0";
   if (INVITE_CODE) $("#authInvite").value = INVITE_CODE;
   authError("");
   $("#authScreen").hidden = false;
@@ -1288,6 +1319,16 @@ function showAuth(mode){
 function hideAuth(){
   $("#authScreen").hidden = true;
   document.body.classList.remove("authing");
+}
+function saveAuthToken(t, remember){
+  if (remember === undefined) { const cb = document.getElementById("authRemember"); remember = cb ? cb.checked : true; }
+  if (remember) { LS.set("lc.auth.token", t); SS.del("lc.auth.token"); LS.set("lc.remember.auth", "1"); }
+  else { SS.set("lc.auth.token", t); LS.del("lc.auth.token"); LS.set("lc.remember.auth", "0"); }
+}
+function saveCloudToken(t, remember){
+  if (remember === undefined) { const cb = document.getElementById("cloudRemember"); remember = cb ? cb.checked : true; }
+  if (remember) { LS.set("lc.cloud.token", t); SS.del("lc.cloud.token"); LS.set("lc.remember.cloud", "1"); }
+  else { SS.set("lc.cloud.token", t); LS.del("lc.cloud.token"); LS.set("lc.remember.cloud", "0"); }
 }
 async function doLogin(){
   if (authBusy) return;
@@ -1307,7 +1348,8 @@ async function doLogin(){
       authError(msg);
       return;
     }
-    try { const j = await r.json(); if (j && j.token) LS.set("lc.auth.token", j.token); } catch(e){}
+    try { const j = await r.json(); if (j && j.token) saveAuthToken(j.token, !!($("#authRemember") && $("#authRemember").checked)); } catch(e){}
+    LS.set("lc.cloud.login", login);
     location.reload();
   } catch(e) {
     authError("Нет связи с сервером");
@@ -1335,7 +1377,8 @@ async function doRegister(){
       authError(msg);
       return;
     }
-    try { const j = await r.json(); if (j && j.token) LS.set("lc.auth.token", j.token); } catch(e){}
+    try { const j = await r.json(); if (j && j.token) saveAuthToken(j.token, !!($("#authRemember") && $("#authRemember").checked)); } catch(e){}
+    LS.set("lc.cloud.login", login);
     location.href = location.pathname;
   } catch(e) {
     authError("Нет связи с сервером");
@@ -1347,6 +1390,7 @@ async function doLogout(){
   try { await fetch(API + "/api/auth/logout", { method: "POST", headers: headers() }); } catch(e){}
   try { sessionStorage.removeItem("lc.token"); } catch(e){}
   try { LS.del("lc.auth.token"); } catch(e){}
+  try { SS.del("lc.auth.token"); } catch(e){}
   location.href = location.pathname;
 }
 async function doChangePassword(){
@@ -2343,6 +2387,14 @@ async function poll(){
 }
 
 /* инфо и подключение */
+function updateLocalItem(){
+  const el = $("#dLocal");
+  if (!el) return;
+  const span = el.querySelector("span");
+  if (!span) return;
+  const onPhone = !NATIVE && !!S.info && (S.info.role === "phone" || S.info.host_os === "android");
+  span.textContent = onPhone ? "Отключиться от локальной сети" : "Локальный телефон";
+}
 function renderInfo(){
   const info = S.info;
   if (!info) return;
@@ -2380,7 +2432,7 @@ function renderInfo(){
     row.appendChild(b); urls.appendChild(row);
   });
   if (info.approved === false) showApprovalWait();
-  if (!S.pin && info.pin_required) askPin();
+  updateLocalItem();
 }
 async function loadInfo(){
   if (NATIVE && !API) return;
@@ -2635,7 +2687,7 @@ const C = { id: LS.get("lc.chat", "main"), name: "", list: [] };
 let MODE = "local";
 const CLOUD = {
   base: LS.get("lc.cloud.url", "https://chat.l-chat.ru"),
-  token: LS.get("lc.cloud.token", ""),
+  token: LS.get("lc.cloud.token", "") || SS.get("lc.cloud.token", ""),
   account: (function(){ try { return JSON.parse(LS.get("lc.cloud.account", "null")); } catch(e){ return null; } })(),
   info: null,
   chats: (function(){ try { return JSON.parse(LS.get("lc.cloud.chats", "[]")); } catch(e){ return []; } })(),
@@ -2930,6 +2982,7 @@ function openCloudSheet(){
   $("#cloudErr").textContent = "";
   $("#cloudUrl").value = CLOUD.base;
   $("#cloudLogin").value = LS.get("lc.cloud.login", "");
+  $("#cloudRemember").checked = LS.get("lc.remember.cloud", "1") !== "0";
   setTimeout(() => { try { $("#cloudLogin").focus(); } catch(e){} }, 60);
 }
 function cloudNeedLogin(){
@@ -2937,6 +2990,7 @@ function cloudNeedLogin(){
   S.running = false;
   CLOUD.token = ""; CLOUD.account = null; CLOUD.info = null; CLOUD.chats = [];
   LS.del("lc.cloud.token");
+  SS.del("lc.cloud.token");
   LS.del("lc.cloud.account");
   LS.del("lc.cloud.chats");
   renderCloudChats();
@@ -2962,7 +3016,7 @@ async function cloudLoginSubmit(){
     CLOUD.token = j.token || "";
     CLOUD.account = j.account || null;
     LS.set("lc.cloud.url", CLOUD.base);
-    LS.set("lc.cloud.token", CLOUD.token);
+    saveCloudToken(CLOUD.token, !!($("#cloudRemember") && $("#cloudRemember").checked));
     LS.set("lc.cloud.account", JSON.stringify(CLOUD.account || null));
     LS.set("lc.cloud.login", login);
     $("#cloudSheet").hidden = true;
@@ -3068,6 +3122,7 @@ async function newCloudChat(){
 function cloudLogout(){
   CLOUD.token = ""; CLOUD.account = null; CLOUD.info = null; CLOUD.chats = [];
   LS.del("lc.cloud.token");
+  SS.del("lc.cloud.token");
   LS.del("lc.cloud.account");
   LS.del("lc.cloud.chats");
   MODE = "local";
@@ -3093,12 +3148,32 @@ function openAttach(){
   $("#attachSheet").hidden = false;
 }
 $("#btnAttach").addEventListener("click", openAttach);
+/* Облачный чат: фото выбираем через системный chooser и грузим из JS,
+   иначе Native.pickGallery/pickCamera всегда отправляют на локальный сервер
+   телефона (127.0.0.1) — и фото оказывается в локальном чате. */
+function pickCloudImage(camera){
+  const inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = "image/*";
+  if (camera) inp.setAttribute("capture", "environment");
+  else inp.multiple = true;
+  inp.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0";
+  inp.addEventListener("change", () => {
+    const files = inp.files;
+    inp.remove();
+    if (files && files.length) queueUploads(files);
+  });
+  document.body.appendChild(inp);
+  inp.click();
+}
 $("#atCamera").addEventListener("click", () => {
   $("#attachSheet").hidden = true;
+  if (MODE === "cloud") { pickCloudImage(true); return; }
   try { Native.pickCamera(C.id, S.id, S.name); } catch(e){ toast("Камера недоступна"); }
 });
 $("#atGallery").addEventListener("click", () => {
   $("#attachSheet").hidden = true;
+  if (MODE === "cloud") { pickCloudImage(false); return; }
   try { Native.pickGallery(C.id, S.id, S.name); } catch(e){ toast("Альбом недоступен"); }
 });
 $("#atFiles").addEventListener("click", () => {
@@ -3118,7 +3193,7 @@ $("#btnQr").addEventListener("click", () => openSheet("qr"));
 $("#btnQr2").addEventListener("click", () => openSheet("qr"));
 $("#copyUrl").addEventListener("click", async () => toast(await copyText(currentQrUrl) ? "Адрес скопирован" : "Не удалось"));
 $("#dInstall").addEventListener("click", () => { closeDrawer(); openSheet("tv"); });
-$("#dLocal").addEventListener("click", () => { location.href = "https://l-chat.ru"; });
+$("#dLocal").addEventListener("click", () => { S.running = false; location.href = "https://l-chat.ru"; });
 document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeSheets));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSheets(); if (!$("#editor").hidden) closeEditor(); } });
 
@@ -3443,7 +3518,7 @@ async function checkPendingDevices(){
     const d = list[0];
     approveBusy = true;
     const name = d.name || "Устройство";
-    const ok = await uiConfirm("Подключить устройство «" + name + "» к чату?", "Подключить");
+    const ok = await uiConfirm("Это вы подключаетесь? Устройство «" + name + "» просит доступ к чату.", "Да, это я");
     try {
       await api("/api/approve", {
         method: "POST",
@@ -3565,6 +3640,7 @@ async function startApp(){
   hideAuth();
   $("#dInstall").hidden = !CLIENT_MODE;
   $("#dLocal").hidden = NATIVE;
+  updateLocalItem();
   showEmpty(true);
   autosize(); updateSend();
   setView("chat");
