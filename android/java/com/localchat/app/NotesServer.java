@@ -307,6 +307,15 @@ public class NotesServer extends NanoHTTPD {
                 int n = app.chat().importHistory(in.optJSONArray("messages"));
                 return json("{\"ok\":true,\"count\":" + n + "}", Response.Status.OK);
             }
+            if (uri.startsWith("/api/messages/") && m == Method.PUT) {
+                int id = intParam(uri.substring("/api/messages/".length()), 0);
+                JSONObject in = new JSONObject(body(s));
+                String text = in.optString("text", "");
+                if (text.trim().length() == 0) return err(Response.Status.BAD_REQUEST, "пустое сообщение");
+                JSONObject msg = app.chat().editMessage(id, text);
+                if (msg == null) return err(Response.Status.NOT_FOUND, "сообщение не найдено");
+                return json(msg.toString(), Response.Status.OK);
+            }
             if (uri.equals("/api/upload") && m == Method.PUT) {
                 return upload(s);
             }

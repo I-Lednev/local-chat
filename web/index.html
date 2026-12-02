@@ -236,6 +236,7 @@
        -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
   .mdl:hover{background:rgba(0,0,0,.72)}
   .mdl svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .mdl.mfull{right:auto;left:8px}
   .thumbwrap.vid .mdl{bottom:44px}
 
   /* инфо-панель в полноэкранном просмотре фото */
@@ -390,6 +391,7 @@
 
   /* ---------- sheets ---------- */
   .sheet-wrap{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-end;justify-content:center}
+  .sheet-wrap:not(.set-full){z-index:101}
   .sheet-wrap[hidden]{display:none}
   .scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(2px)}
   .sheet{
@@ -400,6 +402,21 @@
   }
   @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
   .sheet h3{margin:0 0 12px;font-size:16px;display:flex;align-items:center;justify-content:space-between}
+  .msgmenu{max-width:420px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .mmi{
+    display:flex;align-items:center;gap:11px;width:100%;padding:13px 10px;
+    border:0;border-radius:11px;background:none;color:var(--txt);font:inherit;
+    font-size:14.5px;text-align:left;cursor:pointer
+  }
+  .mmi:hover{background:#18222e}
+  .mmi svg{width:20px;height:20px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round;color:#8ec2ff}
+  .mmi.danger{color:#ffb3b3}
+  .mmi.danger svg{color:#ff8f8f}
+  .setlabel{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;
+    letter-spacing:.5px;padding:10px 4px 6px}
+  #setEditAllRow{cursor:pointer}
+  #setEditAllRow input[type="checkbox"]{width:21px;height:21px;flex:0 0 auto;accent-color:var(--accent)}
   .x{border:none;background:#1a2431;color:var(--mute);width:32px;height:32px;border-radius:10px;cursor:pointer;font-size:18px;line-height:1}
   .row{display:flex;gap:8px;align-items:center;margin:8px 0}
   .row label{font-size:13px;color:var(--mute);flex:0 0 88px}
@@ -736,6 +753,14 @@
   .hometime{flex:0 0 auto; font-size:11px; color:#63717f}
   .homesub2{font-size:12.5px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .homesub2 .tag{color:#8ec2ff}
+  .ctag{
+    display:inline-flex; align-items:center; gap:3px; vertical-align:-2px;
+    color:#9ecbff; font-weight:600;
+  }
+  .ctag svg{width:12px; height:12px; stroke:currentColor; fill:none; stroke-width:1.9;
+    stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto}
+  .caption{font-size:14px; line-height:1.4; margin-top:7px; white-space:pre-wrap; word-break:break-word}
+  .msg .bubble .caption a{color:#bcdcff}
   .homecount{
     flex:0 0 auto; min-width:22px; height:22px; padding:0 7px; border-radius:11px;
     background:var(--accent); color:#fff; font-size:11.5px; font-weight:700;
@@ -1346,6 +1371,7 @@
 <!-- просмотр изображения -->
 <div id="imgView">
   <img id="imgBig" alt="">
+  <video id="vidBig" controls playsinline hidden></video>
   <a class="x2" id="imgDl" href="#" download title="Скачать">
     <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
   </a>
@@ -1353,7 +1379,7 @@
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
   </button>
   <button class="x2" id="imgClose" aria-label="Закрыть">×</button>
-  <div class="hint2">нажмите на фото, чтобы закрыть</div>
+  <div class="hint2">свайп снизу вверх или нажмите, чтобы закрыть</div>
   <div id="imgInfoPanel" aria-hidden="true">
     <div class="ihandle"></div>
     <div class="ihead"><div class="ititle">Информация</div>
@@ -1610,6 +1636,16 @@
         <div class="setarrow">›</div>
       </button>
     </div>
+    <div class="setgroup" id="setAdminGroup" hidden>
+      <div class="setlabel">Админ</div>
+      <label class="setrow" id="setEditAllRow">
+        <div class="seticon">
+          <svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+        </div>
+        <div class="setmain"><b>Редактирование сообщений</b><span>Разрешить редактировать во всех чатах</span></div>
+        <input type="checkbox" id="setEditAll" checked>
+      </label>
+    </div>
   </div>
 </div>
 
@@ -1861,6 +1897,34 @@
   <div class="pc-actions" id="phoneCardActions"></div>
 </div>
 
+<!-- меню сообщения по долгому нажатию -->
+<div id="msgMenu" class="sheet-wrap" hidden>
+  <div class="scrim" data-mmclose="1"></div>
+  <div class="sheet msgmenu">
+    <h3><span>Сообщение</span><button class="x" type="button" data-mmclose="1" aria-label="Закрыть">×</button></h3>
+    <button class="mmi" type="button" data-mm="copy">
+      <svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+      Копировать всё сообщение
+    </button>
+    <button class="mmi" type="button" data-mm="forward">
+      <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
+      Переслать
+    </button>
+    <button class="mmi" type="button" data-mm="edit">
+      <svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+      Редактировать
+    </button>
+    <button class="mmi danger" type="button" data-mm="delete">
+      <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 10v6M14 10v6"/></svg>
+      Удалить
+    </button>
+    <button class="mmi" type="button" data-mm="select">
+      <svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 6"/></svg>
+      Выбрать несколько
+    </button>
+  </div>
+</div>
+
 <!-- подтверждение -->
 <div id="confirm">
   <div class="box">
@@ -1981,6 +2045,8 @@ function uiConfirm(message, okLabel){
   });
 }
 
+const EDIT_ALL_KEY = "lc.edit.all";
+function editAllowed(){ return LS.get(EDIT_ALL_KEY, "1") !== "0"; }
 function uiPrompt(title, value, placeholder){
   return new Promise((resolve) => {
     const box = $("#prompt");
@@ -2861,11 +2927,21 @@ function resetHist(){
 function nearBottom(){ return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140; }
 function scrollBottom(force){ if (force || nearBottom()) feed.scrollTop = feed.scrollHeight; }
 function showEmpty(show){ $("#empty").style.display = show ? "" : "none"; }
+function vpnActive(){
+  try { return !!(NATIVE && window.Native && Native.isVpnActive && Native.isVpnActive()); } catch(e){ return false; }
+}
 function setOffline(v){
-  if (S.offline === v) return;
   S.offline = v;
   $("#dot").classList.toggle("off", v);
-  $("#offline").classList.toggle("on", v);
+  const off = $("#offline");
+  if (off) {
+    off.classList.toggle("on", v);
+    off.textContent = v
+      ? (vpnActive()
+        ? "VPN включён — локальный сервер может быть недоступен · нажмите, чтобы повторить"
+        : "нет связи с сервером, переподключаюсь… · нажмите, чтобы повторить")
+      : "нет связи с сервером, переподключаюсь…";
+  }
   if (!v) HB.fails = 0; // связь вернулась — счётчик heartbeat сбрасываем
 }
 
@@ -3686,6 +3762,21 @@ function renderMessage(m){
         }));
       }
       tw.appendChild(media);
+      if (isVid) {
+        const full = document.createElement("button");
+        full.type = "button";
+        full.className = "mdl mfull";
+        full.title = "Открыть видео";
+        full.setAttribute("aria-label", "Открыть видео");
+        full.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M15 4h5v5"/><path d="M9 20H4v-5"/></svg>';
+        full.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          openVideo(viewUrl, dlUrl, f.name || "video", {
+            name: f.name || "video", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || ""
+          });
+        });
+        tw.appendChild(full);
+      }
       const size = document.createElement("div");
       size.className = "msize";
       size.textContent = fmtSize(f.size);
@@ -3742,6 +3833,12 @@ function renderMessage(m){
     } else {
       b.innerHTML = linkifyHTML(t);
     }
+  }
+  if (m.kind === "file" && String(m.text || "").trim()) {
+    const cap = document.createElement("div");
+    cap.className = "caption";
+    cap.innerHTML = linkifyHTML(m.text);
+    b.appendChild(cap);
   }
 
   const acts = document.createElement("div");
@@ -3862,6 +3959,11 @@ function renderMessage(m){
   });
   addDay(m.ts);
   feed.appendChild(wrap);
+  if (own && m.kind === "file" && captionApplyPending && !String(m.text || "").trim()) {
+    const cap = captionApplyPending;
+    captionApplyPending = "";
+    setTimeout(function(){ editMessageSilent(m, cap); }, 0);
+  }
   if (SEL.on && selSelectable(wrap)) {
     if (!wrap.querySelector(".selcircle")) {
       const c = document.createElement("span");
@@ -3873,6 +3975,119 @@ function renderMessage(m){
   }
   updateOcBar();
   return wrap;
+}
+
+/* ---------- меню сообщения (долгое нажатие) ---------- */
+let msgMenuId = "";
+function messageById(id){
+  return (S.msgs || []).find(x => String(x.id) === String(id)) || null;
+}
+function messageFileUrl(m){
+  if (!m || m.kind !== "file") return "";
+  const fn = (m.file && m.file.name) ? "/" + encodeURIComponent(m.file.name) : "";
+  const qs = [];
+  if (MODE === "cloud" && CLOUD.token) qs.push("atoken=" + encodeURIComponent(CLOUD.token));
+  else if (TOKEN) qs.push("token=" + encodeURIComponent(TOKEN));
+  if (MODE !== "cloud" && S.id) qs.push("did=" + encodeURIComponent(S.id));
+  return reqBase().replace(/\/+$/, "") + "/files/" + m.id + fn + (qs.length ? "?" + qs.join("&") : "");
+}
+async function copyMessage(m){
+  if (!m) return;
+  const parts = [];
+  if (m.text) parts.push(m.text);
+  if (m.kind === "file") {
+    parts.push("📎 " + ((m.file && m.file.name) || "файл"));
+    parts.push(messageFileUrl(m));
+  }
+  const ok = await copyText(parts.join("\n"));
+  toast(ok ? "Скопировано" : "Не удалось скопировать");
+}
+async function deleteMessage(m){
+  if (!m) return;
+  if (!await uiConfirm("Удалить это сообщение" + (m.kind === "file" ? " и файл" : "") + "?" +
+      (m.kind === "file" ? " Файл, загруженный в CleanLink, будет удалён; оригинал в галерее телефона останется." : ""), "Удалить")) return;
+  try {
+    await api("/api/messages/" + m.id, { method: "DELETE" });
+    selRemoveLocal(m.id);
+    saveHist();
+    updateOcBar();
+    selAdjustChatCount(1);
+    toast("Удалено");
+    showEmpty(!feed.querySelector(".msg"));
+    if (!feed.querySelector(".msg")) feed.querySelectorAll(".day").forEach(d => d.remove());
+  } catch(e){ toast(e.message || "Не удалось удалить"); }
+}
+async function editMessage(m){
+  if (!m) return;
+  const text = await uiPrompt("Редактировать сообщение", m.text || "", "текст сообщения");
+  if (text == null) return;
+  if (!text.trim()) { toast("Пустое сообщение"); return; }
+  try {
+    await api("/api/messages/" + m.id, {
+      method: "PUT",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ text: text.trim() })
+    });
+    m.text = text.trim();
+    const w = $("#m" + m.id);
+    if (w) {
+      const b = w.querySelector(".bubble");
+      if (b && m.kind !== "file") b.innerHTML = linkifyHTML(m.text);
+      if (m.kind === "file" && b) {
+        let cap = b.querySelector(".caption");
+        if (!cap) { cap = document.createElement("div"); cap.className = "caption"; b.appendChild(cap); }
+        cap.innerHTML = linkifyHTML(m.text);
+      }
+    }
+    saveHist();
+    toast("Изменено");
+  } catch(e){ toast(e.message || "Не удалось изменить"); }
+}
+async function forwardMessage(m){
+  if (!m) return;
+  const targets = [];
+  (C.list || []).forEach(c => {
+    if (MODE === "local" && c.id === C.id) return;
+    if (c.type === "lan") return;
+    targets.push({ id: c.id, mode: "local", label: (c.name || "Чат") + " · на телефоне" });
+  });
+  (CLOUD.chats || []).forEach(c => {
+    if (MODE === "cloud" && c.id === C.id) return;
+    targets.push({ id: c.id, mode: "cloud", label: (c.name || "Чат") + " · облако" });
+  });
+  if (!targets.length) { toast("Нет других чатов для пересылки"); return; }
+  const pick = await uiChoice("Переслать в чат", targets.map(t => ({ id: t.mode + ":" + t.id, label: t.label })));
+  if (!pick) return;
+  const target = targets.find(t => (t.mode + ":" + t.id) === pick);
+  if (!target) return;
+  let text = m.text || "";
+  if (m.kind === "file") {
+    text = (text ? text + "\n" : "") + "📎 " + ((m.file && m.file.name) || "файл") + "\n" + messageFileUrl(m);
+  }
+  if (!text.trim()) { toast("Нечего пересылать"); return; }
+  try {
+    const base = target.mode === "cloud" ? CLOUD.base : API;
+    const hdrs = target.mode === "cloud" ? cloudHeaders() : headers();
+    hdrs["Content-Type"] = "application/json; charset=utf-8";
+    await requestJson(base, hdrs, "/api/messages", {
+      method: "POST",
+      body: JSON.stringify({ chat: target.id, text: text })
+    }, null, target.mode === "cloud");
+    toast("Переслано");
+  } catch(e){ toast(e.message || "Не удалось переслать"); }
+}
+function openMessageMenu(id){
+  const m = messageById(id);
+  if (!m) return;
+  msgMenuId = String(id);
+  const edit = document.querySelector('#msgMenu [data-mm="edit"]');
+  if (edit) edit.hidden = !editAllowed() || !String(m.text || "").trim();
+  $("#msgMenu").hidden = false;
+}
+function closeMessageMenu(){
+  const menu = $("#msgMenu");
+  if (menu) menu.hidden = true;
+  msgMenuId = "";
 }
 
 /* ---------- мультивыделение сообщений ---------- */
@@ -4034,7 +4249,7 @@ function selBlocked(){
   const aw = $("#approveWait");
   if (aw && aw.classList.contains("on")) return true;
   return ["#sheet", "#attachSheet", "#shareSheet", "#syncSheet", "#qrModal", "#tvModal",
-    "#prompt", "#choice", "#connInfo", "#cloudInfo", "#editor"]
+    "#prompt", "#choice", "#connInfo", "#cloudInfo", "#editor", "#msgMenu"]
     .some((s) => { const x = $(s); return x && !x.hidden; });
 }
 function selIgnoreTarget(t){
@@ -4059,7 +4274,7 @@ feed.addEventListener("pointerdown", (e) => {
       try { window.getSelection().removeAllRanges(); } catch(err){}
       if (SEL.on) { selExit(); return; }
       const id = selMsgId(m);
-      if (id) selEnter(id);
+      if (id) openMessageMenu(id);
       try { if (navigator.vibrate) navigator.vibrate(12); } catch(err){}
     }, 450)
   };
@@ -4164,6 +4379,9 @@ function closeImgInfo(){
 }
 function openImage(url, dlUrl, name, info){
   const box = $("#imgView");
+  const v = $("#vidBig");
+  if (v) { try { v.pause(); } catch(e){} v.hidden = true; v.removeAttribute("src"); }
+  $("#imgBig").hidden = false;
   $("#imgBig").src = url;
   const dl = $("#imgDl");
   dl.href = dlUrl || url;
@@ -4173,12 +4391,34 @@ function openImage(url, dlUrl, name, info){
   closePhoneCard();
   document.body.classList.add("imgopen");
   box.classList.add("on");
+  box.classList.remove("video");
+}
+function openVideo(url, dlUrl, name, info){
+  const box = $("#imgView");
+  const img = $("#imgBig");
+  if (img) { img.hidden = true; img.removeAttribute("src"); }
+  const v = $("#vidBig");
+  if (!v) return;
+  v.hidden = false;
+  v.src = url;
+  try { v.play().catch(function(){}); } catch(e){}
+  const dl = $("#imgDl");
+  dl.href = dlUrl || url;
+  dl.setAttribute("download", name || "video");
+  setImgInfo(info);
+  closeImgInfo();
+  closePhoneCard();
+  document.body.classList.add("imgopen");
+  box.classList.add("on", "video");
 }
 function closeImage(){
-  $("#imgView").classList.remove("on");
+  const v = $("#vidBig");
+  if (v) { try { v.pause(); } catch(e){} v.hidden = true; v.removeAttribute("src"); }
+  const img = $("#imgBig");
+  if (img) { img.hidden = false; img.src = ""; }
+  $("#imgView").classList.remove("on", "video");
   document.body.classList.remove("imgopen");
   closeImgInfo();
-  $("#imgBig").src = "";
   const rows = $("#imgInfoRows"); if (rows) rows.innerHTML = "";
 }
 $("#imgBig").addEventListener("load", () => {
@@ -4199,6 +4439,23 @@ $("#imgClose").addEventListener("click", closeImage);
 $("#imgView").addEventListener("click", (e) => {
   if (e.target.id === "imgView" || e.target.id === "imgBig") closeImage();
 });
+/* закрытие просмотра свайпом снизу вверх */
+(function(){
+  const box = $("#imgView");
+  let sy = 0, sx = 0, active = false;
+  box.addEventListener("touchstart", (e) => {
+    if (!e.touches || e.touches.length !== 1) { active = false; return; }
+    active = true; sy = e.touches[0].clientY; sx = e.touches[0].clientX;
+  }, { passive: true });
+  box.addEventListener("touchend", (e) => {
+    if (!active) return;
+    active = false;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    const dy = t.clientY - sy, dx = t.clientX - sx;
+    if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.2) closeImage();
+  }, { passive: true });
+})();
 $("#imgDl").addEventListener("click", (e) => {
   if (NATIVE) {
     e.preventDefault();
@@ -4290,11 +4547,35 @@ function upload(file){
 let uploadQueue = Promise.resolve();
 /* облако: не больше 300 МБ на файл; локально/ПК лимита нет */
 const CLOUD_MAX_UPLOAD = 300 * 1024 * 1024;
-function queueUploads(files){
+let nativeCaption = "";
+let captionApplyPending = "";
+async function editMessageSilent(m, text){
+  if (!m || !m.id || !String(text || "").trim()) return;
+  try {
+    await api("/api/messages/" + m.id, {
+      method: "PUT",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ text: String(text).trim() })
+    });
+    m.text = String(text).trim();
+    const w = $("#m" + m.id);
+    if (w) {
+      const b = w.querySelector(".bubble");
+      if (b) {
+        let cap = b.querySelector(".caption");
+        if (!cap) { cap = document.createElement("div"); cap.className = "caption"; b.appendChild(cap); }
+        cap.innerHTML = linkifyHTML(m.text);
+      }
+    }
+    saveHist();
+  } catch(e){}
+}
+function queueUploads(files, caption){
   const arr = Array.from(files || []);
   if (!arr.length) return;
   if (NATIVE && MODE !== "cloud" && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
   uploadQueue = uploadQueue.then(async () => {
+    let first = true;
     for (const f of arr) {
       if (MODE === "cloud" && f && f.size > CLOUD_MAX_UPLOAD) {
         toast("В облако можно отправлять файлы до 300 МБ", 3500);
@@ -4304,13 +4585,22 @@ function queueUploads(files){
         const m = await upload(f);
         if (m && m.id != null && !S.seen.has(m.id)) {
           renderMessage(m);
+          if (first && caption) await editMessageSilent(m, caption);
           saveHist();
           scrollBottom(true);
         }
+        first = false;
       } catch(e){}
     }
     pollNow();
   });
+}
+async function askCaptionAndUpload(files){
+  const arr = Array.from(files || []);
+  if (!arr.length) return;
+  const cap = await uiPrompt("Подпись к файлам (необязательно)", "", "подпись, как в Telegram");
+  if (cap == null) return;
+  queueUploads(arr, String(cap || "").trim());
 }
 
 async function sendText(){
@@ -4345,6 +4635,7 @@ async function poll(){
   if (NATIVE && !API) { setTimeout(poll, 1500); return; }
   const ctrl = new AbortController();
   pollAbort = ctrl;
+  const pollTimeout = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 26000);
   try {
     const hide = document.visibilityState === "hidden";
     const r = await api("/api/messages?chat=" + encodeURIComponent(C.id) + "&since=" + S.last + "&epoch=" + S.epoch + "&wait=" + (hide ? 5 : 20), {}, ctrl.signal);
@@ -4376,8 +4667,14 @@ async function poll(){
     if (/PIN/.test(e.message || "")) return;
     setOffline(true);
     S.fails = (S.fails || 0) + 1;
-    if (NATIVE && S.fails >= 3) { S.connected = false; showConnectPanel(); if ($("#srvStatus") && !$("#srvInput").value) $("#srvInput").value = API || ""; }
-    await sleep(1500);
+    if (NATIVE && S.fails >= 3) {
+      S.connected = false;
+      if (!API) showConnectPanel();
+    }
+    await sleep(Math.min(5000, 1000 + S.fails * 700));
+  } finally {
+    clearTimeout(pollTimeout);
+    if (pollAbort === ctrl) pollAbort = null;
   }
   if (!S.running) return;
   pollTimer = setTimeout(poll, document.visibilityState === "hidden" ? 1500 : 0);
@@ -4690,6 +4987,15 @@ function openLocalServer(){
   renderLocalServerStatus();
 }
 
+function hideSettingsPanels(except){
+  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer"].forEach(function(sel){
+    if (sel === except) return;
+    const el = $(sel);
+    if (!el) return;
+    el.hidden = true;
+    el.classList.remove("set-full");
+  });
+}
 function openSettings(opts){
   const sc = $("#settingsScreen");
   if (!sc) return;
@@ -4699,18 +5005,14 @@ function openSettings(opts){
     SETTINGS_PREV = isHomeTab(VIEW) ? VIEW : (VIEW === "chat" ? "chat" : "chats");
     if (!restore && isHomeTab(VIEW)) navPush({ type: "tab", tab: VIEW });
   }
+  const prof = $("#profileScreen");
+  if (prof) prof.hidden = true;
+  hideSettingsPanels();
+  curDeviceView = null;
   sc.hidden = false;
   document.body.classList.add("settings-open");
-  hideLocalPages();
-  $("#sheet").hidden = true;
-  $("#sheet").classList.remove("set-full");
-  $("#devicesSheet").hidden = true;
-  $("#devicesSheet").classList.remove("set-full");
-  $("#tvModal").hidden = true;
-  $("#tvModal").classList.remove("set-full");
-  $("#deviceDetail").hidden = true;
-  curDeviceView = null;
   updateSettingsVisibility();
+  positionPhoneStatus();
   syncTabBar();
 }
 function closeSettings(keepView){
@@ -4789,7 +5091,7 @@ async function renameProfile(){
   if (name == null || !name.trim()) return;
   S.name = name.trim().slice(0, 40);
   LS.set("lc.name", S.name);
-  try { if (NATIVE && window.Native && Native.setDeviceName) Native.setDeviceName(S.name); } catch(e){}
+  try { if (NATIVE && window.Native && Native.setName) Native.setName(S.name); } catch(e){}
   renderProfile();
   updateHeader();
   toast("Имя сохранено");
@@ -4797,49 +5099,40 @@ async function renameProfile(){
 function openSettingsSystem(){
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
-  hideLocalPages();
-  $("#devicesSheet").hidden = true;
-  $("#devicesSheet").classList.remove("set-full");
-  $("#tvModal").hidden = true;
-  $("#tvModal").classList.remove("set-full");
-  $("#deviceDetail").hidden = true;
+  hideSettingsPanels("#sheet");
+  $("#sheet").classList.add("set-full");
+  openSheet("sheet");
   curDeviceView = null;
   updateLocalItem();
   const linkOriginalsRow = $("#rowLinkOriginals");
   if (linkOriginalsRow) linkOriginalsRow.hidden = !isServerApp();
   renderLinkOriginalsSettings();
-  $("#sheet").classList.add("set-full");
-  openSheet("sheet");
+  updateSettingsVisibility();
 }
 function openSettingsDevices(){
   if (!isServerApp()) return;
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
-  hideLocalPages();
-  $("#sheet").hidden = true;
-  $("#sheet").classList.remove("set-full");
-  $("#tvModal").hidden = true;
-  $("#tvModal").classList.remove("set-full");
+  hideSettingsPanels("#devicesSheet");
   $("#deviceDetail").hidden = true;
+  curDeviceView = null;
   const err = $("#devErr");
   if (err) err.textContent = "";
   $("#devicesSheet").classList.add("set-full");
   $("#devicesSheet").hidden = false;
   loadDevices();
+  updateSettingsVisibility();
 }
 function openSettingsApps(){
   if (isServerApp()) return;
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
-  hideLocalPages();
-  $("#sheet").hidden = true;
-  $("#sheet").classList.remove("set-full");
-  $("#devicesSheet").hidden = true;
-  $("#devicesSheet").classList.remove("set-full");
+  hideSettingsPanels("#tvModal");
   $("#deviceDetail").hidden = true;
   curDeviceView = null;
   $("#tvModal").classList.add("set-full");
   openSheet("tv");
+  updateSettingsVisibility();
 }
 function openDeviceDetail(d, isCur){
   if (!d) return;
@@ -5307,7 +5600,7 @@ function switchTab(tab){
     return;
   }
   if (tab === "settings") {
-    if ($("#settingsScreen").hidden) openSettings();
+    openSettings();
     return;
   }
   if (!$("#settingsScreen").hidden) {
@@ -5381,7 +5674,15 @@ function homeCard(o){
   row.appendChild(nm); row.appendChild(tm);
   const sub = document.createElement("div");
   sub.className = "homesub2";
-  sub.textContent = o.sub || "";
+  if (o.tag) {
+    const tg = document.createElement("span");
+    tg.className = "ctag";
+    tg.innerHTML = o.tag;
+    sub.appendChild(tg);
+    sub.appendChild(document.createTextNode(" " + (o.sub || "")));
+  } else {
+    sub.textContent = o.sub || "";
+  }
   info.appendChild(row); info.appendChild(sub);
   b.appendChild(av); b.appendChild(info);
   // синий кружок — только для будущих непрочитанных, не для общего числа сообщений
@@ -5420,6 +5721,13 @@ function homeEmpty(title, text, btnText, onClick){
 }
 
 /* Единый список чатов: телефон, облако, помощники, локальная сеть. */
+/* иконки типов чатов для списка */
+const CHAT_TYPE_META = {
+  phone: { label: "На телефоне", icon: '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18.5h2"/></svg>' },
+  cloud: { label: "Облако", icon: '<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg>' },
+  assist: { label: "Помощник", icon: '<svg viewBox="0 0 24 24"><rect x="5" y="7" width="14" height="12" rx="3"/><path d="M9 3v4M15 3v4M9.5 12h.01M14.5 12h.01"/></svg>' },
+  lan: { label: "Локальный", icon: '<svg viewBox="0 0 24 24"><path d="M12 20v-5"/><path d="M8 15a5 5 0 0 1 8 0"/><path d="M4.5 11a10 10 0 0 1 15 0"/><circle cx="12" cy="20" r="1"/></svg>' }
+};
 function allChatItems(){
   const items = [];
   function add(src, c, mode){ if (c) items.push({ src: src, c: c, mode: mode }); }
@@ -5546,15 +5854,15 @@ function renderHomeChats(){
   }
   items.forEach((x) => {
     const c = x.c, src = x.src;
-    const srcText = src === "phone" ? "на телефоне" : src === "cloud" ? "облако" :
-      src === "assist" ? "помощник" : "локальный чат";
+    const meta = CHAT_TYPE_META[src] || CHAT_TYPE_META.phone;
     const sub = (c.count ? (c.count + " " + plural(c.count, "сообщение", "сообщения", "сообщений")) : "пусто") +
-      " · " + srcText + ((src === "lan" && c.locked) ? " · пароль" : "");
+      ((src === "lan" && c.locked) ? " · пароль" : "");
     const on = (x.mode === "local" && MODE === "local" && c.id === C.id) ||
       (x.mode === "cloud" && MODE === "cloud" && c.id === C.id);
     const card = homeCard({
       name: c.name || "Чат",
       sub: sub,
+      tag: meta.icon + " " + meta.label,
       time: homeTime(c.last),
       on: on,
       onClick: function(){
@@ -6131,8 +6439,15 @@ function openCloudInfo(){
   const devBtn = $("#cloudInfoDevices");
   if (devBtn) devBtn.hidden = !isServerApp();
   closeCloudMenu();
+  const prof = $("#profileScreen");
+  if (prof) prof.hidden = true;
+  $("#settingsScreen").hidden = false;
+  document.body.classList.add("settings-open");
+  hideSettingsPanels("#cloudInfo");
   const page = $("#cloudInfo");
   if (page) page.hidden = false;
+  updateSettingsVisibility();
+  syncTabBar();
 }
 function closeCloudInfo(){
   const page = $("#cloudInfo");
@@ -6217,6 +6532,10 @@ function updateSettingsVisibility(){
   if (pass) pass.hidden = !logged;
   const out = $("#setLogout");
   if (out) out.hidden = !logged;
+  const adminGroup = $("#setAdminGroup");
+  if (adminGroup) adminGroup.hidden = !(acc && acc.role === "admin");
+  const editAll = $("#setEditAll");
+  if (editAll) editAll.checked = editAllowed();
 
   updateLocalItem();
   if (!isServerApp()) {
@@ -6400,6 +6719,10 @@ async function revokeAll(){
 }
 $("#dSettings").addEventListener("click", () => { closeDrawer(); openSettings(); });
 $("#setClose").addEventListener("click", () => closeSettings());
+$("#setEditAll").addEventListener("change", (e) => {
+  LS.set(EDIT_ALL_KEY, e.target.checked ? "1" : "0");
+  toast(e.target.checked ? "Редактирование разрешено" : "Редактирование выключено");
+});
 $("#setSystem").addEventListener("click", openSettingsSystem);
 $("#setDevices").addEventListener("click", openSettingsDevices);
 $("#sheetBack").addEventListener("click", openSettings);
@@ -6457,7 +6780,7 @@ ta.addEventListener("input", () => { autosize(); updateSend(); });
 ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && isFine) { e.preventDefault(); sendText(); } });
 ta.addEventListener("paste", (e) => {
   const files = e.clipboardData && e.clipboardData.files;
-  if (files && files.length) { e.preventDefault(); queueUploads(files); }
+  if (files && files.length) { e.preventDefault(); askCaptionAndUpload(files); }
 });
 function openAttach(){
   if (!NATIVE) { $("#filePicker").click(); return; }
@@ -6477,26 +6800,35 @@ function pickCloudImage(camera){
   inp.addEventListener("change", () => {
     const files = inp.files;
     inp.remove();
-    if (files && files.length) queueUploads(files);
+    if (files && files.length) askCaptionAndUpload(files);
   });
   document.body.appendChild(inp);
   inp.click();
 }
-$("#atCamera").addEventListener("click", () => {
+$("#atCamera").addEventListener("click", async () => {
   $("#attachSheet").hidden = true;
   if (MODE === "cloud") { pickCloudImage(true); return; }
+  const cap = await uiPrompt("Подпись к фото (необязательно)", "", "подпись");
+  if (cap == null) return;
+  nativeCaption = String(cap || "").trim();
   try { Native.pickCamera(C.id, S.id, S.name); } catch(e){ toast("Камера недоступна"); }
 });
-$("#atGallery").addEventListener("click", () => {
+$("#atGallery").addEventListener("click", async () => {
   $("#attachSheet").hidden = true;
   if (MODE === "cloud") { pickCloudImage(false); return; }
+  const cap = await uiPrompt("Подпись к фото/видео (необязательно)", "", "подпись");
+  if (cap == null) return;
+  nativeCaption = String(cap || "").trim();
   try { Native.pickGallery(C.id, S.id, S.name); } catch(e){ toast("Альбом недоступен"); }
 });
 /* Локальный чат: файл берём через нативный chooser со ссылкой на оригинал
    (без копии). В облаке/на ПК/в браузере — обычный WebView upload. */
-$("#atFiles").addEventListener("click", () => {
+$("#atFiles").addEventListener("click", async () => {
   $("#attachSheet").hidden = true;
   if (NATIVE && MODE !== "cloud" && window.Native && typeof Native.pickFile === "function") {
+    const cap = await uiPrompt("Подпись к файлам (необязательно)", "", "подпись");
+    if (cap == null) return;
+    nativeCaption = String(cap || "").trim();
     try { Native.pickFile(C.id, S.id, S.name); } catch(e){ toast("Файлы недоступны"); }
     return;
   }
@@ -6505,11 +6837,18 @@ $("#atFiles").addEventListener("click", () => {
 document.querySelectorAll("[data-aclose]").forEach(el => el.addEventListener("click", () => { $("#attachSheet").hidden = true; }));
 window.onNativeUploaded = function(ok){
   if (!ok) return;
+  if (nativeCaption) { captionApplyPending = nativeCaption; nativeCaption = ""; }
   toast("Отправлено");
   pollNow();
   scrollBottom(true);
 };
-$("#filePicker").addEventListener("change", (e) => { queueUploads(e.target.files); e.target.value = ""; });
+$("#filePicker").addEventListener("change", (e) => { askCaptionAndUpload(e.target.files); e.target.value = ""; });
+window.addEventListener("online", function(){ setOffline(false); pollNow(); loadInfo(); });
+window.addEventListener("offline", function(){ setOffline(true); });
+window.onNetworkChanged = function(){ pollNow(); loadInfo(); };
+document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "visible") pollNow(); });
+const offlineEl = $("#offline");
+if (offlineEl) offlineEl.addEventListener("click", function(){ toast("Повторяю подключение…"); pollNow(); loadInfo(); });
 $("#btnMenu") && $("#btnMenu").addEventListener("click", openSettings);
 $("#btnQr").addEventListener("click", () => openSheet("qr"));
 $("#btnQr2").addEventListener("click", () => openSheet("qr"));
@@ -6791,6 +7130,22 @@ $("#profRename").addEventListener("click", renameProfile);
 const awLanBtn = $("#awLan");
 if (awLanBtn) awLanBtn.addEventListener("click", openLanFromApproval);
 
+/* меню сообщения */
+$("#msgMenu").addEventListener("click", async (e) => {
+  if (e.target.closest && e.target.closest("[data-mmclose]")) { closeMessageMenu(); return; }
+  const b = e.target.closest ? e.target.closest("[data-mm]") : null;
+  if (!b) return;
+  const m = messageById(msgMenuId);
+  const act = b.dataset.mm;
+  closeMessageMenu();
+  if (!m) return;
+  if (act === "copy") copyMessage(m);
+  else if (act === "delete") deleteMessage(m);
+  else if (act === "edit") editMessage(m);
+  else if (act === "forward") forwardMessage(m);
+  else if (act === "select") selEnter(m.id);
+});
+
 /* нижнее меню: клики и навигация с пульта/клавиатуры */
 document.querySelectorAll("#tabBar .tabitem").forEach((b) => {
   b.addEventListener("click", () => switchTab(b.dataset.tab));
@@ -7004,12 +7359,12 @@ window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("#drop").classList.remove("on"); });
 window.addEventListener("drop", (e) => {
   e.preventDefault(); dragDepth = 0; $("#drop").classList.remove("on");
-  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) queueUploads(e.dataTransfer.files);
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) askCaptionAndUpload(e.dataTransfer.files);
 });
 document.addEventListener("paste", (e) => {
   if (e.target === ta) return;
   const files = e.clipboardData && e.clipboardData.files;
-  if (files && files.length) { e.preventDefault(); queueUploads(files); return; }
+  if (files && files.length) { e.preventDefault(); askCaptionAndUpload(files); return; }
   const text = e.clipboardData && e.clipboardData.getData("text");
   if (text && VIEW === "chat") { e.preventDefault(); ta.value += text; autosize(); updateSend(); ta.focus(); }
 });
@@ -7164,6 +7519,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
    На главной всегда true, чтобы Android не закрывал приложение. */
 function appBack(){
   if (SEL.on) { try { selExit(); } catch(e){} return true; }
+  if (!$("#msgMenu").hidden) { closeMessageMenu(); return true; }
   if (PHONE.cardOpen) { closePhoneCard(); return true; }
   if (!$("#authScreen").hidden) return true;
   if ($("#cloudFallback") && !$("#cloudFallback").hidden) return true;

@@ -312,6 +312,26 @@ public class ChatStore {
         return null;
     }
 
+    /** Редактирование текста сообщения. */
+    public JSONObject editMessage(int id, String text) {
+        synchronized (lock) {
+            for (JSONObject m : list) {
+                if (m.optInt("id", 0) != id) continue;
+                try {
+                    m.put("text", trim(text, MAX_TEXT));
+                    m.put("edited", System.currentTimeMillis());
+                    epoch += 1;
+                    writeLocked();
+                    lock.notifyAll();
+                    return m;
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
     public JSONArray chatListJson() {
         return chatListJson(false);
     }

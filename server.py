@@ -852,6 +852,19 @@ class Store:
                     return m
         return None
 
+    def edit_message(self, mid, text):
+        with self.cond:
+            for m in self.messages:
+                if m["id"] != mid:
+                    continue
+                m["text"] = str(text or "")[:MAX_TEXT]
+                m["edited"] = int(time.time() * 1000)
+                self.epoch += 1
+                self._save_locked()
+                self.cond.notify_all()
+                return m
+        return None
+
     def delete(self, mid):
         with self.cond:
             found = None
@@ -2056,6 +2069,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/upload":
             return self._do_upload()
+        if path.startswith("/api/messages/"):
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            try:
+                mid = int(unquote(path[len("/api/messages/"):].split("/")[0]))
+            except ValueError:
+                return self._err(400, "плохой id")
+            data = self._read_json()
+            if not isinstance(data, dict):
+                return self._err(400, "плохой JSON")
+            text = str(data.get("text") or "").strip()
+            if not text:
+                return self._err(400, "пустое сообщение")
+            msg = STORE.edit_message(mid, text)
+            if not msg:
+                return self._err(404, "сообщение не найдено")
+            return self._json(msg)
         if path.startswith("/api/chats/"):
             if not self._pin_ok():
                 return self._err(401, "нужен PIN")

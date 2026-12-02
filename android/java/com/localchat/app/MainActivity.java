@@ -433,11 +433,13 @@ public class MainActivity extends Activity implements ServerHost {
                 @Override
                 public void onAvailable(Network network) {
                     republishSoon();
+                    notifyWebNetwork();
                 }
 
                 @Override
                 public void onLost(Network network) {
                     republishSoon();
+                    notifyWebNetwork();
                 }
             };
             cm.registerNetworkCallback(req, netCallback);
@@ -452,6 +454,19 @@ public class MainActivity extends Activity implements ServerHost {
                 publishNow();
             }
         }, 3000);
+    }
+
+    /** Сообщаем странице, что сеть/VPN сменились — она сразу переподключится. */
+    void notifyWebNetwork() {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    if (web != null) web.evaluateJavascript(
+                            "window.onNetworkChanged&&window.onNetworkChanged()", null);
+                } catch (Exception ignored) {
+                }
+            }
+        });
     }
 
     void publishNow() {
@@ -1530,6 +1545,21 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public boolean isTv() {
             return isTvDevice();
+        }
+
+        /** true, если активен VPN: локальный сервер в приватной сети может быть недоступен. */
+        @JavascriptInterface
+        public boolean isVpnActive() {
+            try {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm == null) return false;
+                for (Network n : cm.getAllNetworks()) {
+                    NetworkCapabilities c = cm.getNetworkCapabilities(n);
+                    if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+                }
+            } catch (Exception ignored) {
+            }
+            return false;
         }
 
         /** Адрес телефона, к которому подключён телевизор (пусто — ещё не найден). */
