@@ -87,7 +87,6 @@ public class MainActivity extends Activity implements ServerHost {
     int serverPort = 0;
     ConnectivityManager.NetworkCallback netCallback;
     boolean pageLoaded = false;
-    long lastBackAt = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -692,27 +691,36 @@ public class MainActivity extends Activity implements ServerHost {
         super.onPause();
     }
 
+    /**
+     * Системная кнопка/жест «назад» — это навигация внутри интерфейса,
+     * а не выход из приложения. Страница сама разбирает жест:
+     *   true  — она уже всё сделала (закрыла шторку, вернулась на главную и т.п.);
+     *   false — пробуем откатиться по истории WebView, если она есть.
+     * Activity никогда не завершается отсюда: выйти можно системным
+     * «Домой» или свайпом из списка недавних.
+     */
     @Override
     public void onBackPressed() {
-        web.evaluateJavascript(
-                "(window.onAndroidBack && window.onAndroidBack()) ? 'true' : 'false'",
-                new ValueCallback<String>() {
-                    @Override
-                    public void onReceiveValue(String value) {
-                        if ("true".equals(value)) return;
-                        if (web.canGoBack()) {
-                            web.goBack();
-                            return;
+        if (web == null) return;
+        try {
+            web.evaluateJavascript(
+                    "(function(){try{return (window.onAndroidBack && window.onAndroidBack()) ? 'true' : 'false';}"
+                            + "catch(e){return 'false';}})()",
+                    new ValueCallback<String>() {
+                        @Override
+                        public void onReceiveValue(String value) {
+                            if ("true".equals(value)) return;
+                            if (web == null) return;
+                            if (web.canGoBack()) {
+                                web.goBack();
+                                return;
+                            }
+                            // главная страница: остаёмся в приложении, ничего не закрываем
                         }
-                        long now = android.os.SystemClock.elapsedRealtime();
-                        if (now - lastBackAt < 2000) {
-                            finish();
-                            return;
-                        }
-                        lastBackAt = now;
-                        toast("Нажмите «назад» ещё раз, чтобы выйти");
-                    }
-                });
+                    });
+        } catch (Exception e) {
+            Log.w(TAG, "onBackPressed: " + e);
+        }
     }
 
     void toast(String msg) {
