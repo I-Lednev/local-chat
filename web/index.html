@@ -4048,8 +4048,7 @@ async function forwardMessage(m){
   const targets = [];
   (C.list || []).forEach(c => {
     if (MODE === "local" && c.id === C.id) return;
-    if (c.type === "lan") return;
-    targets.push({ id: c.id, mode: "local", label: (c.name || "Чат") + " · на телефоне" });
+    targets.push({ id: c.id, mode: "local", label: (c.name || "Чат") + (c.type === "lan" ? " · локальный" : " · на телефоне") });
   });
   (CLOUD.chats || []).forEach(c => {
     if (MODE === "cloud" && c.id === C.id) return;
