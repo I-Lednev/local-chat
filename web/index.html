@@ -732,7 +732,7 @@
   #chatScreen.anim{position:absolute; inset:0; z-index:35; background:var(--bg)}
   #chatScreen.anim.in{animation:chatIn .24s cubic-bezier(.22,.75,.25,1) both}
   #chatScreen.anim.out{animation:chatOut .22s cubic-bezier(.4,0,.7,.4) both}
-  @keyframes chatIn{from{transform:translateX(26%); opacity:.35} to{transform:none; opacity:1}}
+  @keyframes chatIn{from{transform:translateX(100%); opacity:.85} to{transform:none; opacity:1}}
   @keyframes chatOut{from{transform:none; opacity:1} to{transform:translateX(100%); opacity:.2}}
   @media (prefers-reduced-motion: reduce){
     #homeTrack{transition:none}
@@ -3864,7 +3864,7 @@ function openSettings(){
   updateSettingsVisibility();
   syncTabBar();
 }
-function closeSettings(){
+function closeSettings(goChats){
   const sc = $("#settingsScreen");
   if (sc) sc.hidden = true;
   document.body.classList.remove("settings-open");
@@ -3878,6 +3878,7 @@ function closeSettings(){
   $("#deviceDetail").hidden = true;
   curDeviceView = null;
   syncTabBar();
+  if (goChats !== false && VIEW !== "chat") showHomeTab("chats", false);
 }
 function openSettingsSystem(){
   $("#settingsScreen").hidden = false;
@@ -4266,6 +4267,7 @@ function selectHomePage(tab, animate){
 }
 
 /* открытие чата: слайд справа поверх списка */
+let chatAnimSeq = 0;
 function showChatView(animate){
   const wasHome = isHomeTab(VIEW);
   if (wasHome) CHAT_ORIGIN = VIEW;
@@ -4274,21 +4276,32 @@ function showChatView(animate){
   document.body.classList.remove("home-transition");
   const cs = $("#chatScreen"), hv = $("#homeView");
   if (!cs) return;
+  const seq = ++chatAnimSeq;
+  const finish = () => {
+    if (seq !== chatAnimSeq) return;
+    cs.classList.remove("anim", "in", "out");
+    cs.style.transform = "";
+    cs.style.opacity = "";
+    if (VIEW === "chat") {
+      if (hv) hv.hidden = true;
+      scrollBottom(true);
+    }
+  };
   if (wasHome && animate !== false && !document.body.classList.contains("guest")){
     if (hv) hv.hidden = false;
     cs.hidden = false;
     cs.classList.remove("anim", "out", "in");
+    cs.style.transform = "";
+    cs.style.opacity = "";
     void cs.offsetWidth;
     cs.classList.add("anim", "in");
-    setTimeout(() => {
-      if (VIEW !== "chat") return;
-      if (hv) hv.hidden = true;
-      cs.classList.remove("anim", "in");
-    }, 250);
+    cs.addEventListener("animationend", finish, { once: true });
+    setTimeout(finish, 320);
   } else {
     if (hv) hv.hidden = true;
     cs.hidden = false;
     cs.classList.remove("anim", "in", "out");
+    finish();
   }
   $("#chatBtns").hidden = false;
   $("#notesBtns").hidden = true;
@@ -4301,6 +4314,7 @@ function showChatView(animate){
 
 /* возврат к списку: чат слайдом уезжает вправо */
 function showHomeTab(tab, animate){
+  chatAnimSeq++;
   if (!isHomeTab(tab)) tab = "chats";
   if (SEL.on) selExit();
   const wasChat = VIEW === "chat";
@@ -4340,7 +4354,7 @@ function setView(v){
 
 function switchTab(tab){
   if (tab === "settings") { openSettings(); return; }
-  if ($("#settingsScreen") && !$("#settingsScreen").hidden) closeSettings();
+  if ($("#settingsScreen") && !$("#settingsScreen").hidden) closeSettings(false);
   if (VIEW === "chat") { showHomeTab(tab, true); return; }
   if (VIEW === tab) { selectHomePage(tab, false); updateHomeHead(); syncTabBar(); return; }
   showHomeTab(tab, true);
