@@ -53,6 +53,31 @@ public class NotesServer extends NanoHTTPD {
                 return clientApk();
             }
 
+            // --- LAN-чаты: список и вход доступны без подтверждения устройства ---
+            if (uri.equals("/api/lan/chats") && m == Method.GET) {
+                return json("{\"chats\":" + app.chat().lanChatListJson() + "}", Response.Status.OK);
+            }
+            if (uri.equals("/api/lan/join") && m == Method.POST) {
+                JSONObject in = new JSONObject(body(s));
+                String cid = in.optString("id", "");
+                JSONObject c = app.chat().getChat(cid);
+                if (c == null || !"lan".equals(c.optString("type", "local"))) {
+                    return err(Response.Status.NOT_FOUND, "чат не найден");
+                }
+                if (!app.chat().checkChatPassword(cid, in.optString("password", ""))) {
+                    return err(Response.Status.FORBIDDEN, "неверный пароль");
+                }
+                String token = app.chat().ensureToken(cid);
+                if (token == null) return err(Response.Status.NOT_FOUND, "чат не найден");
+                JSONObject o = new JSONObject();
+                o.put("token", token);
+                JSONObject ch = new JSONObject();
+                ch.put("id", c.optString("id"));
+                ch.put("name", c.optString("name", "Чат"));
+                o.put("chat", ch);
+                return json(o.toString(), Response.Status.OK);
+            }
+
             // гостевой токен: доступ только к одному чату (только API и файлы).
             // Статику отдаём без проверки токена — иначе загрузка страницы
             // «сжигает» одноразовое приглашение до первого запроса устройства.
@@ -181,8 +206,9 @@ public class NotesServer extends NanoHTTPD {
                 }
                 if (m == Method.POST) {
                     JSONObject in = new JSONObject(body(s));
-                    JSONObject c = app.chat().addChat(in.optString("name", ""));
-                    return json(c.toString(), Response.Status.OK);
+                    JSONObject c = app.chat().addChat(in.optString("name", ""),
+                            in.optString("type", ""), in.optString("password", ""));
+                    return json(publicChat(c).toString(), Response.Status.OK);
                 }
             }
             if (uri.startsWith("/api/chats/") && uri.endsWith("/share") && m == Method.POST) {
@@ -294,6 +320,20 @@ public class NotesServer extends NanoHTTPD {
         } catch (Exception e) {
             return err(Response.Status.INTERNAL_ERROR, String.valueOf(e.getMessage()));
         }
+    }
+
+    /** Чат для ответа API: без соли и хеша пароля. */
+    private static JSONObject publicChat(JSONObject c) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", c.optString("id"));
+            o.put("name", c.optString("name", "Чат"));
+            o.put("created", c.optLong("created", 0));
+            o.put("type", "lan".equals(c.optString("type", "local")) ? "lan" : "local");
+            o.put("locked", c.optString("pass_hash", "").length() > 0);
+        } catch (Exception ignored) {
+        }
+        return o;
     }
 
     private String chatFor(IHTTPSession s) {

@@ -436,6 +436,11 @@
     display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)
   }
   #settingsScreen[hidden]{display:none}
+  #profileScreen{
+    position:fixed;inset:0;z-index:96;background:var(--bg);
+    display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)
+  }
+  #profileScreen[hidden]{display:none}
   .sethead{
     display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:8px 12px;
     background:rgba(11,15,20,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)
@@ -736,6 +741,36 @@
     background:var(--accent); color:#fff; font-size:11.5px; font-weight:700;
     display:grid; place-items:center;
   }
+  /* фильтры чатов (как папки в Telegram) */
+  .chatfilters{
+    flex:0 0 auto; display:flex; gap:6px; align-items:center;
+    overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch;
+    padding:9px 12px 3px; width:100%; max-width:760px; margin:0 auto;
+    scrollbar-width:none;
+  }
+  .chatfilters::-webkit-scrollbar{display:none}
+  .chatfilter{
+    flex:0 0 auto; border:1px solid var(--line); background:#101821;
+    color:var(--mute); font:inherit; font-size:12.5px; font-weight:600;
+    padding:7px 12px; border-radius:99px; cursor:pointer; white-space:nowrap;
+  }
+  .chatfilter:hover{background:#141f2b;color:var(--txt)}
+  .chatfilter.on{background:rgba(76,154,255,.16);border-color:#2f5175;color:#bfe0ff}
+  html.tv .chatfilters{padding-top:12px}
+  html.tv .chatfilter{font-size:14px;padding:9px 15px}
+  /* профиль */
+  .profcard{
+    display:flex; align-items:center; gap:14px; padding:16px;
+    background:#101821; border:1px solid var(--line); border-radius:16px; margin-bottom:12px;
+  }
+  .profavatar{
+    width:58px; height:58px; flex:0 0 auto; border-radius:50%;
+    display:grid; place-items:center; font-size:22px; font-weight:700;
+    color:#08111c; background:linear-gradient(160deg,#8ee0b0,#4c9aff);
+  }
+  .profmain{min-width:0}
+  .profname{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .profsub{font-size:12.5px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .homeempty{
     display:flex; flex-direction:column; align-items:center; gap:12px;
     text-align:center; color:var(--mute); padding:56px 26px; font-size:13.5px; line-height:1.5;
@@ -1137,6 +1172,13 @@
         </section>
         <!-- 2 · Чаты -->
         <section id="chatsView" class="homepage active">
+          <div class="chatfilters" id="chatFilters" role="tablist" aria-label="Фильтры чатов">
+            <button type="button" class="chatfilter on" data-filter="all" role="tab" aria-selected="true">Все</button>
+            <button type="button" class="chatfilter" data-filter="cloud" role="tab" aria-selected="false">Облако</button>
+            <button type="button" class="chatfilter" data-filter="assist" role="tab" aria-selected="false">Помощники</button>
+            <button type="button" class="chatfilter" data-filter="phone" role="tab" aria-selected="false">На телефоне</button>
+            <button type="button" class="chatfilter" data-filter="lan" role="tab" aria-selected="false">Локальный чат</button>
+          </div>
           <div class="homelist" id="homeChatList"></div>
         </section>
         <!-- 3 · Облако -->
@@ -1210,17 +1252,13 @@
       <svg class="tabicon" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l2-3.2A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
       <span class="tablabel">Чаты</span>
     </button>
-    <button class="tabitem" type="button" role="tab" data-tab="cloud" aria-selected="false" title="Облако">
-      <svg class="tabicon" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg>
-      <span class="tablabel">Облако</span>
-    </button>
-    <button class="tabitem" type="button" role="tab" data-tab="assist" aria-selected="false" title="Помощники">
-      <svg class="tabicon" viewBox="0 0 24 24"><rect x="5" y="7" width="14" height="12" rx="3"/><path d="M9 3v4M15 3v4M9.5 12h.01M14.5 12h.01M9.5 16h5"/></svg>
-      <span class="tablabel">Помощники</span>
-    </button>
     <button class="tabitem" type="button" role="tab" data-tab="settings" aria-selected="false" title="Настройки">
       <svg class="tabicon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       <span class="tablabel">Настройки</span>
+    </button>
+    <button class="tabitem" type="button" role="tab" data-tab="profile" aria-selected="false" title="Профиль">
+      <svg class="tabicon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+      <span class="tablabel">Профиль</span>
     </button>
   </nav>
 
@@ -1613,6 +1651,56 @@
       <div class="hint">Телефон в этой сети не подключён.</div>
       <button class="btn pri" id="localNetConnect" style="width:100%;margin-top:16px">Подключиться к телефону</button>
       <div class="hint" style="margin-top:12px">Откроется поиск телефона в этой сети. Телефон и это устройство должны быть в одной Wi-Fi.</div>
+    </div>
+  </div>
+</div>
+
+<!-- профиль -->
+<div id="profileScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="profClose" aria-label="Закрыть профиль" title="Закрыть">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Профиль</div>
+  </div>
+  <div class="setbody">
+    <div class="profcard">
+      <div class="profavatar" id="profAvatar">?</div>
+      <div class="profmain">
+        <div class="profname" id="profName">Пользователь</div>
+        <div class="profsub" id="profSub">CleanLink</div>
+      </div>
+    </div>
+    <button class="setrow" id="profRename" type="button">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+      </div>
+      <div class="setmain"><b>Имя в чатах</b><span id="profNameHint">Как вас видят другие</span></div>
+      <div class="setarrow">›</div>
+    </button>
+    <div class="setrow" id="profRoleRow">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><path d="M12 3l8 4v6c0 4.5-3.4 7.4-8 8-4.6-.6-8-3.5-8-8V7z"/><path d="M9 12l2 2 4-4"/></svg>
+      </div>
+      <div class="setmain"><b>Роль</b><span id="profRole">Локальный пользователь</span></div>
+    </div>
+    <div class="setrow" id="profDeviceRow">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+      </div>
+      <div class="setmain"><b>Устройство</b><span id="profDevice">—</span></div>
+    </div>
+    <div class="setrow" id="profServerRow">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+      </div>
+      <div class="setmain"><b>Подключение</b><span id="profServer">—</span></div>
+    </div>
+    <div class="setrow" id="profVersionRow">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
+      </div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.0 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -3241,7 +3329,7 @@ function positionPhoneStatus(){
     }
     return null;
   }
-  if (body.classList.contains("settings-open")) ref = lastVisible(".sethead .ibtn");
+  if (body.classList.contains("settings-open")) ref = lastVisible(".sethead .hbtns .ibtn");
   else if (body.classList.contains("in-chat")) ref = lastVisible("#chatHeader .hbtns .ibtn");
   else ref = lastVisible(".homehead .hbtns .ibtn");
   if (ref) {
@@ -3252,9 +3340,14 @@ function positionPhoneStatus(){
     syncPhoneCardPos();
     return;
   }
-  // если справа кнопок нет — центрируем по высоте шапки, отступ оставляем CSS
-  const hdr = document.querySelector(body.classList.contains("in-chat") ? "#chatHeader"
-    : body.classList.contains("settings-open") ? ".sethead" : ".homehead");
+  // если справа кнопок нет — центрируем по высоте видимой шапки
+  const sel = body.classList.contains("in-chat") ? "#chatHeader"
+    : body.classList.contains("settings-open") ? ".sethead" : ".homehead";
+  let hdr = null;
+  Array.prototype.slice.call(document.querySelectorAll(sel)).some(function(el){
+    if (el.offsetParent !== null) { hdr = el; return true; }
+    return false;
+  });
   if (!hdr) return;
   const hr = hdr.getBoundingClientRect();
   const h = el.offsetHeight || 38;
@@ -4566,8 +4659,10 @@ function renderLocalServerStatus(){
 function hideLocalPages(){
   const net = $("#localNet");
   const srv = $("#localServer");
+  const prof = $("#profileScreen");
   if (net) net.hidden = true;
   if (srv) srv.hidden = true;
+  if (prof) prof.hidden = true;
 }
 function openLocalNet(){
   const page = $("#localNet");
@@ -4632,6 +4727,68 @@ function closeSettings(keepView){
   // крестик: возвращаемся во вкладку, откуда открыли настройки
   if (VIEW === "chat") return;
   showHomeTab(isHomeTab(SETTINGS_PREV) ? SETTINGS_PREV : "chats", false);
+}
+/* ---------- профиль ---------- */
+let PROFILE_PREV = "chats";
+function profileRoleText(){
+  const acc = (S.info && S.info.account) || CLOUD.account || null;
+  if (acc && acc.role === "admin") return "Администратор облака";
+  if (acc) return "Пользователь облака";
+  if (isServerApp()) return "Сервер телефона";
+  return "Локальный пользователь";
+}
+function renderProfile(){
+  const acc = (S.info && S.info.account) || CLOUD.account || null;
+  const name = S.name || (acc && acc.name) || "Пользователь";
+  if ($("#profAvatar")) $("#profAvatar").textContent = initials(name);
+  if ($("#profName")) $("#profName").textContent = name;
+  if ($("#profSub")) $("#profSub").textContent = acc ? ("@" + (acc.login || acc.name || "")) : "локальный профиль";
+  if ($("#profNameHint")) $("#profNameHint").textContent = "Сейчас: " + name;
+  if ($("#profRole")) $("#profRole").textContent = profileRoleText();
+  if ($("#profDevice")) $("#profDevice").textContent = [DEVINFO, S.id].filter(Boolean).join(" · ");
+  let srv = "Не подключено";
+  if (isCloudView() || isCloudHost()) {
+    srv = "Облако · " + (CLOUD.base || "").replace(/^https?:\/\//, "");
+  } else if (S.info) {
+    srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
+  }
+  if ($("#profServer")) $("#profServer").textContent = srv;
+  if ($("#profVersion")) $("#profVersion").textContent = "5.0 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+}
+function openProfile(){
+  const sc = $("#profileScreen");
+  if (!sc) return;
+  const wasOpen = !sc.hidden;
+  if (!wasOpen) {
+    PROFILE_PREV = isHomeTab(VIEW) ? VIEW : "chats";
+    if (isHomeTab(VIEW)) navPush({ type: "tab", tab: VIEW });
+  }
+  $("#settingsScreen").hidden = true;
+  hideLocalPages();
+  sc.hidden = false;
+  document.body.classList.add("settings-open");
+  renderProfile();
+  positionPhoneStatus();
+  syncTabBar();
+}
+function closeProfile(){
+  const sc = $("#profileScreen");
+  if (sc) sc.hidden = true;
+  document.body.classList.remove("settings-open");
+  syncTabBar();
+  if (VIEW === "chat") return;
+  showHomeTab(isHomeTab(PROFILE_PREV) ? PROFILE_PREV : "chats", false);
+}
+async function renameProfile(){
+  const acc = (S.info && S.info.account) || CLOUD.account || null;
+  const name = await uiPrompt("Имя в чатах", S.name || (acc && acc.name) || "", "как вас видят другие");
+  if (name == null || !name.trim()) return;
+  S.name = name.trim().slice(0, 40);
+  LS.set("lc.name", S.name);
+  try { if (NATIVE && window.Native && Native.setDeviceName) Native.setDeviceName(S.name); } catch(e){}
+  renderProfile();
+  updateHeader();
+  toast("Имя сохранено");
 }
 function openSettingsSystem(){
   $("#settingsScreen").hidden = false;
@@ -4917,6 +5074,8 @@ function isCloudHost(){
 }
 let MODE = isCloudHost() ? "cloud" : "local";
 if (MODE === "cloud") document.body.classList.add("cloudmode");
+let CHAT_FILTER = LS.get("lc.chat.filter", "all") || "all";
+const LAN = { chats: [], loading: false, lastOk: 0 };
 const CLOUD = {
   base: LS.get("lc.cloud.url", "https://chat.l-chat.ru"),
   token: LS.get("lc.cloud.token", "") || SS.get("lc.cloud.token", "") || AUTH_TOKEN || "",
@@ -4996,8 +5155,10 @@ function updateHeader(){
 /* ---------- навигация: главная и чат ---------- */
 function syncTabBar(){
   const sc = $("#settingsScreen");
+  const prof = $("#profileScreen");
   const settingsOpen = !!(sc && !sc.hidden);
-  const active = settingsOpen ? "settings" : (VIEW === "chat" ? "" : VIEW);
+  const profileOpen = !!(prof && !prof.hidden);
+  const active = settingsOpen ? "settings" : (profileOpen ? "profile" : (VIEW === "chat" ? "" : VIEW));
   document.querySelectorAll("#tabBar .tabitem").forEach((b) => {
     const on = b.dataset.tab === active;
     b.classList.toggle("on", on);
@@ -5033,6 +5194,7 @@ function selectHomePage(tab, animate){
   });
   if (tab === "news") ensureNews();
   else if (tab === "notes") loadNotes();
+  else if (tab === "chats") refreshChatsHome();
   else if (tab === "cloud") { if (CLOUD.token) loadCloudChats(); else renderHomeCloud(); }
   else if (tab === "assist") renderHomeAssist();
 }
@@ -5085,6 +5247,7 @@ function showChatView(animate){
 
 /* возврат к списку: чат слайдом уезжает вправо */
 function showHomeTab(tab, animate){
+  if (tab === "cloud" || tab === "assist") { setChatFilter(tab); tab = "chats"; }
   chatAnimSeq++;
   if (!isHomeTab(tab)) tab = "chats";
   if (SEL.on) selExit();
@@ -5120,10 +5283,25 @@ function showHomeTab(tab, animate){
 
 function setView(v){
   if (v === "chat") { showChatView(true); return; }
+  if (v === "cloud" || v === "assist") { setChatFilter(v); v = "chats"; }
   if (isHomeTab(v)) { showHomeTab(v, true); return; }
 }
 
 function switchTab(tab){
+  const prof = $("#profileScreen");
+  if (prof && !prof.hidden) {
+    prof.hidden = true;
+    document.body.classList.remove("settings-open");
+  }
+  if (tab === "profile") {
+    if (!prof || prof.hidden) openProfile();
+    return;
+  }
+  if (tab === "cloud" || tab === "assist") {
+    setChatFilter(tab);
+    showHomeTab("chats", true);
+    return;
+  }
   if (tab === "settings") {
     if ($("#settingsScreen").hidden) openSettings();
     return;
@@ -5237,33 +5415,140 @@ function homeEmpty(title, text, btnText, onClick){
   return box;
 }
 
+/* Единый список чатов: телефон, облако, помощники, локальная сеть. */
+function allChatItems(){
+  const items = [];
+  function add(src, c, mode){ if (c) items.push({ src: src, c: c, mode: mode }); }
+  (C.list || []).forEach(c => {
+    if (isOpenCodeChat(c)) add("assist", c, "local");
+    else if (c.type === "lan") add("lan", c, "local");
+    else add("phone", c, "local");
+  });
+  (CLOUD.chats || []).forEach(c => add(isOpenCodeChat(c) ? "assist" : "cloud", c, "cloud"));
+  (LAN.chats || []).forEach(c => add("lan", c, "lan"));
+  const seen = {};
+  return items.filter(x => {
+    const k = x.src + ":" + x.c.id;
+    if (seen[k]) return false;
+    seen[k] = 1;
+    return true;
+  });
+}
+function chatFilterLabel(f){
+  return f === "cloud" ? "Облако" : f === "assist" ? "Помощники" :
+    f === "phone" ? "На телефоне" : f === "lan" ? "Локальный чат" : "Все";
+}
+function setChatFilter(f){
+  CHAT_FILTER = f || "all";
+  LS.set("lc.chat.filter", CHAT_FILTER);
+  document.querySelectorAll("#chatFilters .chatfilter").forEach(b => {
+    const on = b.dataset.filter === CHAT_FILTER;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  renderHomeChats();
+  updateHomeHead();
+}
+async function refreshChatsHome(){
+  if (isCloudView() || isCloudHost()) {
+    await loadCloudChats();
+  } else {
+    await loadLanChats();
+    if (CLOUD.token) await loadCloudChats();
+  }
+  renderHomeChats();
+  updateHomeHead();
+}
+/* Вход в локальный чат по сети: пароль проверяется на телефоне-сервере. */
+async function joinLanChat(c){
+  if (!c) return;
+  let password = "";
+  if (c.locked) {
+    password = await uiPrompt("Пароль чата «" + (c.name || "Локальный чат") + "»", "", "пароль");
+    if (password == null) return;
+  }
+  try {
+    const r = await fetchWithTimeout(API + "/api/lan/join", {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
+      body: JSON.stringify({ id: c.id, password: password })
+    }, 5000);
+    let j = {};
+    try { j = await r.json(); } catch(e){}
+    if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+    if (isServerApp() || (S.info && S.info.approved === true)) {
+      await loadChats();
+      MODE = "local";
+      document.body.classList.remove("cloudmode");
+      openChat(c.id);
+      return;
+    }
+    if (j.token) {
+      const url = API.replace(/\/+$/, "") + "/?token=" + encodeURIComponent(j.token) +
+        "&chat=" + encodeURIComponent(c.id);
+      location.href = url;
+      return;
+    }
+    throw new Error("нет доступа");
+  } catch(e) { toast(e.message || "Не удалось войти в чат"); }
+}
 function renderHomeChats(){
   const box = $("#homeChatList");
   if (!box) return;
-  const items = (C.list || []).filter(c => !isOpenCodeChat(c));
+  const all = allChatItems();
+  const items = all.filter(x => CHAT_FILTER === "all" || x.src === CHAT_FILTER);
+  items.sort((a, b) => {
+    const x = Math.max(a.c.last || 0, a.c.created || 0);
+    const y = Math.max(b.c.last || 0, b.c.created || 0);
+    return y - x;
+  });
   box.innerHTML = "";
   if (!items.length){
-    if (isCloudHost()) {
-      box.appendChild(homeEmpty("Локальные чаты", "Они хранятся на телефоне. Здесь, в облаке, доступны облачные чаты.", "Открыть облако", function(){ showHomeTab("cloud"); }));
+    const cloudSide = isCloudView() || isCloudHost();
+    if (cloudSide && (CHAT_FILTER === "phone" || CHAT_FILTER === "lan")) {
+      box.appendChild(homeEmpty(
+        CHAT_FILTER === "lan" ? "Локальные чаты — в сети" : "Чаты на телефоне",
+        "Они доступны, когда открыта страница телефона в этой сети. Нажмите «Подключиться» — откроется телефон.",
+        "Подключиться к телефону",
+        function(){ connectPhoneInline(); }
+      ));
       return;
     }
-    box.appendChild(homeEmpty("Пока нет чатов", "Создайте первый чат — он сохранится на этом устройстве", "Создать чат", function(){ newChat(); }));
+    if (CHAT_FILTER === "cloud") {
+      box.appendChild(homeEmpty("Облачных чатов нет", "Создайте чат в облаке — он будет доступен на всех устройствах.", "Создать облачный", function(){ newChat("cloud"); }));
+    } else if (CHAT_FILTER === "assist") {
+      box.appendChild(homeEmpty("Помощников нет", "OpenCode и Система появятся, когда облако их отдаст. Создавать помощников нельзя.", "Войти в облако", function(){ openCloudSheet(); }));
+    } else if (CHAT_FILTER === "phone") {
+      box.appendChild(homeEmpty("На телефоне пусто", "Создайте чат на телефоне — его увидят ваши доверенные устройства.", "Создать на телефоне", function(){ newChat("phone"); }));
+    } else if (CHAT_FILTER === "lan") {
+      box.appendChild(homeEmpty("Локальных чатов нет", "Создайте чат для всех в этой сети — с паролем или без.", "Создать локальный", function(){ newChat("lan"); }));
+    } else {
+      box.appendChild(homeEmpty("Пока нет чатов", "Все чаты — телефон, облако, помощники и локальная сеть — будут здесь.", "Создать чат", function(){ newChat(); }));
+    }
     return;
   }
-  items.forEach((c) => {
-    const on = MODE === "local" && c.id === C.id;
-    box.appendChild(homeCard({
+  items.forEach((x) => {
+    const c = x.c, src = x.src;
+    const srcText = src === "phone" ? "на телефоне" : src === "cloud" ? "облако" :
+      src === "assist" ? "помощник" : "локальный чат";
+    const sub = (c.count ? (c.count + " " + plural(c.count, "сообщение", "сообщения", "сообщений")) : "пусто") +
+      " · " + srcText + ((src === "lan" && c.locked) ? " · пароль" : "");
+    const on = (x.mode === "local" && MODE === "local" && c.id === C.id) ||
+      (x.mode === "cloud" && MODE === "cloud" && c.id === C.id);
+    const card = homeCard({
       name: c.name || "Чат",
-      sub: c.count ? (c.count + " " + plural(c.count, "сообщение", "сообщения", "сообщений")) : "пусто",
+      sub: sub,
       time: homeTime(c.last),
-      count: c.count || 0,
       on: on,
       onClick: function(){
+        if (src === "lan") { joinLanChat(c); return; }
+        if (x.mode === "cloud") { openCloudChat(c.id); return; }
         MODE = "local";
         document.body.classList.remove("cloudmode");
         openChat(c.id);
       }
-    }));
+    });
+    box.appendChild(card);
   });
 }
 
@@ -5364,12 +5649,14 @@ function updateHomeHead(){
   if (!titleEl || !acts) return;
   const tab = VIEW === "chat" ? CHAT_ORIGIN : VIEW;
   const titles = { news: "Новости", notes: "Заметки", chats: "Чаты", cloud: "Облако", assist: "Помощники" };
-  const localChats = (C.list || []).filter(c => !isOpenCodeChat(c)).length;
+  const items = allChatItems();
+  const visible = items.filter(x => CHAT_FILTER === "all" || x.src === CHAT_FILTER);
   const cloudName = CLOUD.account ? (CLOUD.account.name || ("@" + CLOUD.account.login)) : "облако";
   const subs = {
     news: "MBNP",
     notes: N.meta.length ? ("на устройстве: " + N.meta.length) : "пока пусто",
-    chats: isCloudHost() ? "локальные — на телефоне" : (localChats ? (localChats + " " + plural(localChats, "чат", "чата", "чатов")) : "пока нет чатов"),
+    chats: (CHAT_FILTER !== "all" ? chatFilterLabel(CHAT_FILTER) + " · " : "") +
+      (visible.length ? (visible.length + " " + plural(visible.length, "чат", "чата", "чатов")) : "пока нет чатов"),
     cloud: CLOUD.token ? (cloudName + " · подключено") : "не выполнен вход",
     assist: "OpenCode и Система"
   };
@@ -5413,6 +5700,23 @@ async function loadChats(){
     renderHomeLists();
     updateHeader();
   } catch(e) { /* нет связи — оставляем прежний список */ }
+}
+/* Локальные чаты, открытые для всех в этой сети. Без подтверждения устройства. */
+async function loadLanChats(){
+  if (isCloudView() || isCloudHost() || !API) { LAN.chats = []; return; }
+  if (LAN.loading) return;
+  LAN.loading = true;
+  try {
+    const r = await fetchWithTimeout(API + "/api/lan/chats", { cache: "no-store" }, 4000);
+    if (!r.ok) throw new Error("lan " + r.status);
+    const j = await r.json();
+    LAN.chats = Array.isArray(j.chats) ? j.chats : [];
+    LAN.lastOk = Date.now();
+  } catch(e) {
+    if (!LAN.lastOk) LAN.chats = [];
+  } finally {
+    LAN.loading = false;
+  }
 }
 
 /* ---------- OpenCode/Система: отдельный блок в шторке ---------- */
@@ -5537,22 +5841,42 @@ async function openChat(id){
   if (!(S.info && S.info.cloud)) renderCloudChats();
 }
 
-async function newChat(){
-  if (isCloudView() || isCloudHost()) { return newCloudChat(); }
+async function newChat(preset){
+  if (isCloudView() || isCloudHost()) return newCloudChat();
+  let type = preset;
+  if (!type) {
+    type = await uiChoice("Какой чат создать", [
+      { id: "phone", label: "На телефоне (локальный)" },
+      { id: "lan", label: "Локальный чат (для всех в сети)" },
+      { id: "cloud", label: "Облачный (на сервере)" }
+    ]);
+  }
+  if (!type) return;
+  if (type === "cloud") { newCloudChat(); return; }
+  const isLan = type === "lan";
+  const name = await uiPrompt(isLan ? "Новый локальный чат" : "Новый чат на телефоне", "", "например: Работа");
+  if (name == null) return;
+  const password = await uiPrompt("Пароль (необязательно)", "", "оставьте пустым — без пароля");
+  if (password == null) return;
   MODE = "local";
   document.body.classList.remove("cloudmode");
-  const name = await uiPrompt("Новый чат", "", "например: Работа");
-  if (name == null) return;
   try {
     const c = await localApi("/api/chats", {
       method: "POST",
       headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
-      body: JSON.stringify({ name: (name || "").trim() || "Новый чат" })
+      body: JSON.stringify({
+        name: (name || "").trim() || (isLan ? "Локальный чат" : "Новый чат"),
+        type: isLan ? "lan" : "local",
+        password: (password || "").trim()
+      })
     });
     await loadChats();
+    if (isLan) await loadLanChats();
+    setChatFilter(isLan ? "lan" : "phone");
+    renderHomeChats();
     await openChat(c.id);
     closeDrawer();
-    toast("Чат создан");
+    toast(isLan ? "Локальный чат создан" : "Чат создан");
   } catch(e) { toast(e.message || "Не получилось"); }
 }
 
@@ -6430,6 +6754,24 @@ $("#dNotes").addEventListener("click", () => { setView("notes"); closeDrawer(); 
 $("#dNews").addEventListener("click", () => { openNews(); closeDrawer(); });
 $("#newsOpenExt").addEventListener("click", () => goUrl(NEWS_URL));
 
+/* фильтры чатов */
+document.querySelectorAll("#chatFilters .chatfilter").forEach((b) => {
+  b.addEventListener("click", () => setChatFilter(b.dataset.filter));
+});
+setChatFilter(CHAT_FILTER);
+
+/* локальные чаты в сети обновляем, пока открыт список чатов */
+setInterval(function(){
+  if (VIEW !== "chats" || isCloudView() || LAN.loading) return;
+  loadLanChats().then(function(){
+    if (VIEW === "chats") { renderHomeChats(); updateHomeHead(); }
+  });
+}, 20000);
+
+/* профиль */
+$("#profClose").addEventListener("click", () => closeProfile());
+$("#profRename").addEventListener("click", renameProfile);
+
 /* нижнее меню: клики и навигация с пульта/клавиатуры */
 document.querySelectorAll("#tabBar .tabitem").forEach((b) => {
   b.addEventListener("click", () => switchTab(b.dataset.tab));
@@ -6718,7 +7060,7 @@ async function startApp(){
   updateLocalItem();
   showEmpty(true);
   autosize(); updateSend();
-  setView(isCloudHost() ? "cloud" : "chats");
+  setView("chats");
   await loadInfo();
   await loadChats();
   if (!(S.info && S.info.cloud)) {
@@ -6829,6 +7171,7 @@ function appBack(){
     else closeSettings();
     return true;
   }
+  if ($("#profileScreen") && !$("#profileScreen").hidden) { closeProfile(); return true; }
   if (VIEW === "chat") { showHomeTab(CHAT_ORIGIN || "chats", true); return true; }
   if (isHomeTab(VIEW)) {
     const st = navPop();

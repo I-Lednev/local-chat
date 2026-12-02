@@ -639,6 +639,8 @@ class Store:
                         "last": last,
                         "count": len(msgs),
                         "kind": c.get("kind", ""),
+                        "type": c.get("type", ""),
+                        "locked": bool(c.get("password_hash")),
                     }
                 )
             out.sort(key=lambda x: -(x["last"] or x["created"]))
@@ -651,20 +653,54 @@ class Store:
                     return dict(c)
         return None
 
-    def add_chat(self, name, owner="", kind=""):
+    def add_chat(self, name, owner="", kind="", chat_type="", password=""):
         with self.cond:
+            ctype = str(chat_type or "").strip()[:10]
+            if ctype not in ("local", "lan"):
+                ctype = "local"
+            pwd = str(password or "").strip()
             chat = {
                 "id": "c" + uuid.uuid4().hex[:10],
                 "name": (str(name or "").strip() or "Новый чат")[:60],
                 "created": int(time.time() * 1000),
                 "owner": owner or "",
                 "kind": (str(kind or "").strip())[:20],
+                "type": ctype,
+                "password_hash": hash_password(pwd) if pwd else "",
             }
             self.chats.append(chat)
             self.epoch += 1
             self._save_locked()
             self.cond.notify_all()
             return dict(chat)
+
+    def lan_chat_list(self):
+        with self.cond:
+            out = []
+            for c in self.chats:
+                if c.get("type") != "lan":
+                    continue
+                msgs = [m for m in self.messages if m.get("chat") == c["id"]]
+                out.append({
+                    "id": c["id"],
+                    "name": c.get("name", "Локальный чат"),
+                    "created": int(c.get("created", 0)),
+                    "last": max([int(m.get("ts", 0)) for m in msgs], default=0),
+                    "count": len(msgs),
+                    "type": "lan",
+                    "locked": bool(c.get("password_hash")),
+                })
+            out.sort(key=lambda x: -(x["last"] or x["created"]))
+            return out
+
+    def check_chat_password(self, cid, password=""):
+        with self.cond:
+            for c in self.chats:
+                if c["id"] != cid or c.get("type") != "lan":
+                    continue
+                stored = c.get("password_hash", "")
+                return True if not stored else verify_password(str(password or ""), stored)
+        return False
 
     def rename_chat(self, cid, name, owner=""):
         with self.cond:
@@ -1313,6 +1349,11 @@ class Handler(BaseHTTPRequestHandler):
             self.account = acc
             return self._json({"account": Accounts.public(acc), "auth": True})
 
+        if path == "/api/lan/chats":
+            if CFG.get("auth"):
+                return self._err(404, "не найдено")
+            return self._json({"chats": STORE.lan_chat_list()})
+
         if path == "/api/admin/invites":
             if not getattr(self, "account", None) or self.account.get("role") != "admin":
                 return self._err(403, "только для администратора")
@@ -1642,6 +1683,22 @@ class Handler(BaseHTTPRequestHandler):
         if self._auth_guard(path, "POST") == "deny":
             return
 
+        if path == "/api/lan/join":
+            if CFG.get("auth"):
+                return self._err(404, "не найдено")
+            data = self._read_json(64 * 1024) or {}
+            cid = str(data.get("id") or "").strip()
+            pwd = str(data.get("password") or "")
+            if not cid:
+                return self._err(400, "не указан чат")
+            if not STORE.check_chat_password(cid, pwd):
+                return self._err(403, "неверный пароль")
+            tok = STORE.ensure_token(cid, "")
+            chat = STORE.get_chat(cid, "")
+            if not tok or not chat:
+                return self._err(404, "чат не найден")
+            return self._json({"token": tok, "chat": {"id": cid, "name": chat.get("name", "Локальный чат")}})
+
         if path == "/api/auth/login":
             ip = self._client_addr()
             with LOGIN_LOCK:
@@ -1840,7 +1897,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 return self._err(400, "плохой JSON")
             chat = STORE.add_chat(
-                data.get("name"), self._account_id(), str(data.get("kind") or "")[:20]
+                data.get("name"), self._account_id(), str(data.get("kind") or "")[:20],
+                str(data.get("type") or "")[:10], str(data.get("password") or "")
             )
             print("[%s] новый чат: %s" % (time.strftime("%H:%M"), chat["name"]))
             return self._json(chat)

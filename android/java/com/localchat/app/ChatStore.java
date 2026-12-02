@@ -10,6 +10,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -25,6 +27,7 @@ public class ChatStore {
     private static final String TAG = "ChatStore";
     private static final int MAX_TEXT = 20000;
     private static final int MAX_MESSAGES = 5000;
+    private static final char[] HEX = "0123456789abcdef".toCharArray();
 
     private final File file;
     private final List<JSONObject> chats = new ArrayList<JSONObject>();
@@ -50,9 +53,38 @@ public class ChatStore {
             c.put("id", id);
             c.put("name", name);
             c.put("created", System.currentTimeMillis());
+            c.put("type", "local");
         } catch (Exception ignored) {
         }
         return c;
+    }
+
+    /** Тип чата: всё, что не "lan", считается локальным (в т.ч. старые чаты). */
+    private static String chatType(JSONObject c) {
+        return "lan".equals(c.optString("type", "local")) ? "lan" : "local";
+    }
+
+    private static boolean chatLocked(JSONObject c) {
+        return c.optString("pass_hash", "").length() > 0;
+    }
+
+    private static String hex(byte[] data) {
+        char[] out = new char[data.length * 2];
+        for (int i = 0; i < data.length; i++) {
+            int v = data[i] & 0xff;
+            out[i * 2] = HEX[v >>> 4];
+            out[i * 2 + 1] = HEX[v & 0x0f];
+        }
+        return new String(out);
+    }
+
+    private static String sha256Hex(String text) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return hex(md.digest(text.getBytes("UTF-8")));
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private void load() {
@@ -281,9 +313,20 @@ public class ChatStore {
     }
 
     public JSONArray chatListJson() {
+        return chatListJson(false);
+    }
+
+    /** Только LAN-чаты; поля те же, что у chatListJson. */
+    public JSONArray lanChatListJson() {
+        return chatListJson(true);
+    }
+
+    private JSONArray chatListJson(boolean lanOnly) {
         synchronized (lock) {
             List<JSONObject> out = new ArrayList<JSONObject>();
             for (JSONObject c : chats) {
+                String type = chatType(c);
+                if (lanOnly && !"lan".equals(type)) continue;
                 String cid = c.optString("id");
                 long last = 0;
                 int count = 0;
@@ -300,6 +343,8 @@ public class ChatStore {
                     o.put("created", c.optLong("created", 0));
                     o.put("last", last);
                     o.put("count", count);
+                    o.put("type", type);
+                    o.put("locked", chatLocked(c));
                     out.add(o);
                 } catch (Exception ignored) {
                 }
@@ -318,15 +363,54 @@ public class ChatStore {
     }
 
     public JSONObject addChat(String name) {
+        return addChat(name, "local", "");
+    }
+
+    /**
+     * Новый чат. type — "local" или "lan" (иначе local). Если задан пароль,
+     * сохраняются только соль и SHA-256(salt + ":" + password), не сам пароль.
+     */
+    public JSONObject addChat(String name, String type, String password) {
         synchronized (lock) {
-            JSONObject c = makeChat("c" + UUID.randomUUID().toString().replace("-", "").substring(0, 10),
-                    trim(name, 60).length() == 0 ? "Новый чат" : trim(name, 60));
+            String t = "lan".equals(type) ? "lan" : "local";
+            String n = trim(name, 60);
+            if (n.length() == 0) n = "Новый чат";
+            JSONObject c = makeChat("c" + UUID.randomUUID().toString().replace("-", "").substring(0, 10), n);
+            try {
+                c.put("type", t);
+                if (password != null && password.length() > 0) {
+                    byte[] saltBytes = new byte[16];
+                    new SecureRandom().nextBytes(saltBytes);
+                    String salt = hex(saltBytes);
+                    c.put("pass_salt", salt);
+                    c.put("pass_hash", sha256Hex(salt + ":" + password));
+                }
+            } catch (Exception ignored) {
+            }
             chats.add(c);
             epoch += 1;
             writeLocked();
             lock.notifyAll();
             return c;
         }
+    }
+
+    /**
+     * Проверка пароля LAN-чата. Незапертый чат пускает без пароля,
+     * для несуществующего или не-LAN чата — всегда false.
+     */
+    public boolean checkChatPassword(String id, String password) {
+        synchronized (lock) {
+            for (JSONObject c : chats) {
+                if (id == null || !id.equals(c.optString("id"))) continue;
+                if (!"lan".equals(chatType(c))) return false;
+                String hash = c.optString("pass_hash", "");
+                if (hash.length() == 0) return true;
+                String salt = c.optString("pass_salt", "");
+                return hash.equals(sha256Hex(salt + ":" + (password == null ? "" : password)));
+            }
+        }
+        return false;
     }
 
     public JSONObject renameChat(String id, String name) {
