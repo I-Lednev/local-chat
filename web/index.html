@@ -543,6 +543,15 @@
   .guestrow .gd{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .guestrow .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
   .dcloudname{font-size:11px;color:var(--mute);padding:0 16px 7px}
+  /* устройства в облаке */
+  .devrow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:#0e151e;border-radius:12px;padding:10px 12px;margin:8px 0}
+  .devmain{flex:1;min-width:0}
+  .devname{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:600}
+  .devcur{font-size:10.5px;color:#8ec2ff;border:1px solid #2b3b4f;background:#12202f;border-radius:99px;padding:1px 7px;font-weight:500}
+  .devmeta{font-size:11.5px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .devrev{flex:0 0 auto;border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer}
+  .devrev:hover{background:#34181d}
+  #devAll{width:100%}
   body.cloudmode #dNotes, body.cloudmode #notesBtns, body.cloudmode #dNews {display:none !important}
   body.cloudmode #dCloudChats .chatrow{background:rgba(76,154,255,.05)}
   body.cloudmode #dCloudChats .chatrow.on{background:rgba(76,154,255,.14)}
@@ -596,6 +605,7 @@
       <input class="inp" id="authLogin" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
       <input class="inp" id="authPass" type="password" placeholder="Пароль" autocomplete="current-password">
       <label class="chk"><input type="checkbox" id="authRemember" checked> Запомнить меня</label>
+      <label class="chk"><input type="checkbox" id="authStay" checked> Оставаться в облаке без телефона</label>
       <button class="btn pri" id="authDoLogin">Войти</button>
       <div class="authalt"><button id="authToRegister">У меня есть приглашение</button></div>
       <div class="authalt" style="margin-top:4px"><button id="authLocal">Подключиться к телефону в сети</button></div>
@@ -738,6 +748,10 @@
         <span>Выйти из облака</span>
       </button>
     </div>
+    <button class="ditem" id="dDevices" hidden>
+      <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+      <span>Устройства</span>
+    </button>
     <div id="dOpenCodeBox" hidden>
       <div class="dsep"></div>
       <div class="dlabel"><span>Помощник</span></div>
@@ -956,8 +970,21 @@
     <input class="inp" id="cloudLogin" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
     <input class="inp" id="cloudPass" type="password" placeholder="Пароль" autocomplete="current-password">
     <label class="chk"><input type="checkbox" id="cloudRemember" checked> Запомнить меня</label>
+    <label class="chk"><input type="checkbox" id="cloudStay" checked> Оставаться в облаке без телефона</label>
     <div class="row"><button class="btn pri" id="cloudDoLogin" style="flex:1">Войти в облако</button></div>
     <div class="authErr" id="cloudErr"></div>
+  </div>
+</div>
+
+<!-- устройства в облаке -->
+<div class="sheet-wrap" id="devicesSheet" hidden>
+  <div class="scrim" data-close="1"></div>
+  <div class="sheet">
+    <h3>Устройства в облаке <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <div class="hint">Эти устройства могут входить в облако без пароля.</div>
+    <div id="devList"></div>
+    <div class="authErr" id="devErr"></div>
+    <div class="row"><button class="btn danger" id="devAll" style="flex:1">Отключить все устройства</button></div>
   </div>
 </div>
 
@@ -1312,11 +1339,24 @@ const INVITE_CODE = (function(){
   } catch(e){ return ""; }
 })();
 
+/* «оставаться в облаке без телефона»: флаг ?stay=1|0 (l-chat.ru передаёт его вместе с auth) */
+(function takeStayFromUrl(){
+  try {
+    const s = location.search || "";
+    if (/[?&]stay=1(?:&|$)/.test(s)) LS.set("lc.cloud.stay", "1");
+    else if (/[?&]stay=0(?:&|$)/.test(s)) LS.set("lc.cloud.stay", "0");
+  } catch(e){}
+})();
+function stayOn(){ return LS.get("lc.cloud.stay", "1") !== "0"; }
+function setStay(v){ LS.set("lc.cloud.stay", v ? "1" : "0"); }
+
 /* сессия, переданная со страницы l-chat.ru: /?auth=ТОКЕН */
-const AUTH_TOKEN = (function(){
+let AUTH_FROM_URL = false;
+let AUTH_TOKEN = (function(){
   try {
     const m = location.search.match(/[?&]auth=([^&]+)/);
     if (m) {
+      AUTH_FROM_URL = true;
       const remembered = /[?&]remember=0/.test(location.search) ? false
         : (/[?&]remember=1/.test(location.search) ? true
           : (LS.get("lc.remember.auth", "1") !== "0"));
@@ -1367,6 +1407,7 @@ function showAuth(mode){
   $("#authRegBox").hidden = !reg;
   $("#authLogin").value = LS.get("lc.cloud.login", "");
   $("#authRemember").checked = LS.get("lc.remember.auth", "1") !== "0";
+  $("#authStay").checked = stayOn();
   if (INVITE_CODE) $("#authInvite").value = INVITE_CODE;
   authError("");
   $("#authScreen").hidden = false;
@@ -1387,6 +1428,129 @@ function saveCloudToken(t, remember){
   if (remember) { LS.set("lc.cloud.token", t); SS.del("lc.cloud.token"); LS.set("lc.remember.cloud", "1"); }
   else { SS.set("lc.cloud.token", t); LS.del("lc.cloud.token"); LS.set("lc.remember.cloud", "0"); }
 }
+
+/* --- доверенные устройства и автовход в облако --- */
+const DEVICE_KEY = "lc.cloud.device";
+let deviceLoginAttempted = false;
+
+function getCloudDevice(){
+  try {
+    const d = JSON.parse(LS.get(DEVICE_KEY, "null"));
+    return (d && d.id && d.token) ? d : null;
+  } catch(e){ return null; }
+}
+function setCloudDevice(d){
+  try { if (d) LS.set(DEVICE_KEY, JSON.stringify(d)); else LS.del(DEVICE_KEY); } catch(e){}
+}
+function rememberAuth(){ return LS.get("lc.remember.auth", "1") !== "0"; }
+function rememberCloud(){ return LS.get("lc.remember.cloud", "1") !== "0"; }
+function isCloudApp(){ return !!(S.info && S.info.cloud); }
+/* База для /api/devices: в облачном приложении — свой origin, в локальном UI — выбранное облако. */
+function cloudDeviceBase(){
+  if (isCloudApp()) return String(API || location.origin || CLOUD.base || "").replace(/\/+$/, "");
+  const host = String(location.hostname || "");
+  const local = /^(127\.|localhost$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || /\.local$/i.test(host);
+  if (!local && location.origin) return String(location.origin).replace(/\/+$/, "");
+  return String(CLOUD.base || "").replace(/\/+$/, "");
+}
+function nativeSetCloudSession(token, account){
+  try {
+    if (NATIVE && window.Native && Native.setCloudSession) {
+      Native.setCloudSession(token || "", JSON.stringify(account || null));
+    }
+  } catch(e){}
+}
+function nativeClearCloudSession(){
+  try { if (NATIVE && window.Native && Native.clearCloudSession) Native.clearCloudSession(); } catch(e){}
+}
+/* fetch с таймаутом: не подвешиваем локальный чат, если облако недоступно */
+async function fetchWithTimeout(url, opts, ms){
+  if (!window.AbortController) return fetch(url, opts);
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, ms || 5000);
+  try {
+    return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+  } finally {
+    clearTimeout(tm);
+  }
+}
+
+/* Регистрирует устройство в облаке и ротирует его токен.
+   kind: "auth" — сессия облачного приложения, "cloud" — отдельный облачный вход. */
+async function enrollCloudDevice(sessionToken, kind){
+  if (!sessionToken) return null;
+  const old = getCloudDevice();
+  const body = { name: S.name || "Браузер", info: DEVINFO || "" };
+  if (old && old.id) body.id = old.id;
+  let r;
+  try {
+    r = await fetchWithTimeout(cloudDeviceBase() + "/api/devices", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Authorization": "Bearer " + sessionToken
+      },
+      body: JSON.stringify(body)
+    }, 6000);
+  } catch(e){ return null; }
+  if (r.status === 404) return null; // старая версия облака — тихо пропускаем
+  if (!r.ok) return null;
+  let j = {};
+  try { j = await r.json(); } catch(e){ return null; }
+  if (!j || !j.device || !j.token) return null;
+  const rec = { id: j.device.id, token: j.token, name: j.device.name || body.name };
+  setCloudDevice(rec);
+  const sess = j.session || "";
+  const use = kind || (isCloudApp() ? "auth" : "cloud");
+  if (sess) {
+    if (use === "auth") {
+      saveAuthToken(sess, rememberAuth());
+      AUTH_TOKEN = sess;
+      if (isCloudApp()) nativeSetCloudSession(sess, CLOUD.account);
+    } else {
+      saveCloudToken(sess, rememberCloud());
+      CLOUD.token = sess;
+      nativeSetCloudSession(sess, CLOUD.account);
+      if (isCloudApp()) { saveAuthToken(sess, rememberAuth()); AUTH_TOKEN = sess; }
+    }
+  }
+  return rec;
+}
+
+/* Автовход по сохранённому доверенному устройству. Одна попытка за загрузку. */
+async function tryDeviceLogin(){
+  if (deviceLoginAttempted) return false;
+  deviceLoginAttempted = true;
+  if (CLOUD.token || AUTH_TOKEN) return false;
+  const d = getCloudDevice();
+  if (!d) return false;
+  try {
+    const r = await fetchWithTimeout(cloudDeviceBase() + "/api/auth/device-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ id: d.id, token: d.token })
+    }, 4000);
+    if (r.status === 401) { setCloudDevice(null); return false; }
+    if (!r.ok) return false;
+    let j = {};
+    try { j = await r.json(); } catch(e){ return false; }
+    if (!j || !j.token) return false;
+    const sess = j.token;
+    CLOUD.token = sess;
+    CLOUD.account = j.account || CLOUD.account || null;
+    saveCloudToken(sess, rememberCloud());
+    if (CLOUD.account) LS.set("lc.cloud.account", JSON.stringify(CLOUD.account));
+    // В облачном приложении это основная сессия; в локальном — только облачная.
+    const sameCloud = (API || "").replace(/\/+$/, "") === CLOUD.base.replace(/\/+$/, "")
+      || (!API && (location.origin || "").replace(/\/+$/, "") === CLOUD.base.replace(/\/+$/, ""));
+    if (isCloudApp() || sameCloud) {
+      saveAuthToken(sess, rememberAuth());
+      AUTH_TOKEN = sess;
+    }
+    nativeSetCloudSession(sess, CLOUD.account);
+    return true;
+  } catch(e){ return false; }
+}
 async function doLogin(){
   if (authBusy) return;
   const login = ($("#authLogin").value || "").trim();
@@ -1405,8 +1569,18 @@ async function doLogin(){
       authError(msg);
       return;
     }
-    try { const j = await r.json(); if (j && j.token) saveAuthToken(j.token, !!($("#authRemember") && $("#authRemember").checked)); } catch(e){}
+    let session = "";
+    try {
+      const j = await r.json();
+      if (j && j.token) {
+        session = j.token;
+        saveAuthToken(j.token, !!($("#authRemember") && $("#authRemember").checked));
+      }
+    } catch(e){}
     LS.set("lc.cloud.login", login);
+    if (session && $("#authStay") && $("#authStay").checked) {
+      LS.set("lc.device.enrollPending", "1");
+    }
     location.reload();
   } catch(e) {
     authError("Нет связи с сервером");
@@ -1448,6 +1622,8 @@ async function doLogout(){
   try { sessionStorage.removeItem("lc.token"); } catch(e){}
   try { LS.del("lc.auth.token"); } catch(e){}
   try { SS.del("lc.auth.token"); } catch(e){}
+  setCloudDevice(null);
+  nativeClearCloudSession();
   location.href = location.pathname;
 }
 async function doChangePassword(){
@@ -1495,6 +1671,11 @@ function showApprovalWait(){
         if (w) w.classList.remove("on");
         S.last = 0; S.epoch = 0; S.seen.clear();
         pollNow();
+        // после одобрения пробуем снова забрать облачную сессию с телефона
+        try {
+          cloudPullTried = false;
+          pullCloudFromPhone().then(() => { if (CLOUD.token) { loadCloudInfo(); loadCloudChats(); } });
+        } catch(e){}
       }
     } catch(e){}
   }, 2000);
@@ -2608,6 +2789,7 @@ function renderInfo(){
   });
   if (info.approved === false) showApprovalWait();
   updateLocalItem();
+  updateDevicesBtn();
 }
 async function loadInfo(){
   if (NATIVE && !API) return;
@@ -2688,6 +2870,8 @@ function closeSheets(){
   $("#syncSheet").hidden = true;
   $("#shareSheet").hidden = true;
   $("#attachSheet").hidden = true;
+  $("#cloudSheet").hidden = true;
+  $("#devicesSheet").hidden = true;
 }
 
 /* адрес, по которому телефон (или ПК) виден в локальной сети */
@@ -3158,6 +3342,7 @@ function openCloudSheet(){
   $("#cloudUrl").value = CLOUD.base;
   $("#cloudLogin").value = LS.get("lc.cloud.login", "");
   $("#cloudRemember").checked = LS.get("lc.remember.cloud", "1") !== "0";
+  $("#cloudStay").checked = stayOn();
   setTimeout(() => { try { $("#cloudLogin").focus(); } catch(e){} }, 60);
 }
 function cloudNeedLogin(){
@@ -3168,6 +3353,8 @@ function cloudNeedLogin(){
   SS.del("lc.cloud.token");
   LS.del("lc.cloud.account");
   LS.del("lc.cloud.chats");
+  nativeClearCloudSession();
+  $("#devicesSheet").hidden = true;
   renderCloudChats();
   openCloudSheet();
   toast("Войдите в облако заново");
@@ -3194,6 +3381,11 @@ async function cloudLoginSubmit(){
     saveCloudToken(CLOUD.token, !!($("#cloudRemember") && $("#cloudRemember").checked));
     LS.set("lc.cloud.account", JSON.stringify(CLOUD.account || null));
     LS.set("lc.cloud.login", login);
+    nativeSetCloudSession(CLOUD.token, CLOUD.account);
+    if ($("#cloudStay") && $("#cloudStay").checked) {
+      try { await enrollCloudDevice(CLOUD.token, "cloud"); } catch(e){}
+    }
+    updateDevicesBtn();
     $("#cloudSheet").hidden = true;
     await loadCloudInfo();
     await loadCloudChats();
@@ -3211,6 +3403,8 @@ async function loadCloudInfo(){
       CLOUD.account = CLOUD.info.account;
       LS.set("lc.cloud.account", JSON.stringify(CLOUD.account));
     }
+    nativeSetCloudSession(CLOUD.token, CLOUD.account);
+    updateDevicesBtn();
   } catch(e){}
 }
 async function loadCloudChats(){
@@ -3234,6 +3428,7 @@ function renderCloudChats(){
     ? (CLOUD.account ? (CLOUD.account.name + " · @" + CLOUD.account.login) : "облако")
     : "вход по логину";
   $("#dCloudOut").hidden = !logged;
+  updateDevicesBtn();
   box.innerHTML = "";
   renderOpenCodeBlock(logged ? (CLOUD.chats || []) : [], "cloud");
   if (!logged) {
@@ -3300,6 +3495,9 @@ function cloudLogout(){
   SS.del("lc.cloud.token");
   LS.del("lc.cloud.account");
   LS.del("lc.cloud.chats");
+  setCloudDevice(null);
+  nativeClearCloudSession();
+  $("#devicesSheet").hidden = true;
   MODE = "local";
   document.body.classList.remove("cloudmode");
   renderCloudChats();
@@ -3309,6 +3507,190 @@ function cloudLogout(){
 $("#cloudDoLogin").addEventListener("click", cloudLoginSubmit);
 $("#cloudPass").addEventListener("keydown", (e) => { if (e.key === "Enter") cloudLoginSubmit(); });
 $("#dCloudOut").addEventListener("click", cloudLogout);
+
+/* ======================= устройства в облаке ======================= */
+function updateDevicesBtn(){
+  const el = $("#dDevices");
+  if (!el) return;
+  const byCloud = !!(CLOUD.token && CLOUD.account);
+  const byApp = !!(isCloudApp() && AUTH_TOKEN);
+  el.hidden = !(byCloud || byApp);
+}
+function devicesRequest(path, opts){
+  // в облачном приложении основная сессия — AUTH_TOKEN (localApi), иначе — CLOUD.token
+  return isCloudApp() ? localApi(path, opts) : cloudApi(path, opts);
+}
+function fmtDevDate(v){
+  if (!v) return "—";
+  try {
+    let d;
+    if (typeof v === "number") d = new Date(v < 1e12 ? v * 1000 : v);
+    else d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    return d.toLocaleString("ru-RU");
+  } catch(e){ return String(v); }
+}
+function openDevicesSheet(){
+  $("#devicesSheet").hidden = false;
+  const err = $("#devErr");
+  if (err) err.textContent = "";
+  loadDevices();
+}
+function renderDevices(list){
+  const box = $("#devList");
+  if (!box) return;
+  box.innerHTML = "";
+  const cur = getCloudDevice();
+  if (!list.length) {
+    box.innerHTML = '<div class="hint" style="padding:4px 0 8px">Доверенных устройств пока нет.</div>';
+    return;
+  }
+  list.forEach(d => {
+    const isCur = !!d.current || !!(cur && d.id === cur.id);
+    const row = document.createElement("div");
+    row.className = "devrow";
+    const main = document.createElement("div");
+    main.className = "devmain";
+    const nm = document.createElement("div");
+    nm.className = "devname";
+    const title = document.createElement("span");
+    title.textContent = d.name || "Устройство";
+    nm.appendChild(title);
+    if (isCur) {
+      const b = document.createElement("span");
+      b.className = "devcur";
+      b.textContent = "это устройство";
+      nm.appendChild(b);
+    }
+    const meta = document.createElement("div");
+    meta.className = "devmeta";
+    meta.textContent = [d.info || "", d.last ? ("вход: " + fmtDevDate(d.last)) : ""]
+      .filter(Boolean).join(" · ") || "—";
+    main.appendChild(nm);
+    main.appendChild(meta);
+    const btn = document.createElement("button");
+    btn.className = "devrev";
+    btn.textContent = "Отключить";
+    btn.addEventListener("click", () => revokeDevice(d.id, isCur));
+    row.appendChild(main);
+    row.appendChild(btn);
+    box.appendChild(row);
+  });
+}
+async function loadDevices(){
+  const box = $("#devList");
+  const err = $("#devErr");
+  if (!box) return;
+  if (err) err.textContent = "";
+  box.innerHTML = '<div class="hint" style="padding:4px 0 8px">Загружаю…</div>';
+  let j;
+  try {
+    j = await devicesRequest("/api/devices");
+  } catch(e) {
+    const msg = e && e.message ? e.message : "Не удалось загрузить устройства";
+    if (/нужен вход/i.test(msg)) {
+      // 401: сессия истекла — requestJson уже показал вход
+      $("#devicesSheet").hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = "";
+    if (err) err.textContent = msg;
+    return;
+  }
+  renderDevices((j && j.devices) || []);
+}
+function clearCloudSessionLocal(){
+  CLOUD.token = ""; CLOUD.account = null; CLOUD.info = null; CLOUD.chats = [];
+  AUTH_TOKEN = "";
+  LS.del("lc.cloud.token"); SS.del("lc.cloud.token");
+  LS.del("lc.auth.token"); SS.del("lc.auth.token");
+  LS.del("lc.cloud.account"); LS.del("lc.cloud.chats");
+  nativeClearCloudSession();
+  if (isCloudApp()) S.running = false;
+  MODE = "local";
+  document.body.classList.remove("cloudmode");
+  renderCloudChats();
+}
+async function revokeDevice(id, isCurrent){
+  if (!id) return;
+  if (!await uiConfirm("Отключить это устройство? Оно больше не сможет входить в облако без пароля.", "Отключить")) return;
+  try {
+    await devicesRequest("/api/devices/" + encodeURIComponent(id), { method: "DELETE" });
+  } catch(e) {
+    const msg = e && e.message ? e.message : "Не удалось";
+    if (/нужен вход/i.test(msg)) { $("#devicesSheet").hidden = true; return; }
+    const err = $("#devErr");
+    if (err) err.textContent = msg;
+    return;
+  }
+  const cur = getCloudDevice();
+  if (isCurrent || (cur && cur.id === id)) {
+    setCloudDevice(null);
+    clearCloudSessionLocal();
+    $("#devicesSheet").hidden = true;
+    toast("Устройство отключено");
+    if (isCloudApp()) showAuth("login");
+    else openCloudSheet();
+  } else {
+    toast("Устройство отключено");
+    await loadDevices();
+  }
+}
+async function revokeAll(){
+  if (!CLOUD.token && !AUTH_TOKEN) { openCloudSheet(); return; }
+  if (!await uiConfirm("Отключить все устройства, кроме этого?", "Отключить")) return;
+  const keep = (getCloudDevice() || {}).id || "";
+  try {
+    await devicesRequest("/api/devices?keep=" + encodeURIComponent(keep), { method: "DELETE" });
+  } catch(e) {
+    const msg = e && e.message ? e.message : "Не удалось";
+    if (/нужен вход/i.test(msg)) { $("#devicesSheet").hidden = true; return; }
+    const err = $("#devErr");
+    if (err) err.textContent = msg;
+    return;
+  }
+  toast("Остальные устройства отключены");
+  await loadDevices();
+}
+$("#dDevices").addEventListener("click", () => { closeDrawer(); openDevicesSheet(); });
+$("#devAll").addEventListener("click", revokeAll);
+function syncStayBoxes(from){
+  const v = !!from.checked;
+  setStay(v);
+  const other = $(from.id === "cloudStay" ? "#authStay" : "#cloudStay");
+  if (other) other.checked = v;
+}
+["#cloudStay", "#authStay"].forEach((sel) => {
+  const el = $(sel);
+  if (el) el.addEventListener("change", () => syncStayBoxes(el));
+});
+
+/* Облачная сессия, выданная телефоном: GET {API}/api/cloud-session */
+let cloudPullTried = false;
+async function pullCloudFromPhone(){
+  if (cloudPullTried) return;
+  cloudPullTried = true;
+  const info = S.info;
+  if (!info || info.cloud) return;
+  if (!(info.host_os === "android" || info.role === "phone")) return;
+  if (CLOUD.token) return;
+  try {
+    const r = await fetch(API + "/api/cloud-session", { headers: headers(), cache: "no-store" });
+    if (!r.ok) return; // 403/404 — старый APK или доступ не одобрен
+    let j = {};
+    try { j = await r.json(); } catch(e){ return; }
+    if (!j || !j.token) return;
+    CLOUD.token = j.token;
+    CLOUD.account = j.account || CLOUD.account || null;
+    saveCloudToken(j.token, rememberCloud());
+    if (CLOUD.account) LS.set("lc.cloud.account", JSON.stringify(CLOUD.account));
+    nativeSetCloudSession(j.token, CLOUD.account);
+    if (stayOn() && !getCloudDevice()) {
+      try { await enrollCloudDevice(j.token, "cloud"); } catch(e){}
+    }
+  } catch(e){}
+}
 
 /* ============================ события ============================ */
 $("#btnSend").addEventListener("click", sendText);
@@ -3822,8 +4204,15 @@ async function startApp(){
   await loadInfo();
   await loadChats();
   if (!(S.info && S.info.cloud)) {
+    if (CLOUD.token) nativeSetCloudSession(CLOUD.token, CLOUD.account);
+    await pullCloudFromPhone();
     renderCloudChats();
-    if (CLOUD.token) { loadCloudInfo(); loadCloudChats(); }
+    if (CLOUD.token) { await loadCloudInfo(); await loadCloudChats(); }
+  }
+  if (AUTH_TOKEN && stayOn() && !getCloudDevice()
+      && (AUTH_FROM_URL || LS.get("lc.device.enrollPending") === "1")) {
+    try { await enrollCloudDevice(AUTH_TOKEN, "auth"); } catch(e){}
+    LS.del("lc.device.enrollPending");
   }
   loadNotes();
   refreshAppVer();
@@ -3853,6 +4242,10 @@ async function startApp(){
 }
 async function boot(){
   if (TOKEN) { startApp(); return; }
+  if (!AUTH_TOKEN && !CLOUD.token) {
+    const ok = await tryDeviceLogin();
+    if (ok) { startApp(); return; }
+  }
   try {
     const r = await fetch(API + "/api/auth/me", { headers: headers(), cache: "no-store" });
     if (r.ok) {
@@ -3897,6 +4290,7 @@ window.onAndroidBack = function(){
   if ($("#drawer").classList.contains("on")) { closeDrawer(); return true; }
   if (!$("#connInfo").hidden) { $("#connInfo").hidden = true; return true; }
   if (!$("#editor").hidden) { closeEditor(); return true; }
+  if (!$("#cloudSheet").hidden || !$("#devicesSheet").hidden) { closeSheets(); return true; }
   if (!$("#syncSheet").hidden || !$("#sheet").hidden || !$("#qrModal").hidden || !$("#tvModal").hidden || !$("#prompt").hidden || !$("#choice").hidden) { closeSheets(); $("#prompt").hidden = true; $("#choice").hidden = true; return true; }
   if (VIEW !== "chat") { setView("chat"); return true; }
   return false;

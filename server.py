@@ -174,6 +174,7 @@ class Accounts:
         self.accounts = []
         self.invites = []
         self.sessions = {}
+        self.devices = []
         self._load()
 
     def _load(self):
@@ -183,6 +184,7 @@ class Accounts:
             self.accounts = data.get("accounts", []) or []
             self.invites = data.get("invites", []) or []
             self.sessions = data.get("sessions", {}) or {}
+            self.devices = data.get("devices", []) or []
         except FileNotFoundError:
             pass
         except Exception as exc:  # noqa: BLE001
@@ -194,6 +196,7 @@ class Accounts:
             "accounts": self.accounts,
             "invites": self.invites,
             "sessions": self.sessions,
+            "devices": self.devices,
         }
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -219,6 +222,18 @@ class Accounts:
             "login": acc.get("login"),
             "name": acc.get("name") or acc.get("login"),
             "role": acc.get("role", "user"),
+        }
+
+    @staticmethod
+    def public_device(dev):
+        if not dev:
+            return None
+        return {
+            "id": dev.get("id"),
+            "name": dev.get("name", ""),
+            "info": dev.get("info", ""),
+            "created": int(dev.get("created", 0)),
+            "last": int(dev.get("last", 0)),
         }
 
     def has_accounts(self):
@@ -280,16 +295,34 @@ class Accounts:
             self._save()
             return acc
 
-    def new_session(self, aid):
+    def new_session(self, aid, device=""):
         token = secrets.token_urlsafe(32)
         with self.lock:
             self.sessions[_token_key(token)] = {
                 "account": aid,
                 "created": int(time.time()),
+                "device": str(device or ""),
             }
             self._prune()
             self._save()
         return token
+
+    def session_detail(self, token):
+        """Сессия вместе с привязкой к устройству: {account, device}."""
+        if not token:
+            return None
+        with self.lock:
+            sess = self.sessions.get(_token_key(token))
+            if not sess:
+                return None
+            if time.time() - int(sess.get("created", 0)) > SESSION_TTL:
+                self.sessions.pop(_token_key(token), None)
+                self._save()
+                return None
+            acc = self.by_id(sess.get("account"))
+            if not acc or acc.get("disabled"):
+                return None
+            return {"account": acc, "device": str(sess.get("device", "") or "")}
 
     def session(self, token):
         if not token:
@@ -313,6 +346,121 @@ class Accounts:
         with self.lock:
             if self.sessions.pop(_token_key(token), None) is not None:
                 self._save()
+
+    # --- доверенные устройства ----------------------------------------
+
+    def _find_device_locked(self, aid, device_id):
+        if not device_id:
+            return None
+        for dev in self.devices:
+            if dev.get("id") == device_id and dev.get("account") == aid:
+                return dev
+        return None
+
+    def _new_device_id(self):
+        existing = {d.get("id") for d in self.devices}
+        while True:
+            did = "d" + secrets.token_hex(6)
+            if did not in existing:
+                return did
+
+    def create_or_update_device(self, aid, device_id, name, info):
+        """Создаёт или обновляет устройство и ротирует его токен.
+
+        Возвращает (device, plaintextToken); в записи хранится только hash.
+        """
+        name = str(name or "").strip()[:40]
+        info = str(info or "").strip()[:120]
+        token = secrets.token_urlsafe(32)
+        now = int(time.time())
+        with self.lock:
+            dev = self._find_device_locked(aid, device_id)
+            if dev is not None:
+                if name:
+                    dev["name"] = name
+                if info:
+                    dev["info"] = info
+                dev["last"] = now
+                dev["hash"] = _token_key(token)
+            else:
+                dev = {
+                    "id": self._new_device_id(),
+                    "account": aid,
+                    "name": name or "Устройство",
+                    "info": info,
+                    "created": now,
+                    "last": now,
+                    "hash": _token_key(token),
+                }
+                self.devices.append(dev)
+            self._save()
+            return dict(dev), token
+
+    def device_login(self, device_id, token):
+        """Проверяет токен устройства и возвращает его аккаунт."""
+        if not device_id or not token:
+            return None
+        key = _token_key(token)
+        now = int(time.time())
+        with self.lock:
+            dev = None
+            for item in self.devices:
+                if item.get("id") == device_id:
+                    dev = item
+                    break
+            if not dev:
+                return None
+            if not secrets.compare_digest(str(dev.get("hash", "")), key):
+                return None
+            acc = self.by_id(dev.get("account"))
+            if not acc or acc.get("disabled"):
+                return None
+            dev["last"] = now
+            self._save()
+            return acc
+
+    def list_devices(self, aid):
+        with self.lock:
+            out = [
+                self.public_device(dev)
+                for dev in self.devices
+                if dev.get("account") == aid
+            ]
+        out.sort(key=lambda d: -int(d.get("last", 0)))
+        return out
+
+    def revoke_device(self, aid, device_id):
+        with self.lock:
+            dev = self._find_device_locked(aid, device_id)
+            if dev is None:
+                return False
+            self.devices.remove(dev)
+            for key in list(self.sessions.keys()):
+                if self.sessions[key].get("device") == device_id:
+                    self.sessions.pop(key, None)
+            self._save()
+            return True
+
+    def revoke_all_devices(self, aid, keep_id=""):
+        with self.lock:
+            keep = self._find_device_locked(aid, keep_id)
+            keep_id = keep.get("id") if keep else ""
+            removed = []
+            for dev in list(self.devices):
+                if dev.get("account") != aid:
+                    continue
+                if keep_id and dev.get("id") == keep_id:
+                    continue
+                removed.append(dev.get("id"))
+                self.devices.remove(dev)
+            if not removed:
+                return 0
+            drop = set(removed)
+            for key in list(self.sessions.keys()):
+                if self.sessions[key].get("device") in drop:
+                    self.sessions.pop(key, None)
+            self._save()
+            return len(removed)
 
     def create_invite(self, by_id, note=""):
         code = secrets.token_urlsafe(12)
@@ -904,20 +1052,33 @@ class Handler(BaseHTTPRequestHandler):
             return raw[7:].strip()
         return ""
 
-    def _current_account(self):
-        if not CFG.get("auth") or ACCOUNTS is None:
-            return None
+    def _auth_tokens(self):
         tokens = [self._bearer_token()]
         try:
             tokens.append((parse_qs(urlsplit(self.path).query).get("atoken") or [""])[0])
         except Exception:  # noqa: BLE001
             pass
         tokens.append(self._cookie_token())
-        for token in tokens:
-            if token:
-                acc = ACCOUNTS.session(token)
-                if acc:
-                    return acc
+        return [token for token in tokens if token]
+
+    def _current_account(self):
+        if not CFG.get("auth") or ACCOUNTS is None:
+            return None
+        for token in self._auth_tokens():
+            acc = ACCOUNTS.session(token)
+            if acc:
+                return acc
+        return None
+
+    def _current_session(self):
+        """Текущая сессия: {token, account, device} или None."""
+        if not CFG.get("auth") or ACCOUNTS is None:
+            return None
+        for token in self._auth_tokens():
+            detail = ACCOUNTS.session_detail(token)
+            if detail:
+                return {"token": token, "account": detail["account"],
+                        "device": detail.get("device", "")}
         return None
 
     def _account_id(self):
@@ -955,8 +1116,8 @@ class Handler(BaseHTTPRequestHandler):
             ("Set-Cookie", "cl_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
         )
 
-    def _login_response(self, acc):
-        token = ACCOUNTS.new_session(acc["id"])
+    def _login_response(self, acc, device=""):
+        token = ACCOUNTS.new_session(acc["id"], device=device)
         self._set_session_cookie(token)
         return self._json({"ok": True, "token": token, "account": Accounts.public(acc)})
 
@@ -1117,6 +1278,17 @@ class Handler(BaseHTTPRequestHandler):
             if not getattr(self, "account", None) or self.account.get("role") != "admin":
                 return self._err(403, "только для администратора")
             return self._json({"accounts": ACCOUNTS.list_accounts()})
+
+        if path == "/api/devices":
+            acc = getattr(self, "account", None)
+            if not acc:
+                return self._err(401, "нужен вход")
+            cur = self._current_session()
+            current_id = cur.get("device", "") if cur else ""
+            devices = ACCOUNTS.list_devices(acc["id"])
+            for dev in devices:
+                dev["current"] = bool(current_id) and dev.get("id") == current_id
+            return self._json({"devices": devices})
 
         if path == "/api/info":
             if not self._pin_ok():
@@ -1431,6 +1603,33 @@ class Handler(BaseHTTPRequestHandler):
             self._clear_session_cookie()
             return self._json({"ok": True})
 
+        if path == "/api/auth/device-login":
+            data = self._read_json(64 * 1024) or {}
+            acc = ACCOUNTS.device_login(
+                str(data.get("id") or ""), str(data.get("token") or "")
+            )
+            if not acc:
+                return self._err(401, "устройство не авторизовано")
+            return self._login_response(acc, device=str(data.get("id") or ""))
+
+        if path == "/api/devices":
+            acc = getattr(self, "account", None)
+            if not acc:
+                return self._err(401, "нужен вход")
+            data = self._read_json(64 * 1024) or {}
+            dev, plain = ACCOUNTS.create_or_update_device(
+                acc["id"], str(data.get("id") or ""),
+                data.get("name", ""), data.get("info", ""),
+            )
+            session = ACCOUNTS.new_session(acc["id"], device=dev["id"])
+            self._set_session_cookie(session)
+            return self._json({
+                "ok": True,
+                "device": Accounts.public_device(dev),
+                "token": plain,
+                "session": session,
+            })
+
         if path == "/api/auth/password":
             acc = self._current_account()
             if not acc:
@@ -1740,11 +1939,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def _route_delete(self):
         self._extra_headers = []
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
+        qs = parse_qs(url.query)
         if self._guest_guard(path, "DELETE") == "deny":
             return
         if self._auth_guard(path, "DELETE") == "deny":
             return
+
+        if path == "/api/devices":
+            acc = getattr(self, "account", None)
+            if not acc:
+                return self._err(401, "нужен вход")
+            keep = (qs.get("keep") or [""])[0]
+            removed = ACCOUNTS.revoke_all_devices(acc["id"], keep)
+            return self._json({"ok": True, "removed": removed})
+
+        if path.startswith("/api/devices/"):
+            acc = getattr(self, "account", None)
+            if not acc:
+                return self._err(401, "нужен вход")
+            device_id = unquote(path[len("/api/devices/"):].split("/")[0])
+            if not ACCOUNTS.revoke_device(acc["id"], device_id):
+                return self._err(404, "устройство не найдено")
+            return self._json({"ok": True})
+
         if not self._pin_ok():
             return self._err(401, "нужен PIN")
 

@@ -420,6 +420,26 @@ public class ServerService extends Service implements ServerHost {
         return devices != null && devices.approve(id, allow);
     }
 
+    // ------------------------------------------------------- облачная сессия
+
+    static final String PREF_CLOUD_TOKEN = "cloud_token";
+    static final String PREF_CLOUD_ACCOUNT = "cloud_account";
+
+    @Override
+    public String cloudSessionJson() {
+        return cloudSessionJsonStatic();
+    }
+
+    @Override
+    public void setCloudSession(String token, String accountJson) {
+        setCloudSessionStatic(token, accountJson);
+    }
+
+    @Override
+    public void clearCloudSession() {
+        clearCloudSessionStatic();
+    }
+
     // статические помощники: Activity обращается к сервису
 
     static boolean isApprovedDevice(String id) {
@@ -435,6 +455,64 @@ public class ServerService extends Service implements ServerHost {
     static boolean approveDeviceStatic(String id, boolean allow) {
         ServerService s = INSTANCE;
         return s != null && s.devices != null && s.devices.approve(id, allow);
+    }
+
+    /** Сохранить облачную сессию. Пустой token или accountJson удаляет сессию. */
+    static void setCloudSessionStatic(String token, String accountJson) {
+        SharedPreferences p = AppCtx.prefs();
+        if (p == null) return;
+        if (token == null || token.length() == 0
+                || accountJson == null || accountJson.length() == 0) {
+            p.edit()
+                    .remove(PREF_CLOUD_TOKEN)
+                    .remove(PREF_CLOUD_ACCOUNT)
+                    .apply();
+            return;
+        }
+        p.edit()
+                .putString(PREF_CLOUD_TOKEN, token)
+                .putString(PREF_CLOUD_ACCOUNT, accountJson)
+                .apply();
+    }
+
+    static void clearCloudSessionStatic() {
+        SharedPreferences p = AppCtx.prefs();
+        if (p == null) return;
+        p.edit()
+                .remove(PREF_CLOUD_TOKEN)
+                .remove(PREF_CLOUD_ACCOUNT)
+                .apply();
+    }
+
+    /** {"token":"...","account":<object|null>}; токен не логируется. */
+    static String cloudSessionJsonStatic() {
+        String token = "";
+        Object account = null;
+        try {
+            SharedPreferences p = AppCtx.prefs();
+            if (p != null) {
+                token = p.getString(PREF_CLOUD_TOKEN, "");
+                if (token == null) token = "";
+                String raw = p.getString(PREF_CLOUD_ACCOUNT, "");
+                if (raw != null && raw.trim().length() > 0) {
+                    account = new org.json.JSONTokener(raw).nextValue();
+                }
+            }
+        } catch (Exception e) {
+            account = null;
+        }
+        try {
+            JSONObject o = new JSONObject();
+            o.put("token", token);
+            if (account == null || account == JSONObject.NULL) {
+                o.put("account", JSONObject.NULL);
+            } else {
+                o.put("account", account);
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"token\":\"\",\"account\":null}";
+        }
     }
 
     @Override

@@ -36,4 +36,13 @@ public interface ServerHost {
     String pendingDevicesJson();
 
     boolean approveDevice(String id, boolean allow);
+
+    // --- облачная сессия телефона: отдаётся одобренным веб-клиентам ---
+
+    /** JSON вида {"token":"...","account":<object|null>}. */
+    String cloudSessionJson();
+
+    void setCloudSession(String token, String accountJson);
+
+    void clearCloudSession();
 }

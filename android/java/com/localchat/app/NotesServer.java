@@ -100,6 +100,9 @@ public class NotesServer extends NanoHTTPD {
                 app.requestDevice(devId, clientName(s));
                 return json("{\"error\":\"approval_required\"}", Response.Status.FORBIDDEN);
             }
+            if (uri.equals("/api/cloud-session") && m == Method.GET) {
+                return json(app.cloudSessionJson(), Response.Status.OK);
+            }
             if (uri.equals("/manifest.webmanifest")) {
                 return newFixedLengthResponse(Response.Status.OK,
                         "application/manifest+json; charset=utf-8", app.phoneManifestJson());

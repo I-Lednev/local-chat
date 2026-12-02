@@ -625,6 +625,21 @@ public class MainActivity extends Activity implements ServerHost {
     }
 
     @Override
+    public String cloudSessionJson() {
+        return ServerService.cloudSessionJsonStatic();
+    }
+
+    @Override
+    public void setCloudSession(String token, String accountJson) {
+        ServerService.setCloudSessionStatic(token, accountJson);
+    }
+
+    @Override
+    public void clearCloudSession() {
+        ServerService.clearCloudSessionStatic();
+    }
+
+    @Override
     protected void onDestroy() {
         try {
             if (netCallback != null) {
@@ -1320,6 +1335,21 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public void setName(String name) {
             prefs.edit().putString("name", name == null ? "" : name).apply();
+        }
+
+        @JavascriptInterface
+        public void setCloudSession(String token, String accountJson) {
+            ServerService.setCloudSessionStatic(token, accountJson);
+        }
+
+        @JavascriptInterface
+        public void clearCloudSession() {
+            ServerService.clearCloudSessionStatic();
+        }
+
+        @JavascriptInterface
+        public String getCloudSession() {
+            return ServerService.cloudSessionJsonStatic();
         }
     }
 
