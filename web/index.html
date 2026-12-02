@@ -942,22 +942,34 @@
   }
 
   /* ---------- статус телефона / клиентов ---------- */
-  header#chatHeader, .homehead, .sethead{padding-right:52px}
-  #editor .ebar:not(.bottom){padding-right:52px}
+  /* значок стоит в одном ряду с share/QR/⋯: те же 38px, отступ 12px и зазор 6px */
+  header#chatHeader, .homehead, .sethead{padding-right:56px}
+  #editor .ebar:not(.bottom){padding-right:56px}
   @media (min-width:760px){
-    .homehead{padding-right:max(52px, calc((100vw - 744px) / 2))}
+    .homehead{padding-right:max(56px, calc((100vw - 744px) / 2))}
   }
   #phoneStatus{
-    position:fixed;top:calc(11px + env(safe-area-inset-top));right:10px;
-    width:34px;height:34px;border-radius:11px;border:1px solid var(--line);
+    position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;
+    width:38px;height:38px;border-radius:12px;border:1px solid var(--line);
     background:rgba(19,27,37,.94);color:var(--txt);padding:0;
     display:grid;place-items:center;cursor:pointer;z-index:101;
     box-shadow:0 6px 18px rgba(0,0,0,.35);backdrop-filter:blur(8px)
   }
   #phoneStatus:hover{background:#1a2431}
   #phoneStatus:active{transform:scale(.96)}
-  #phoneStatus svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #phoneStatus .ps-icon{width:21px;height:21px;object-fit:contain;display:block;pointer-events:none;opacity:.96}
+  #phoneStatus[data-state="black"] .ps-icon{opacity:.55}
+  #phoneStatus.connecting .ps-icon{animation:pspulse 1s ease-in-out infinite}
+  @keyframes pspulse{0%,100%{opacity:.95}50%{opacity:.3}}
   #phoneStatus[data-state="black"]{color:#8592a3}
+  /* на широком экране главная центрируется (744px) — индикатор должен стоять
+     вплотную к её кнопкам, а не у края окна */
+  @media (min-width:760px){
+    body:not(.in-chat):not(.settings-open):not(.authing) #phoneStatus,
+    body:not(.in-chat):not(.settings-open):not(.authing) #phoneCard{
+      right:max(12px, calc((100vw - 744px) / 2 - 44px))
+    }
+  }
   .ps-dot{
     position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;
     border:2px solid #0b0f14;background:#3a4656
@@ -1013,7 +1025,9 @@
   #phoneCard .pc-pending .btn{margin-left:auto;padding:6px 10px;font-size:12px}
   #phoneCard .pc-none{font-size:12.5px;color:var(--mute);line-height:1.45;margin-top:6px}
   html.tv #phoneStatus{width:40px;height:40px;border-radius:12px}
-  html.tv #phoneStatus svg{width:22px;height:22px}
+  html.tv #phoneStatus .ps-icon{width:23px;height:23px}
+  html.tv header#chatHeader, html.tv .homehead, html.tv .sethead{padding-right:60px}
+  html.tv #editor .ebar:not(.bottom){padding-right:60px}
   html.tv .ps-badge{min-width:18px;height:18px;line-height:18px;font-size:11.5px}
 </style>
 </head>
@@ -1739,8 +1753,8 @@
 
 <!-- статус телефона (клиент) или подключённых клиентов (сервер телефона) -->
 <button id="phoneStatus" type="button" aria-label="Статус телефона" title="Статус">
-  <svg class="ps-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg>
-  <svg class="ps-clients" viewBox="0 0 24 24" hidden><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S13.9 16 14.5 19"/><circle cx="17.5" cy="9.2" r="2.3"/><path d="M15.5 14.7c2.5-.4 4.5 1.2 5 4.3"/></svg>
+  <img class="ps-icon ps-phone" src="./assets/phone-white.png" alt="">
+  <img class="ps-icon ps-clients" src="./assets/server-white.png" alt="" hidden>
   <span class="ps-dot black" id="phoneDot"></span>
   <span class="ps-badge" id="phoneBadge" hidden>0</span>
   <span class="ps-badge pend" id="phonePending" hidden>+0</span>
@@ -2885,7 +2899,7 @@ function serverState(){
 function updatePhoneStatus(){
   const el = $("#phoneStatus");
   if (!el) return;
-  const server = isServerApp();
+  const server = isServerIndicator();
   const st = server ? serverState() : phoneState();
   el.dataset.state = st;
   const phoneIcon = el.querySelector(".ps-phone");
@@ -2896,15 +2910,25 @@ function updatePhoneStatus(){
   if (dot) dot.className = "ps-dot " + st;
   const online = server ? onlineClients().length : 0;
   const badge = $("#phoneBadge");
-  if (badge) { badge.hidden = !server; badge.textContent = String(online); }
+  if (badge) {
+    badge.hidden = !server || online <= 0;
+    badge.textContent = String(online);
+    badge.style.display = (server && online > 0) ? "" : "none";
+  }
   const pend = $("#phonePending");
-  if (pend) { pend.hidden = !(server && CLIENTS.pending > 0); pend.textContent = "+" + CLIENTS.pending; }
+  if (pend) {
+    // отдельный бейдж «+N» перегружал иконку; ожидание видно по жёлтой лампе и в карточке
+    pend.hidden = true;
+    pend.textContent = "+" + CLIENTS.pending;
+    pend.style.display = "none";
+  }
   let label;
   if (server) label = "Клиенты: " + online + " онлайн" + (CLIENTS.pending ? ", ожидают " + CLIENTS.pending : "");
   else if (isPhonePage()) label = "Телефон: " + phoneLabel(st) + (PHONE.ping != null ? ", " + PHONE.ping + " мс" : "");
   else label = "Телефон не подключён";
   el.title = label;
   el.setAttribute("aria-label", label);
+  positionPhoneStatus();
   if (PHONE.cardOpen) renderPhoneCard();
 }
 function agoText(v){
@@ -2921,23 +2945,23 @@ function agoText(v){
 function renderPhoneCard(){
   const title = $("#phoneCardTitle"), sub = $("#phoneCardSub"), body = $("#phoneCardBody"), acts = $("#phoneCardActions");
   if (!title || !body || !acts) return;
-  if (isServerApp()){
-    const online = onlineClients().length;
+  if (isServerIndicator()){
+    const onlineList = onlineClients();
+    const online = onlineList.length;
     title.textContent = "Клиенты";
     if (sub) sub.textContent = online + " онлайн" + (CLIENTS.pending ? " · " + CLIENTS.pending + " ожидают" : "");
     let html = "";
-    if (!(CLIENTS.list || []).length) {
-      html = '<div class="pc-none">Нет подключённых клиентов.</div>';
+    if (!onlineList.length) {
+      html = '<div class="pc-none">Нет подключённых клиентов. Нажмите «Подключить», чтобы открыть QR и ссылку.</div>';
     } else {
       html = '<div class="pc-list">';
-      CLIENTS.list.forEach(c => {
+      onlineList.forEach(c => {
         const p = Number(c.ping);
-        const ping = (c.online && isFinite(p)) ? (p + " мс") : "—";
-        const last = c.online ? "онлайн" : ("был " + agoText(c.last));
+        const ping = isFinite(p) ? (p + " мс") : "—";
         html += '<div class="pc-client"><span class="pc-cdot ' + clientColor(c) + '"></span>' +
           '<div class="pc-cmain"><div class="pc-cname">' + esc(c.name || "Клиент") + '</div>' +
           '<div class="pc-cinfo">' + esc(c.info || "") + '</div></div>' +
-          '<div class="pc-cmeta">' + esc(ping) + '<br>' + esc(last) + '</div></div>';
+          '<div class="pc-cmeta">' + esc(ping) + '<br>онлайн</div></div>';
       });
       html += "</div>";
     }
@@ -2960,13 +2984,15 @@ function renderPhoneCard(){
       '<div class="pc-row"><span>Пинг</span><b>' + esc(ping) + '</b></div>';
     acts.innerHTML =
       '<button type="button" class="btn" data-pc="settings">Настройки</button>' +
+      ((st === "red" || st === "black") ? '<button type="button" class="btn pri" data-pc="connectPhone">Подключиться</button>' : '') +
       '<button type="button" class="btn danger" data-pc="off">Отключиться</button>';
   } else {
     title.textContent = "Телефон не подключён";
     if (sub) sub.textContent = "";
-    body.innerHTML = '<div class="pc-none">Этот сервер работает без телефона. Откройте облако или подключитесь к телефону в локальной сети.</div>';
+    body.innerHTML = '<div class="pc-none">Этот сервер работает без телефона. Подключитесь к телефону в локальной сети — страница останется на месте.</div>' +
+      '<div class="pc-row" id="pcConnectState" hidden><span>Состояние</span><b>подключаюсь…</b></div>';
     acts.innerHTML =
-      '<a class="btn pri" href="https://l-chat.ru">Подключиться</a>' +
+      '<button type="button" class="btn pri" data-pc="connectPhone">Подключиться</button>' +
       '<a class="btn" href="https://chat.l-chat.ru">Облако</a>';
   }
 }
@@ -2985,6 +3011,107 @@ function togglePhoneCard(){ if (PHONE.cardOpen) closePhoneCard(); else openPhone
 function openSettingsLocal(){
   try { openSettings(); } catch(e){}
   try { if (typeof openLocalNet === "function") openLocalNet(); } catch(e){}
+}
+/* Куда пробовать подключаться без перехода на страницу входа. */
+function phoneConnectCandidates(){
+  const out = [];
+  function push(u){
+    u = String(u || "").trim().replace(/\/+$/, "");
+    if (!u) return;
+    if (!/^https?:\/\//i.test(u)) u = "http://" + u;
+    if (out.indexOf(u) < 0) out.push(u);
+  }
+  if (API && !/^https?:\/\/(chat\.)?l-chat\.ru/i.test(API)) push(API);
+  push(LS.get("lc.phone.base", ""));
+  if (NATIVE && window.Native) {
+    try { if (Native.localServerUrl) push(Native.localServerUrl()); } catch(e){}
+    try { if (Native.serverUrlIp) push(Native.serverUrlIp()); } catch(e){}
+  }
+  if (!NATIVE && isLocalPage()) push(origin());
+  const info = S.info || {};
+  (info.urls || []).forEach(push);
+  return out;
+}
+/* Поиск телефона в сети через ту же публичную тему, что и на l-chat.ru. */
+async function discoverPhoneBase(){
+  try {
+    const r = await fetchWithTimeout("https://ntfy.sh/lc-9f4b7c1e6a2d8f3b5c0e/json?poll=1&since=all", { cache: "no-store" }, 3500);
+    if (!r.ok) return "";
+    const text = await r.text();
+    let last = null;
+    text.split("\n").forEach(line => {
+      line = line.trim();
+      if (!line) return;
+      try {
+        const o = JSON.parse(line);
+        if (o.event === "message" && o.message) last = o;
+      } catch(e){}
+    });
+    if (!last) return "";
+    const d = JSON.parse(last.message);
+    if (!d || !d.ip) return "";
+    return "http://" + d.ip + (Number(d.port) === 80 ? "" : ":" + (d.port || 8080)) + "/";
+  } catch(e) { return ""; }
+}
+let phoneConnecting = false;
+async function connectPhoneInline(){
+  if (phoneConnecting) return;
+  const btn = document.querySelector('#phoneCardActions [data-pc="connectPhone"]');
+  const state = $("#pcConnectState");
+  const stateText = state ? state.querySelector("b") : null;
+  const ps = $("#phoneStatus");
+  const cands = phoneConnectCandidates();
+  phoneConnecting = true;
+  if (state) state.hidden = false;
+  if (btn) { btn.disabled = true; btn.textContent = "Подключаюсь…"; }
+  if (ps) ps.classList.add("connecting");
+  let last = "";
+  async function attempt(base){
+    if (stateText) stateText.textContent = "проверяю " + base.replace(/^https?:\/\//, "") + "…";
+    const r = await fetchWithTimeout(base + "/api/info", { headers: headers(), cache: "no-store" }, 3500);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    if (!(j && (j.host_os === "android" || j.role === "phone"))) throw new Error("это не телефон");
+    API = base.replace(/\/+$/, "");
+    LS.set("lc.server", API);
+    LS.set("lc.phone.base", API);
+    if (NATIVE) { try { Native.setServer(API); } catch(e){} }
+    MODE = "local";
+    document.body.classList.remove("cloudmode");
+    S.connected = true; S.fails = 0; S.last = 0; S.epoch = 0; S.seen.clear(); S.info = j;
+    hideConnectPanel();
+    closePhoneCard();
+    toast("Подключено к телефону");
+    await loadInfo();
+    await loadChats();
+    pollNow();
+    loadNotes();
+    if (VIEW === "chat" && C.id && !(C.list || []).some(c => c.id === C.id)) showHomeTab("chats", false);
+  }
+  try {
+    for (const base of cands) {
+      try { await attempt(base); return; }
+      catch(e) { last = e.message || "нет связи"; }
+    }
+    // ни один сохранённый адрес не ответил — ищем телефон в сети
+    if (stateText) stateText.textContent = "ищу телефон в сети…";
+    const found = await discoverPhoneBase();
+    if (found && cands.indexOf(found) < 0) {
+      try { await attempt(found); return; }
+      catch(e) { last = e.message || "нет связи"; }
+    }
+    if (stateText) stateText.textContent = last || "телефон не найден";
+    if (isLocalPage() && (CLOUD.token || getCloudDevice())) {
+      if (stateText) stateText.textContent = "телефон не найден — открываю облако…";
+      setTimeout(() => goCloudNow(), 400);
+      return;
+    }
+    toast("Не удалось подключиться: " + (last || "нет связи"), 3200);
+  } finally {
+    phoneConnecting = false;
+    if (btn) { btn.disabled = false; btn.textContent = "Подключиться"; }
+    if (ps) ps.classList.remove("connecting");
+  }
 }
 function clientsDelay(){ return document.visibilityState === "hidden" ? 12000 : 5000; }
 function scheduleClients(){
@@ -3019,6 +3146,47 @@ function startClientsPolling(){
   if (!isServerApp() || CLIENTS.timer || CLIENTS.loading) return;
   fetchClients();
 }
+/* Ставим индикатор ровно в ряд с крайней правой кнопкой активной шапки. */
+function positionPhoneStatus(){
+  const el = $("#phoneStatus");
+  if (!el) return;
+  const body = document.body;
+  let ref = null;
+  function lastVisible(sel){
+    const arr = Array.prototype.slice.call(document.querySelectorAll(sel));
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const r = arr[i].getBoundingClientRect();
+      if (arr[i].offsetParent !== null && r.width > 0) return arr[i];
+    }
+    return null;
+  }
+  if (body.classList.contains("settings-open")) ref = lastVisible(".sethead .ibtn");
+  else if (body.classList.contains("in-chat")) ref = lastVisible("#chatHeader .hbtns .ibtn");
+  else ref = lastVisible(".homehead .hbtns .ibtn");
+  if (ref) {
+    const r = ref.getBoundingClientRect();
+    const h = el.offsetHeight || 38;
+    el.style.top = Math.round(r.top + (r.height - h) / 2) + "px";
+    el.style.right = Math.max(8, Math.round(window.innerWidth - r.right - 6 - el.offsetWidth)) + "px";
+    syncPhoneCardPos();
+    return;
+  }
+  // если справа кнопок нет — центрируем по высоте шапки, отступ оставляем CSS
+  const hdr = document.querySelector(body.classList.contains("in-chat") ? "#chatHeader"
+    : body.classList.contains("settings-open") ? ".sethead" : ".homehead");
+  if (!hdr) return;
+  const hr = hdr.getBoundingClientRect();
+  const h = el.offsetHeight || 38;
+  el.style.top = Math.round(hr.top + (hr.height - h) / 2) + "px";
+  el.style.right = "";
+  syncPhoneCardPos();
+}
+function syncPhoneCardPos(){
+  const el = $("#phoneStatus"), card = $("#phoneCard");
+  if (!el || !card) return;
+  card.style.right = el.style.right || "";
+  card.style.top = Math.round(el.getBoundingClientRect().bottom + 6) + "px";
+}
 function initPhoneStatus(){
   const btn = $("#phoneStatus");
   if (btn) btn.addEventListener("click", (e) => { e.stopPropagation(); togglePhoneCard(); });
@@ -3034,6 +3202,7 @@ function initPhoneStatus(){
     if (a === "settings") { closePhoneCard(); openSettingsLocal(); }
     else if (a === "off") { closePhoneCard(); S.running = false; location.href = "https://l-chat.ru"; }
     else if (a === "devices") { closePhoneCard(); openSettingsDevices(); }
+    else if (a === "connectPhone") { connectPhoneInline(); }
     else if (a === "connect") {
       closePhoneCard();
       try {
@@ -3044,6 +3213,16 @@ function initPhoneStatus(){
   });
   document.addEventListener("click", () => { if (PHONE.cardOpen) closePhoneCard(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && PHONE.cardOpen) closePhoneCard(); });
+  window.addEventListener("resize", positionPhoneStatus);
+  if (window.MutationObserver) {
+    try {
+      new MutationObserver(function(){
+        positionPhoneStatus();
+        setTimeout(positionPhoneStatus, 60);
+        setTimeout(positionPhoneStatus, 380);
+      }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    } catch(e){}
+  }
   updatePhoneStatus();
 }
 function dayKey(ts){ const d = new Date(ts); return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate(); }
@@ -4116,13 +4295,22 @@ async function loadInfo(){
     S.info = await api("/api/info");
     if (S.info.account) S.account = S.info.account;
     if (S.info.cloud) document.body.classList.add("cloud");
+    else if (API && (S.info.host_os === "android" || S.info.role === "phone")) LS.set("lc.phone.base", String(API).replace(/\/+$/, ""));
     renderInfo();
     updateSettingsVisibility();
     updatePhoneStatus();
     startClientsPolling();
     startCloudHeartbeat();
     if (S.info && S.info.role === "guest") enterGuest(S.info);
-  } catch(e){}
+  } catch(e){
+    const msg = String((e && e.message) || "");
+    if (/PIN|вход|401|403/i.test(msg)) return;
+    if (isLocalPage() && (CLOUD.token || getCloudDevice())) {
+      setTimeout(() => goCloudNow(), 250);
+      return;
+    }
+    startCloudHeartbeat();
+  }
 }
 
 function enterGuest(info){
@@ -4643,10 +4831,14 @@ function navPush(st){
 }
 function navPop(){ return navHist.length ? navHist.pop() : null; }
 const C = { id: LS.get("lc.chat", "main"), name: "", list: [] };
-let MODE = "local";
+function isCloudHost(){
+  try { return /(^|\.)chat\.l-chat\.ru$/i.test(location.hostname); } catch(e){ return false; }
+}
+let MODE = isCloudHost() ? "cloud" : "local";
+if (MODE === "cloud") document.body.classList.add("cloudmode");
 const CLOUD = {
   base: LS.get("lc.cloud.url", "https://chat.l-chat.ru"),
-  token: LS.get("lc.cloud.token", "") || SS.get("lc.cloud.token", ""),
+  token: LS.get("lc.cloud.token", "") || SS.get("lc.cloud.token", "") || AUTH_TOKEN || "",
   account: (function(){ try { return JSON.parse(LS.get("lc.cloud.account", "null")); } catch(e){ return null; } })(),
   info: null,
   chats: (function(){ try { return JSON.parse(LS.get("lc.cloud.chats", "[]")); } catch(e){ return []; } })(),
@@ -5114,6 +5306,7 @@ function updateHomeHead(){
   } else if (tab === "news"){
     acts.appendChild(homeHeadBtn("hNewsExt", "Открыть в браузере", "Открыть в браузере", ICON_EXT, function(){ goUrl(NEWS_URL); }));
   }
+  positionPhoneStatus();
 }
 
 function openNews(){
@@ -5122,6 +5315,12 @@ function openNews(){
 
 async function loadChats(){
   try {
+    if (isCloudView() || isCloudHost()) {
+      await loadCloudChats();
+      renderHomeCloud();
+      updateHomeHead();
+      return;
+    }
     const r = await localApi("/api/chats");
     C.list = r.chats || [];
     renderChats();
@@ -5253,6 +5452,7 @@ async function openChat(id){
 }
 
 async function newChat(){
+  if (isCloudView() || isCloudHost()) { return newCloudChat(); }
   MODE = "local";
   document.body.classList.remove("cloudmode");
   const name = await uiPrompt("Новый чат", "", "например: Работа");
@@ -5380,8 +5580,7 @@ async function loadCloudInfo(){
   } catch(e){}
 }
 async function loadCloudChats(){
-  if (S.info && S.info.cloud) return;
-  if (!CLOUD.token) { renderCloudChats(); return; }
+  if (!CLOUD.token && !isCloudHost()) { renderCloudChats(); return; }
   try {
     const r = await cloudApi("/api/chats");
     CLOUD.chats = r.chats || [];
@@ -5557,6 +5756,11 @@ window.addEventListener("resize", closeCloudMenu);
 function isServerApp(){
   return !TV && !!NATIVE && !!S.info &&
     (S.info.host_os === "android" || S.info.role === "phone");
+}
+/* индикатор клиентов показываем на локальном сервере телефона,
+   но не в облачном режиме того же приложения */
+function isServerIndicator(){
+  return isServerApp() && !isCloudView();
 }
 function updateSettingsVisibility(){
   const el = $("#setDevices");
@@ -6428,7 +6632,7 @@ async function startApp(){
   updateLocalItem();
   showEmpty(true);
   autosize(); updateSend();
-  setView("chats");
+  setView(isCloudHost() ? "cloud" : "chats");
   await loadInfo();
   await loadChats();
   if (!(S.info && S.info.cloud)) {
