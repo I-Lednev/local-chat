@@ -168,6 +168,47 @@
   .fdl svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2}
   .thumb{display:block;max-width:100%;max-height:320px;border-radius:12px;margin:-3px -4px 2px;cursor:pointer}
 
+  /* фото/видео в ленте: оверлеи поверх медиа */
+  .thumbwrap{position:relative;display:inline-block;max-width:100%;line-height:0;border-radius:12px;overflow:hidden}
+  .thumbwrap .thumb{display:block;max-width:100%;max-height:320px;border-radius:12px;margin:0;cursor:pointer}
+  .thumbwrap video.thumb{width:100%;background:#000}
+  .msize{position:absolute;top:8px;left:8px;z-index:2;padding:3px 8px;border-radius:99px;
+         background:rgba(0,0,0,.55);color:#fff;font-size:11.5px;line-height:1.35;font-weight:600;
+         white-space:nowrap;pointer-events:none;
+         -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .mprog{display:inline-flex;align-items:center;gap:6px}
+  .mprog .sp{width:11px;height:11px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;
+             border-radius:50%;animation:mspin .8s linear infinite}
+  @keyframes mspin{to{transform:rotate(360deg)}}
+  .mdl{position:absolute;right:8px;bottom:8px;z-index:3;width:36px;height:36px;border-radius:50%;
+       display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;text-decoration:none;
+       transition:background .15s;
+       -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  .mdl:hover{background:rgba(0,0,0,.72)}
+  .mdl svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .thumbwrap.vid .mdl{bottom:44px}
+
+  /* инфо-панель в полноэкранном просмотре фото */
+  #imgInfoPanel{position:absolute;left:0;right:0;bottom:0;z-index:3;background:var(--panel);color:var(--txt);
+                border-top:1px solid var(--line);
+                border-radius:18px 18px 0 0;padding:14px 18px calc(16px + env(safe-area-inset-bottom));
+                box-shadow:0 -12px 40px rgba(0,0,0,.35);max-height:62%;overflow:auto;
+                transform:translateY(105%);transition:transform .22s ease;visibility:hidden}
+  #imgInfoPanel.on{transform:none;visibility:visible}
+  #imgInfoPanel .ihandle{width:36px;height:4px;background:#3a4656;border-radius:99px;margin:0 auto 10px}
+  #imgInfoPanel .ihead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+  #imgInfoPanel .ititle{font-weight:650;font-size:15px;color:var(--txt)}
+  #imgInfoPanel .iclose{border:0;background:rgba(255,255,255,.10);color:var(--txt);width:30px;height:30px;
+                        border-radius:50%;font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center}
+  #imgInfoPanel .iclose:hover{background:rgba(255,255,255,.18)}
+  #imgInfoPanel .irows{margin-top:6px}
+  #imgInfoPanel .irow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:7px 0;
+                      border-bottom:1px solid rgba(255,255,255,.08)}
+  #imgInfoPanel .irow:last-child{border-bottom:0}
+  #imgInfoPanel .il{font-size:12px;color:var(--mute)}
+  #imgInfoPanel .iv{font-size:13.5px;color:var(--txt);word-break:break-word;overflow-wrap:anywhere}
+  #imgView.infoOpen .hint2{opacity:0}
+
   .bubble.pending{opacity:.85}
   .pbar{height:3px;background:rgba(255,255,255,.18);border-radius:99px;margin-top:7px;overflow:hidden}
   .pbar i{display:block;height:100%;width:0;background:#9fd0ff;border-radius:99px;transition:width .15s}
@@ -430,6 +471,9 @@
                border:0;background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;text-decoration:none}
   #imgView .x2 svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #imgView #imgDl{right:62px}
+  #imgView #imgInfo{right:112px}
+  #imgView #imgInfo.on{background:rgba(255,255,255,.30)}
+  #imgView .hint2{transition:opacity .18s}
   #imgView video{max-width:100%;max-height:100%;border-radius:8px;background:#000}
   #imgView .hint2{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;
                   font-size:12px;color:#9fb0c4}
@@ -454,6 +498,9 @@
   html.tv body{font-size:17px}
   html.tv .bubble{font-size:17px}
   html.tv .fname{font-size:17px}
+  html.tv .msize{font-size:13.5px;padding:4px 10px}
+  html.tv .mdl{width:44px;height:44px}
+  html.tv .thumbwrap.vid .mdl{bottom:52px}
   html.tv .ditem{font-size:17px;padding:14px 18px}
   html.tv .dhead{font-size:20px}
   html.tv .btn{padding:14px 18px}
@@ -743,8 +790,18 @@
   <a class="x2" id="imgDl" href="#" download title="Скачать">
     <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
   </a>
+  <button class="x2" id="imgInfo" type="button" aria-label="Информация" title="Информация">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+  </button>
   <button class="x2" id="imgClose" aria-label="Закрыть">×</button>
   <div class="hint2">нажмите на фото, чтобы закрыть</div>
+  <div id="imgInfoPanel" aria-hidden="true">
+    <div class="ihandle"></div>
+    <div class="ihead"><div class="ititle">Информация</div>
+      <button class="iclose" id="imgInfoClose" type="button" aria-label="Скрыть информацию">×</button>
+    </div>
+    <div class="irows" id="imgInfoRows"></div>
+  </div>
 </div>
 
 <div class="drop" id="drop"><div>Отпустите, чтобы отправить</div></div>
@@ -2054,37 +2111,68 @@ function renderMessage(m){
     const isImg = /^image\//.test(f.mime || "") || /\.(png|jpe?g|gif|webp|avif|bmp|heic)$/i.test(nm);
     const isVid = /^video\//.test(f.mime || "") || /\.(mp4|webm|mkv|mov|3gp)$/i.test(nm);
     const isAud = /^audio\//.test(f.mime || "") || /\.(mp3|ogg|wav|m4a|aac|flac)$/i.test(nm);
-    if (isImg && f.size < 30 * 1024 * 1024) {
-      const img = document.createElement("img");
-      img.className = "thumb"; img.loading = "lazy"; img.alt = f.name || "image";
-      img.src = inlineUrl(fileUrl(m.id, f.name));
-      img.addEventListener("click", () => openImage(inlineUrl(fileUrl(m.id, f.name)), fileUrl(m.id, f.name), f.name || "image"));
-      b.appendChild(img);
-    } else if (isVid) {
-      const v = document.createElement("video");
-      v.className = "thumb"; v.controls = true; v.preload = "metadata";
-      v.src = inlineUrl(fileUrl(m.id, f.name));
-      b.appendChild(v);
-    } else if (isAud) {
-      const a = document.createElement("audio");
-      a.controls = true; a.preload = "metadata";
-      a.src = inlineUrl(fileUrl(m.id, f.name));
-      a.style.width = "100%";
-      b.appendChild(a);
+    const showMedia = (isImg && f.size < 30 * 1024 * 1024) || isVid;
+    if (showMedia) {
+      const dlUrl = fileUrl(m.id, f.name);
+      const viewUrl = inlineUrl(dlUrl);
+      const tw = document.createElement("div");
+      tw.className = "thumbwrap" + (isVid ? " vid" : "");
+      let media;
+      if (isVid) {
+        media = document.createElement("video");
+        media.className = "thumb"; media.controls = true; media.preload = "metadata";
+        media.playsInline = true;
+        media.src = viewUrl;
+      } else {
+        media = document.createElement("img");
+        media.className = "thumb"; media.loading = "lazy"; media.alt = "";
+        media.src = viewUrl;
+        media.addEventListener("click", () => openImage(viewUrl, dlUrl, f.name || "image", {
+          name: f.name || "image", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || ""
+        }));
+      }
+      tw.appendChild(media);
+      const size = document.createElement("div");
+      size.className = "msize";
+      size.textContent = fmtSize(f.size);
+      tw.appendChild(size);
+      const mdl = document.createElement("a");
+      mdl.className = "mdl"; mdl.href = dlUrl; mdl.title = "Скачать";
+      mdl.setAttribute("download", f.name || "file");
+      mdl.innerHTML = ICONS.down;
+      mdl.addEventListener("click", (e) => {
+        e.stopPropagation(); e.preventDefault();
+        if (NATIVE) Native.download(dlUrl, f.name || "file");
+        else {
+          const a = document.createElement("a");
+          a.href = dlUrl; a.download = f.name || "file";
+          document.body.appendChild(a); a.click(); a.remove();
+        }
+      });
+      tw.appendChild(mdl);
+      b.appendChild(tw);
+    } else {
+      if (isAud) {
+        const a = document.createElement("audio");
+        a.controls = true; a.preload = "metadata";
+        a.src = inlineUrl(fileUrl(m.id, f.name));
+        a.style.width = "100%";
+        b.appendChild(a);
+      }
+      const card = document.createElement("div");
+      card.className = "filecard";
+      card.innerHTML =
+        '<div class="ficon">' + (isImg ? ICONS.image : ICONS.file) + "</div>" +
+        '<div style="min-width:0;flex:1"><div class="fname">' + esc(f.name || "файл") + "</div>" +
+        '<div class="fsize">' + fmtSize(f.size) + "</div></div>";
+      const dl = document.createElement("a");
+      dl.className = "fdl"; dl.href = fileUrl(m.id, f.name); dl.title = "Скачать";
+      dl.setAttribute("download", f.name || "file");
+      dl.innerHTML = ICONS.down;
+      if (NATIVE) dl.addEventListener("click", (e) => { e.preventDefault(); Native.download(fileUrl(m.id, f.name), f.name || "file"); });
+      card.appendChild(dl);
+      b.appendChild(card);
     }
-    const card = document.createElement("div");
-    card.className = "filecard";
-    card.innerHTML =
-      '<div class="ficon">' + (isImg ? ICONS.image : ICONS.file) + "</div>" +
-      '<div style="min-width:0;flex:1"><div class="fname">' + esc(f.name || "файл") + "</div>" +
-      '<div class="fsize">' + fmtSize(f.size) + "</div></div>";
-    const dl = document.createElement("a");
-    dl.className = "fdl"; dl.href = fileUrl(m.id, f.name); dl.title = "Скачать";
-    dl.setAttribute("download", f.name || "file");
-    dl.innerHTML = ICONS.down;
-    if (NATIVE) dl.addEventListener("click", (e) => { e.preventDefault(); Native.download(fileUrl(m.id, f.name), f.name || "file"); });
-    card.appendChild(dl);
-    b.appendChild(card);
   } else {
     const t = m.text || "";
     const trimmed = t.trim();
@@ -2225,18 +2313,73 @@ function goUrl(url){
 }
 
 /* просмотр фото на весь экран (скачивание при этом остаётся) */
-function openImage(url, dlUrl, name){
+function imgDimsStr(){
+  const im = $("#imgBig");
+  const w = im.naturalWidth || 0, h = im.naturalHeight || 0;
+  return (w && h) ? w + " × " + h + " px" : "—";
+}
+function imgInfoRow(label, value, id){
+  const v = (value == null || value === "") ? "—" : String(value);
+  return '<div class="irow"><div class="il">' + esc(label) + "</div>" +
+    '<div class="iv"' + (id ? ' id="' + id + '"' : "") + ">" + esc(v) + "</div></div>";
+}
+function fmtBytes(n){
+  if (n == null || n === "" || !isFinite(Number(n))) return "—";
+  const v = Number(n);
+  return fmtSize(v) + " (" + v.toLocaleString("ru-RU") + " байт)";
+}
+function setImgInfo(info){
+  const rows = $("#imgInfoRows");
+  if (!rows) return;
+  info = info || {};
+  const name = info.name || "image";
+  const dot = name.lastIndexOf(".");
+  const ext = (dot > 0 && dot < name.length - 1) ? name.slice(dot + 1).toUpperCase() : "";
+  const fmt = [ext, info.mime || ""].filter(Boolean).join(" · ") || "—";
+  rows.innerHTML =
+    imgInfoRow("Имя", name) +
+    imgInfoRow("Формат", fmt) +
+    imgInfoRow("Размер", fmtBytes(info.size)) +
+    imgInfoRow("Разрешение", imgDimsStr(), "imgInfoRes") +
+    imgInfoRow("Дата", info.ts ? new Date(info.ts).toLocaleString("ru-RU") : "—") +
+    imgInfoRow("Отправитель", info.from || "—");
+}
+function closeImgInfo(){
+  const p = $("#imgInfoPanel"), btn = $("#imgInfo"), box = $("#imgView");
+  if (p) { p.classList.remove("on"); p.setAttribute("aria-hidden", "true"); }
+  if (btn) btn.classList.remove("on");
+  if (box) box.classList.remove("infoOpen");
+}
+function openImage(url, dlUrl, name, info){
   const box = $("#imgView");
   $("#imgBig").src = url;
   const dl = $("#imgDl");
   dl.href = dlUrl || url;
   dl.setAttribute("download", name || "image");
+  setImgInfo(info);
+  closeImgInfo();
   box.classList.add("on");
 }
 function closeImage(){
   $("#imgView").classList.remove("on");
+  closeImgInfo();
   $("#imgBig").src = "";
+  const rows = $("#imgInfoRows"); if (rows) rows.innerHTML = "";
 }
+$("#imgBig").addEventListener("load", () => {
+  const r = $("#imgInfoRes"); if (r) r.textContent = imgDimsStr();
+});
+$("#imgInfo").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const p = $("#imgInfoPanel"), btn = $("#imgInfo"), box = $("#imgView");
+  const on = !p.classList.contains("on");
+  p.classList.toggle("on", on);
+  p.setAttribute("aria-hidden", on ? "false" : "true");
+  btn.classList.toggle("on", on);
+  box.classList.toggle("infoOpen", on);
+  const r = $("#imgInfoRes"); if (r) r.textContent = imgDimsStr();
+});
+$("#imgInfoClose").addEventListener("click", closeImgInfo);
 $("#imgClose").addEventListener("click", closeImage);
 $("#imgView").addEventListener("click", (e) => {
   if (e.target.id === "imgView" || e.target.id === "imgBig") closeImage();
@@ -2257,20 +2400,52 @@ function pendingBubble(file){
   wrap.className = "msg own"; wrap.id = id;
   const col = document.createElement("div"); col.className = "col";
   const b = document.createElement("div"); b.className = "bubble solo pending";
-  b.innerHTML =
-    '<div class="filecard"><div class="ficon">' + ICONS.file + "</div>" +
-    '<div style="min-width:0;flex:1"><div class="fname">' + esc(file.name) + "</div>" +
-    '<div class="fsize">' + fmtSize(file.size) + " · отправка…</div></div></div>" +
-    '<div class="pbar"><i></i></div>';
+  const nm = (file.name || "").toLowerCase();
+  const isImg = /^image\//.test(file.type || "") || /\.(png|jpe?g|gif|webp|avif|bmp|heic)$/i.test(nm);
+  const isVid = /^video\//.test(file.type || "") || /\.(mp4|webm|mkv|mov|3gp)$/i.test(nm);
+  const isMedia = isImg || isVid;
+  let objUrl = null, prog = null;
+  if (isMedia) {
+    try { objUrl = URL.createObjectURL(file); } catch(e){ objUrl = null; }
+    const tw = document.createElement("div");
+    tw.className = "thumbwrap" + (isVid ? " vid" : "");
+    let media;
+    if (isVid) {
+      media = document.createElement("video");
+      media.className = "thumb"; media.muted = true; media.playsInline = true;
+      media.preload = "metadata"; media.src = objUrl || "";
+    } else {
+      media = document.createElement("img");
+      media.className = "thumb"; media.alt = ""; media.src = objUrl || "";
+    }
+    tw.appendChild(media);
+    prog = document.createElement("div");
+    prog.className = "msize mprog";
+    prog.innerHTML = '<span class="sp"></span><span class="pt">' + esc(fmtSize(file.size) + " · 0%") + "</span>";
+    tw.appendChild(prog);
+    b.appendChild(tw);
+  } else {
+    b.innerHTML =
+      '<div class="filecard"><div class="ficon">' + ICONS.file + "</div>" +
+      '<div style="min-width:0;flex:1"><div class="fname">' + esc(file.name) + "</div>" +
+      '<div class="fsize">' + fmtSize(file.size) + " · отправка…</div></div></div>" +
+      '<div class="pbar"><i></i></div>';
+  }
   col.appendChild(b); wrap.appendChild(col);
   addDay(now()); feed.appendChild(wrap); scrollBottom(true);
+  const revoke = () => { if (objUrl) { try { URL.revokeObjectURL(objUrl); } catch(e){} objUrl = null; } };
   return {
     set(p){
-      const i = b.querySelector(".pbar i"); if (i) i.style.width = Math.max(2, Math.min(100, p)) + "%";
-      const s = b.querySelector(".fsize"); if (s) s.textContent = fmtSize(file.size) + " · " + Math.round(p) + "%";
+      const q = Math.max(0, Math.min(100, p));
+      if (prog) {
+        const t = prog.querySelector(".pt");
+        if (t) t.textContent = fmtSize(file.size) + " · " + Math.round(q) + "%";
+      }
+      const i = b.querySelector(".pbar i"); if (i) i.style.width = Math.max(2, q) + "%";
+      const s = b.querySelector(".fsize"); if (s) s.textContent = fmtSize(file.size) + " · " + Math.round(q) + "%";
     },
-    fail(msg){ wrap.remove(); toast("Не удалось отправить «" + file.name + "»: " + msg, 4000); },
-    done(){ wrap.remove(); }
+    fail(msg){ revoke(); wrap.remove(); toast("Не удалось отправить «" + file.name + "»: " + msg, 4000); },
+    done(){ revoke(); wrap.remove(); }
   };
 }
 function upload(file){
@@ -2287,7 +2462,7 @@ function upload(file){
       else {
         let msg = "ошибка " + xhr.status;
         try { const j = JSON.parse(xhr.responseText); if (j.error) msg = j.error; } catch(e){}
-        if (xhr.status === 401) askPin();
+        if (xhr.status === 401) { if (MODE === "cloud") cloudNeedLogin(); else askPin(); }
         if (xhr.status === 403 && msg === "approval_required") showApprovalWait();
         pb.fail(msg === "approval_required" ? "ждём подтверждения" : msg);
         reject(new Error(msg));
@@ -2301,7 +2476,7 @@ let uploadQueue = Promise.resolve();
 function queueUploads(files){
   const arr = Array.from(files || []);
   if (!arr.length) return;
-  if (NATIVE && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
+  if (NATIVE && MODE !== "cloud" && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
   uploadQueue = uploadQueue.then(async () => {
     for (const f of arr) {
       try {
@@ -2321,11 +2496,11 @@ async function sendText(){
   const ta = $("#input");
   const text = ta.value.trim();
   if (!text) return;
-  if (NATIVE && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
+  if (NATIVE && MODE !== "cloud" && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
   ta.value = ""; autosize(); updateSend();
   try {
     const m = await api("/api/messages", {
-      method: "POST", headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
+      method: "POST", headers: jsonHeaders(),
       body: JSON.stringify({ text: text, chat: C.id })
     });
     renderMessage(m); scrollBottom(true);
