@@ -2008,6 +2008,15 @@ function readSharedDid(){
     return /^[A-Za-z0-9_-]{4,64}$/.test(v) ? v : "";
   } catch(e) { return ""; }
 }
+function readSharedPhone(){
+  try {
+    const m = String(document.cookie || "").match(/(?:^|;\s*)lc_phone=([^;]+)/);
+    if (!m) return "";
+    const v = decodeURIComponent(m[1] || "");
+    if (!/^[A-Za-z0-9.\-]+(:\d{1,5})?$/.test(v)) return "";
+    return "http://" + v + "/";
+  } catch(e) { return ""; }
+}
 const S = {
   id: readSharedDid() || LS.get("lc.id", "") || SS.get("lc.id", ""),
   name: LS.get("lc.name", ""),
@@ -3119,6 +3128,7 @@ async function connectPhoneInline(){
         if (stateText) stateText.textContent = "ищу телефон в сети…";
         found = await discoverPhoneBase();
       }
+      if (!found) found = readSharedPhone();
       if (found) {
         if (stateText) stateText.textContent = "подключаюсь к " + found.replace(/^https?:\/\//, "") + "…";
         const did = encodeURIComponent(S.id || "");
