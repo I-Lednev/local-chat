@@ -1456,6 +1456,7 @@
     <h3>Ожидаем подтверждения</h3>
     <p>На телефоне откройте приложение CleanLink и подтвердите, что это вы.
        Страница откроется сама.</p>
+    <button class="btn pri" id="awLan" type="button" style="margin-top:14px">Локальные чаты в сети</button>
   </div>
 </div>
 
@@ -4491,6 +4492,9 @@ function enterGuest(info){
   document.body.classList.add("guest");
   document.body.classList.remove("docked");
   $("#hdrLogo").hidden = false;
+  const aw = $("#approveWait");
+  if (aw) aw.classList.remove("on");
+  if (window.__approveTimer) { clearInterval(window.__approveTimer); window.__approveTimer = null; }
   if (info.chat) {
     C.id = info.chat.id;
     C.name = info.chat.name;
@@ -5491,6 +5495,19 @@ async function joinLanChat(c){
     }
     throw new Error("нет доступа");
   } catch(e) { toast(e.message || "Не удалось войти в чат"); }
+}
+/* Из экрана ожидания подтверждения тоже можно войти в открытый локальный чат. */
+async function openLanFromApproval(){
+  await loadLanChats();
+  if (!LAN.chats.length) { toast("В этой сети нет локальных чатов"); return; }
+  const opts = LAN.chats.map(c => ({
+    id: c.id,
+    label: (c.name || "Локальный чат") + (c.locked ? " · пароль" : "")
+  }));
+  const id = await uiChoice("Локальные чаты в сети", opts);
+  if (!id) return;
+  const c = LAN.chats.find(x => x.id === id);
+  if (c) joinLanChat(c);
 }
 function renderHomeChats(){
   const box = $("#homeChatList");
@@ -6771,6 +6788,8 @@ setInterval(function(){
 /* профиль */
 $("#profClose").addEventListener("click", () => closeProfile());
 $("#profRename").addEventListener("click", renameProfile);
+const awLanBtn = $("#awLan");
+if (awLanBtn) awLanBtn.addEventListener("click", openLanFromApproval);
 
 /* нижнее меню: клики и навигация с пульта/клавиатуры */
 document.querySelectorAll("#tabBar .tabitem").forEach((b) => {
