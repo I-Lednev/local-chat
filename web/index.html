@@ -319,7 +319,7 @@
     position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translate(-50%,14px);
     background:#1d2938;border:1px solid #2b3b4f;color:var(--txt);padding:9px 16px;border-radius:12px;
     font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.45);opacity:0;pointer-events:none;
-    transition:.22s;z-index:90;max-width:88vw;text-align:center
+    transition:.22s;z-index:120;max-width:88vw;text-align:center
   }
   .toast.on{opacity:1;transform:translate(-50%,0)}
 
@@ -360,6 +360,83 @@
   #qrcanvas{background:#fff;border-radius:14px;padding:10px;width:min(74vw,340px);height:min(74vw,340px);image-rendering:pixelated}
   .qurl{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#bcd3ee;word-break:break-all;text-align:center;max-width:320px}
 
+  /* ---------- полноэкранные настройки ---------- */
+  .setback{
+    flex:0 0 auto;width:36px;height:36px;margin-left:-6px;border:0;background:none;color:var(--txt);
+    font-size:26px;line-height:1;display:grid;place-items:center;cursor:pointer;border-radius:10px
+  }
+  .setback:hover{background:#16202c}
+  #settingsScreen{
+    position:fixed;inset:0;z-index:96;background:var(--bg);
+    display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)
+  }
+  #settingsScreen[hidden]{display:none}
+  .sethead{
+    display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:8px 12px;
+    background:rgba(11,15,20,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)
+  }
+  .settitle{
+    flex:1;min-width:0;font-size:17px;font-weight:650;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+  }
+  .setbody{
+    flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;
+    padding:12px 12px calc(22px + env(safe-area-inset-bottom))
+  }
+  .setrow{
+    display:flex;align-items:center;gap:14px;width:100%;margin:0 0 10px;padding:14px;
+    background:#101821;border:1px solid var(--line);border-radius:14px;
+    color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:background .15s
+  }
+  .setrow:hover{background:#151f2b}
+  .setrow:active{background:#182432}
+  .seticon{
+    flex:0 0 auto;width:42px;height:42px;border-radius:12px;background:#16212e;
+    display:grid;place-items:center;color:#8ec2ff
+  }
+  .seticon svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .setmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .setmain b{font-size:15.5px;font-weight:600}
+  .setmain span{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .setarrow{flex:0 0 auto;color:#5c6b7d;font-size:22px;line-height:1;padding-right:2px}
+  #setLocal{width:100%;margin-top:8px}
+
+  /* существующие шторки на весь экран */
+  .sheet-wrap.set-full{z-index:97;align-items:stretch}
+  .sheet-wrap.set-full .scrim{display:none}
+  .sheet-wrap.set-full .sheet{
+    width:100%;height:100%;max-width:none;max-height:none;overflow:auto;
+    border:0;border-radius:0;background:var(--bg);
+    padding:calc(10px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom));
+    animation:none;-webkit-overflow-scrolling:touch
+  }
+  .sheet-wrap.set-full .sheet > h3{
+    justify-content:flex-start;gap:8px;margin:0 0 12px;font-size:17px;font-weight:650
+  }
+  .sheet-wrap.set-full .sheet > h3 > .x{margin-left:auto}
+  #sheetBack{display:none}
+  .sheet-wrap.set-full #sheetBack{display:grid}
+  #tvBack{display:none}
+  .sheet-wrap.set-full #tvBack{display:grid}
+  body.settings-open .sheet-wrap:not(.set-full){z-index:99}
+
+  /* карточка устройства */
+  #deviceDetail{
+    position:fixed;inset:0;z-index:98;background:var(--bg);
+    display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)
+  }
+  #deviceDetail[hidden]{display:none}
+  .devfields{flex:1;min-height:0;overflow:auto;padding:8px 16px calc(22px + env(safe-area-inset-bottom))}
+  .devfield{display:flex;gap:14px;padding:13px 0;border-bottom:1px solid var(--line);font-size:14.5px;line-height:1.4}
+  .devfield > span{flex:0 0 108px;color:var(--mute);font-size:12.5px;padding-top:2px}
+  .devfield > b{flex:1;min-width:0;font-weight:600;word-break:break-word}
+  #deviceRevoke{
+    width:100%;margin-top:18px;padding:14px 16px;border-radius:12px;border:1px solid #4a2126;
+    background:#2a1418;color:#ffb3b3;font:inherit;font-size:15px;font-weight:600;cursor:pointer
+  }
+  #deviceRevoke:hover{background:#34181d}
+  #deviceRevoke:disabled{opacity:.5;cursor:default}
+
   /* sync list */
   .seg{display:flex; background:#151d27; border:1px solid #22303f; border-radius:11px; padding:3px; margin:6px 0 10px}
   .seg button{flex:1; border:0; background:none; color:var(--mute); font:inherit; font-size:13px; padding:7px 6px; border-radius:8px; cursor:pointer}
@@ -395,7 +472,7 @@
   #srvStatus{min-height:18px}
 
   /* confirm dialog */
-  #confirm{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6)}
+  #confirm{position:fixed;inset:0;z-index:110;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6)}
   #confirm.on{display:flex}
   #confirm .box{background:#101821;border:1px solid var(--line);border-radius:16px;padding:18px;max-width:340px;width:100%}
   #confirm .msg{font-size:14.5px;margin-bottom:16px;line-height:1.45}
@@ -543,8 +620,39 @@
   .guestrow .gd{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .guestrow .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
   .dcloudname{font-size:11px;color:var(--mute);padding:0 16px 7px}
+  .dcloudacts{display:flex;align-items:center;gap:6px}
+  #dCloudMenu{min-width:28px;text-align:center;letter-spacing:1px;padding-left:8px !important;padding-right:8px !important}
+  #cloudMenu{
+    position:fixed;z-index:105;min-width:212px;padding:6px;
+    background:#101821;border:1px solid #2b3b4f;border-radius:12px;
+    box-shadow:0 16px 40px rgba(0,0,0,.55)
+  }
+  #cloudMenu[hidden]{display:none}
+  #cloudMenu button{
+    display:block;width:100%;text-align:left;border:0;background:none;color:var(--txt);
+    font:inherit;font-size:14px;padding:10px 12px;border-radius:9px;cursor:pointer
+  }
+  #cloudMenu button:hover{background:#16202c}
+  #cloudMenu button.danger{color:#ffb3b3}
+  #cloudInfo{
+    position:fixed;inset:0;z-index:96;background:var(--bg);
+    display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)
+  }
+  #cloudInfo[hidden]{display:none}
+  .inforow{display:flex;gap:14px;padding:13px 0;border-bottom:1px solid var(--line);font-size:14.5px;line-height:1.4}
+  .inforow > span{flex:0 0 108px;color:var(--mute);font-size:12.5px;padding-top:2px}
+  .inforow > b{flex:1;min-width:0;font-weight:600;word-break:break-word}
+  #cloudInfoLogout{
+    width:100%;margin-top:18px;padding:14px 16px;border-radius:12px;border:1px solid #4a2126;
+    background:#2a1418;color:#ffb3b3;font:inherit;font-size:15px;font-weight:600;cursor:pointer
+  }
+  #cloudInfoLogout:hover{background:#34181d}
+  #cloudInfoDevices{margin-top:10px}
   /* устройства в облаке */
-  .devrow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:#0e151e;border-radius:12px;padding:10px 12px;margin:8px 0}
+  .devrow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:#0e151e;border-radius:12px;padding:10px 12px;margin:8px 0;cursor:pointer}
+  .devrow:hover{background:#131c26}
+  .devrow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .devarrow{flex:0 0 auto;color:#5c6b7d;font-size:20px;line-height:1}
   .devmain{flex:1;min-width:0}
   .devname{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:600}
   .devcur{font-size:10.5px;color:#8ec2ff;border:1px solid #2b3b4f;background:#12202f;border-radius:99px;padding:1px 7px;font-weight:500}
@@ -653,7 +761,7 @@
       <button class="ibtn" id="btnConn" title="Подключение с компьютера" aria-label="Подключение" hidden>
         <svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.4" fill="currentColor" stroke="none"/></svg>
       </button>
-      <button class="ibtn" id="btnMenu" title="Настройки" aria-label="Настройки">
+      <button class="ibtn" id="btnMenu" title="Настройки" aria-label="Настройки" hidden>
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </button>
     </div>
@@ -740,32 +848,21 @@
     <div id="dChats"></div>
     <div id="dCloudBox">
       <div class="dsep"></div>
-      <div class="dlabel"><span>Облако</span><button id="dCloudLogin">Войти</button></div>
+      <div class="dlabel"><span>Облако</span>
+        <div class="dcloudacts">
+          <button id="dCloudLogin">Войти</button>
+          <button id="dCloudMenu" hidden aria-label="Меню облака" title="Меню облака">⋯</button>
+        </div>
+      </div>
       <div class="dcloudname" id="dCloudName">вход по логину</div>
       <div id="dCloudChats"></div>
-      <button class="ditem" id="dCloudOut" hidden>
-        <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>
-        <span>Выйти из облака</span>
-      </button>
     </div>
-    <button class="ditem" id="dDevices" hidden>
-      <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M9 10.5l2 2 4-4"/></svg>
-      <span>Устройства</span>
-    </button>
     <div id="dOpenCodeBox" hidden>
       <div class="dsep"></div>
       <div class="dlabel"><span>Помощник</span></div>
       <div id="dOpenCode"></div>
     </div>
     <div class="dsep"></div>
-    <button class="ditem" id="dInstall" hidden>
-      <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 9v5M9.5 11.5L12 14l2.5-2.5"/></svg>
-      <span>Установка приложений</span>
-    </button>
-    <button class="ditem" id="dLocal" hidden>
-      <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
-      <span>Локальный телефон</span>
-    </button>
     <button class="ditem" id="dAdmin" hidden>
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M18 8v6M15 11h6"/></svg>
       <span>Приглашения</span>
@@ -778,8 +875,18 @@
       <svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>
       <span>Выйти</span>
     </button>
+    <button class="ditem" id="dSettings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      <span>Настройки</span>
+    </button>
     <div class="drawerFoot" id="dFoot">—</div>
   </aside>
+</div>
+
+<!-- меню облака -->
+<div id="cloudMenu" hidden>
+  <button id="cloudInfoBtn" type="button">Информация по облаку</button>
+  <button id="cloudLogoutBtn" type="button" class="danger">Выйти из облака</button>
 </div>
 
 <button id="toBottom" title="Вниз"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
@@ -826,7 +933,7 @@
 <div class="sheet-wrap" id="sheet" hidden>
   <div class="scrim" data-close="1"></div>
   <div class="sheet">
-    <h3>Настройки <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <h3><button class="setback" id="sheetBack" aria-label="Назад">‹</button> Настройки <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
     <div class="row"><label>Это устройство</label><input class="inp" id="devName" maxlength="24" placeholder="Например: Телефон"></div>
     <div class="row"><button class="btn pri" id="saveName">Сохранить имя</button></div>
 
@@ -857,6 +964,11 @@
       <b id="phoneUrl">—</b>
       <span id="phoneIpUrl" style="color:#8b98a8;display:block;margin-top:2px"></span>
       <div class="row"><button class="btn" id="btnCopyPhoneUrl">Скопировать адрес</button></div>
+    </div>
+    <div id="setLocalRow" hidden>
+      <div class="sep"></div>
+      <div class="hint">Локальная сеть</div>
+      <button class="btn" id="setLocal">Подключиться к локальному телефону</button>
     </div>
     <div class="row"><button class="btn danger" id="btnClear">Очистить историю чата</button></div>
     <div class="sep"></div>
@@ -910,7 +1022,7 @@
 <div class="sheet-wrap" id="tvModal" hidden>
   <div class="scrim" data-close="1"></div>
   <div class="sheet">
-    <h3>Установка приложений <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <h3><button class="setback" id="tvBack" aria-label="Назад">‹</button> Скачать клиенты <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
     <div class="hint">Выберите приложение. Ссылки ведут на GitHub Releases.</div>
     <div class="apps">
       <div class="appcard">
@@ -980,11 +1092,84 @@
 <div class="sheet-wrap" id="devicesSheet" hidden>
   <div class="scrim" data-close="1"></div>
   <div class="sheet">
-    <h3>Устройства в облаке <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <h3><button class="setback" id="devicesBack" aria-label="Назад">‹</button> Устройства в облаке <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
     <div class="hint">Эти устройства могут входить в облако без пароля.</div>
     <div id="devList"></div>
     <div class="authErr" id="devErr"></div>
     <div class="row"><button class="btn danger" id="devAll" style="flex:1">Отключить все устройства</button></div>
+  </div>
+</div>
+
+<!-- полноэкранное меню настроек -->
+<div id="settingsScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="setClose" aria-label="Закрыть настройки" title="Закрыть">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Настройки</div>
+  </div>
+  <div class="setbody">
+    <button class="setrow" id="setSystem">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </div>
+      <div class="setmain"><b>Системное</b><span>Имя, адрес, QR, сервер, обновления</span></div>
+      <div class="setarrow">›</div>
+    </button>
+    <button class="setrow" id="setDevices" hidden>
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M9 10.5l2 2 4-4"/></svg>
+      </div>
+      <div class="setmain"><b>Устройства</b><span>Доверенные устройства и вход в облако</span></div>
+      <div class="setarrow">›</div>
+    </button>
+    <button class="setrow" id="setApps" hidden>
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 9v5M9.5 11.5L12 14l2.5-2.5"/></svg>
+      </div>
+      <div class="setmain"><b>Скачать клиенты</b><span>Приложения для телефона, ТВ и ПК</span></div>
+      <div class="setarrow">›</div>
+    </button>
+  </div>
+</div>
+
+<!-- карточка устройства -->
+<div id="deviceDetail" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="deviceBack" aria-label="Назад к устройствам" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle" id="deviceTitle">Устройство</div>
+  </div>
+  <div class="devfields">
+    <div class="devfield"><span>Имя</span><b id="devFName">—</b></div>
+    <div class="devfield"><span>Система</span><b id="devFInfo">—</b></div>
+    <div class="devfield"><span>Создано</span><b id="devFCreated">—</b></div>
+    <div class="devfield"><span>Последний вход</span><b id="devFLast">—</b></div>
+    <div class="devfield"><span>Это устройство</span><b id="devFCur">—</b></div>
+    <button id="deviceRevoke">Отключить устройство</button>
+  </div>
+</div>
+
+<!-- информация по облаку -->
+<div id="cloudInfo" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="cloudInfoBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Облако</div>
+  </div>
+  <div class="setbody">
+    <div class="inforow"><span>Сервер</span><b id="cinfoServer">—</b></div>
+    <div class="inforow"><span>Логин</span><b id="cinfoLogin">—</b></div>
+    <div class="inforow"><span>Имя</span><b id="cinfoName">—</b></div>
+    <div class="inforow"><span>Роль</span><b id="cinfoRole">—</b></div>
+    <div class="inforow"><span>ID аккаунта</span><b id="cinfoId">—</b></div>
+    <div class="inforow"><span>Статус</span><b id="cinfoStatus">—</b></div>
+    <div class="hint" id="cinfoHint" hidden style="margin:16px 0 0">Облако не подключено</div>
+    <button class="btn pri" id="cloudInfoLogin" style="width:100%;margin-top:16px" hidden>Войти в облако</button>
+    <button class="btn pri" id="cloudInfoDevices" style="width:100%;margin-top:10px" hidden>Устройства</button>
+    <button id="cloudInfoLogout" hidden>Выйти из облака</button>
   </div>
 </div>
 
@@ -2744,12 +2929,14 @@ async function poll(){
 
 /* инфо и подключение */
 function updateLocalItem(){
-  const el = $("#dLocal");
-  if (!el) return;
-  const span = el.querySelector("span");
-  if (!span) return;
-  const onPhone = !NATIVE && !!S.info && (S.info.role === "phone" || S.info.host_os === "android");
-  span.textContent = onPhone ? "Отключиться от локальной сети" : "Локальный телефон";
+  const row = $("#setLocalRow");
+  const btn = $("#setLocal");
+  if (!row || !btn) return;
+  const server = isServerApp();
+  row.hidden = server;
+  if (server) return;
+  const onPhone = !!S.info && (S.info.host_os === "android" || S.info.role === "phone");
+  btn.textContent = onPhone ? "Отключиться от локальной сети" : "Подключиться к локальному телефону";
 }
 function renderInfo(){
   const info = S.info;
@@ -2798,6 +2985,7 @@ async function loadInfo(){
     if (S.info.account) S.account = S.info.account;
     if (S.info.cloud) document.body.classList.add("cloud");
     renderInfo();
+    updateSettingsVisibility();
     if (S.info && S.info.role === "guest") enterGuest(S.info);
   } catch(e){}
 }
@@ -2863,15 +3051,123 @@ function openSheet(id){
   if (id === "qr") drawQr();
   if (id === "tv") drawTvInstall();
 }
-function closeSheets(){
+
+/* ---------- полноэкранные настройки ---------- */
+let curDeviceView = null;
+
+function openSettings(){
+  const sc = $("#settingsScreen");
+  if (!sc) return;
+  sc.hidden = false;
+  document.body.classList.add("settings-open");
   $("#sheet").hidden = true;
+  $("#sheet").classList.remove("set-full");
+  $("#devicesSheet").hidden = true;
+  $("#devicesSheet").classList.remove("set-full");
+  $("#tvModal").hidden = true;
+  $("#tvModal").classList.remove("set-full");
+  $("#deviceDetail").hidden = true;
+  curDeviceView = null;
+  updateSettingsVisibility();
+}
+function closeSettings(){
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = true;
+  document.body.classList.remove("settings-open");
+  $("#sheet").hidden = true;
+  $("#sheet").classList.remove("set-full");
+  $("#devicesSheet").hidden = true;
+  $("#devicesSheet").classList.remove("set-full");
+  $("#tvModal").hidden = true;
+  $("#tvModal").classList.remove("set-full");
+  $("#deviceDetail").hidden = true;
+  curDeviceView = null;
+}
+function openSettingsSystem(){
+  $("#settingsScreen").hidden = false;
+  document.body.classList.add("settings-open");
+  $("#devicesSheet").hidden = true;
+  $("#devicesSheet").classList.remove("set-full");
+  $("#tvModal").hidden = true;
+  $("#tvModal").classList.remove("set-full");
+  $("#deviceDetail").hidden = true;
+  curDeviceView = null;
+  updateLocalItem();
+  $("#sheet").classList.add("set-full");
+  openSheet("sheet");
+}
+function openSettingsDevices(){
+  if (!isServerApp()) return;
+  $("#settingsScreen").hidden = false;
+  document.body.classList.add("settings-open");
+  $("#sheet").hidden = true;
+  $("#sheet").classList.remove("set-full");
+  $("#tvModal").hidden = true;
+  $("#tvModal").classList.remove("set-full");
+  $("#deviceDetail").hidden = true;
+  const err = $("#devErr");
+  if (err) err.textContent = "";
+  $("#devicesSheet").classList.add("set-full");
+  $("#devicesSheet").hidden = false;
+  loadDevices();
+}
+function openSettingsApps(){
+  if (isServerApp()) return;
+  $("#settingsScreen").hidden = false;
+  document.body.classList.add("settings-open");
+  $("#sheet").hidden = true;
+  $("#sheet").classList.remove("set-full");
+  $("#devicesSheet").hidden = true;
+  $("#devicesSheet").classList.remove("set-full");
+  $("#deviceDetail").hidden = true;
+  curDeviceView = null;
+  $("#tvModal").classList.add("set-full");
+  openSheet("tv");
+}
+function openDeviceDetail(d, isCur){
+  if (!d) return;
+  curDeviceView = { d: d, isCur: !!isCur };
+  $("#deviceTitle").textContent = d.name || "Устройство";
+  $("#devFName").textContent = d.name || "—";
+  $("#devFInfo").textContent = d.info || "—";
+  $("#devFCreated").textContent = fmtDevDate(d.created);
+  $("#devFLast").textContent = fmtDevDate(d.last);
+  $("#devFCur").textContent = isCur ? "да" : "нет";
+  const btn = $("#deviceRevoke");
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = isCur ? "Отключить это устройство" : "Отключить устройство";
+  }
+  $("#devicesSheet").hidden = false;
+  $("#deviceDetail").hidden = false;
+}
+function closeDeviceDetail(){
+  $("#deviceDetail").hidden = true;
+  curDeviceView = null;
+}
+function closeSheets(){
+  // облачные оверлеи
+  if (!$("#cloudMenu").hidden) { closeCloudMenu(); return; }
+  if (!$("#cloudInfo").hidden) { closeCloudInfo(); return; }
+  // полноэкранная навигация настроек: устройство → список → меню
+  if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return; }
+  if (!$("#devicesSheet").hidden && $("#devicesSheet").classList.contains("set-full")) { openSettings(); return; }
+  if (!$("#sheet").hidden && $("#sheet").classList.contains("set-full")) { openSettings(); return; }
+  if (!$("#tvModal").hidden && $("#tvModal").classList.contains("set-full")) { openSettings(); return; }
+  $("#sheet").hidden = true;
+  $("#sheet").classList.remove("set-full");
   $("#qrModal").hidden = true;
   $("#tvModal").hidden = true;
+  $("#tvModal").classList.remove("set-full");
   $("#syncSheet").hidden = true;
   $("#shareSheet").hidden = true;
   $("#attachSheet").hidden = true;
   $("#cloudSheet").hidden = true;
   $("#devicesSheet").hidden = true;
+  $("#devicesSheet").classList.remove("set-full");
+  $("#deviceDetail").hidden = true;
+  curDeviceView = null;
+  if (!$("#settingsScreen").hidden) closeSettings();
 }
 
 /* адрес, по которому телефон (или ПК) виден в локальной сети */
@@ -3427,7 +3723,9 @@ function renderCloudChats(){
   $("#dCloudName").textContent = logged
     ? (CLOUD.account ? (CLOUD.account.name + " · @" + CLOUD.account.login) : "облако")
     : "вход по логину";
-  $("#dCloudOut").hidden = !logged;
+  const cloudMenuBtn = $("#dCloudMenu");
+  if (cloudMenuBtn) cloudMenuBtn.hidden = !logged;
+  if (!logged) closeCloudMenu();
   updateDevicesBtn();
   box.innerHTML = "";
   renderOpenCodeBlock(logged ? (CLOUD.chats || []) : [], "cloud");
@@ -3489,6 +3787,51 @@ async function newCloudChat(){
     toast("Облачный чат создан");
   } catch(e) { toast(e.message || "Не получилось"); }
 }
+function closeCloudMenu(){
+  const m = $("#cloudMenu");
+  if (m) m.hidden = true;
+}
+function openCloudMenu(){
+  const btn = $("#dCloudMenu");
+  const menu = $("#cloudMenu");
+  if (!btn || !menu) return;
+  if (!CLOUD.token) { menu.hidden = true; return; }
+  menu.hidden = false;
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth || 212;
+  const h = menu.offsetHeight || 92;
+  let left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
+}
+function openCloudInfo(){
+  const logged = !!CLOUD.token;
+  const acc = CLOUD.account || {};
+  const put = (sel, v) => { const el = $(sel); if (el) el.textContent = v || "—"; };
+  put("#cinfoServer", CLOUD.base);
+  put("#cinfoLogin", acc.login ? "@" + acc.login : "");
+  put("#cinfoName", acc.name);
+  put("#cinfoRole", acc.role);
+  put("#cinfoId", acc.id);
+  put("#cinfoStatus", logged ? "подключено" : "не подключено");
+  const hint = $("#cinfoHint");
+  if (hint) hint.hidden = logged;
+  const loginBtn = $("#cloudInfoLogin");
+  if (loginBtn) loginBtn.hidden = logged;
+  const outBtn = $("#cloudInfoLogout");
+  if (outBtn) outBtn.hidden = !logged;
+  const devBtn = $("#cloudInfoDevices");
+  if (devBtn) devBtn.hidden = !isServerApp();
+  closeCloudMenu();
+  const page = $("#cloudInfo");
+  if (page) page.hidden = false;
+}
+function closeCloudInfo(){
+  const page = $("#cloudInfo");
+  if (page) page.hidden = true;
+}
 function cloudLogout(){
   CLOUD.token = ""; CLOUD.account = null; CLOUD.info = null; CLOUD.chats = [];
   LS.del("lc.cloud.token");
@@ -3497,6 +3840,8 @@ function cloudLogout(){
   LS.del("lc.cloud.chats");
   setCloudDevice(null);
   nativeClearCloudSession();
+  closeCloudMenu();
+  closeCloudInfo();
   $("#devicesSheet").hidden = true;
   MODE = "local";
   document.body.classList.remove("cloudmode");
@@ -3506,15 +3851,48 @@ function cloudLogout(){
 }
 $("#cloudDoLogin").addEventListener("click", cloudLoginSubmit);
 $("#cloudPass").addEventListener("keydown", (e) => { if (e.key === "Enter") cloudLoginSubmit(); });
-$("#dCloudOut").addEventListener("click", cloudLogout);
+$("#dCloudMenu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const m = $("#cloudMenu");
+  if (m && !m.hidden) { closeCloudMenu(); return; }
+  openCloudMenu();
+});
+$("#cloudInfoBtn").addEventListener("click", () => { closeCloudMenu(); closeDrawer(); openCloudInfo(); });
+$("#cloudLogoutBtn").addEventListener("click", () => { closeCloudMenu(); closeDrawer(); cloudLogout(); });
+$("#cloudInfoBack").addEventListener("click", closeCloudInfo);
+$("#cloudInfoLogin").addEventListener("click", () => { closeCloudInfo(); openCloudSheet(); });
+$("#cloudInfoDevices").addEventListener("click", () => { closeCloudInfo(); openSettingsDevices(); });
+$("#cloudInfoLogout").addEventListener("click", () => { cloudLogout(); closeCloudInfo(); });
+document.addEventListener("click", (e) => {
+  const menu = $("#cloudMenu");
+  if (!menu || menu.hidden) return;
+  if (menu.contains(e.target)) return;
+  if (e.target.closest && e.target.closest("#dCloudMenu")) return;
+  closeCloudMenu();
+});
+window.addEventListener("resize", closeCloudMenu);
 
 /* ======================= устройства в облаке ======================= */
+function isServerApp(){
+  return !TV && !!NATIVE && !!S.info &&
+    (S.info.host_os === "android" || S.info.role === "phone");
+}
+function updateSettingsVisibility(){
+  const el = $("#setDevices");
+  if (el) el.hidden = !isServerApp();
+  const apps = $("#setApps");
+  if (apps) apps.hidden = isServerApp();
+  const back = $("#dSettings");
+  if (back) back.hidden = false;
+  if (!isServerApp()) {
+    $("#devicesSheet").hidden = true;
+    $("#devicesSheet").classList.remove("set-full");
+    $("#deviceDetail").hidden = true;
+    curDeviceView = null;
+  }
+}
 function updateDevicesBtn(){
-  const el = $("#dDevices");
-  if (!el) return;
-  const byCloud = !!(CLOUD.token && CLOUD.account);
-  const byApp = !!(isCloudApp() && AUTH_TOKEN);
-  el.hidden = !(byCloud || byApp);
+  updateSettingsVisibility();
 }
 function devicesRequest(path, opts){
   // в облачном приложении основная сессия — AUTH_TOKEN (localApi), иначе — CLOUD.token
@@ -3531,10 +3909,23 @@ function fmtDevDate(v){
   } catch(e){ return String(v); }
 }
 function openDevicesSheet(){
-  $("#devicesSheet").hidden = false;
-  const err = $("#devErr");
-  if (err) err.textContent = "";
-  loadDevices();
+  openSettingsDevices();
+}
+function renderDevicesNoCloud(){
+  const box = $("#devList");
+  if (!box) return;
+  box.innerHTML = "";
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  hint.style.cssText = "padding:6px 0 12px";
+  hint.textContent = "Войдите в облако, чтобы видеть устройства";
+  box.appendChild(hint);
+  const b = document.createElement("button");
+  b.className = "btn pri";
+  b.textContent = "Войти в облако";
+  b.style.cssText = "width:100%;margin-bottom:10px";
+  b.addEventListener("click", () => openCloudSheet());
+  box.appendChild(b);
 }
 function renderDevices(list){
   const box = $("#devList");
@@ -3549,6 +3940,8 @@ function renderDevices(list){
     const isCur = !!d.current || !!(cur && d.id === cur.id);
     const row = document.createElement("div");
     row.className = "devrow";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
     const main = document.createElement("div");
     main.className = "devmain";
     const nm = document.createElement("div");
@@ -3568,20 +3961,26 @@ function renderDevices(list){
       .filter(Boolean).join(" · ") || "—";
     main.appendChild(nm);
     main.appendChild(meta);
-    const btn = document.createElement("button");
-    btn.className = "devrev";
-    btn.textContent = "Отключить";
-    btn.addEventListener("click", () => revokeDevice(d.id, isCur));
+    const arrow = document.createElement("div");
+    arrow.className = "devarrow";
+    arrow.textContent = "›";
     row.appendChild(main);
-    row.appendChild(btn);
+    row.appendChild(arrow);
+    const open = () => openDeviceDetail(d, isCur);
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
+    });
     box.appendChild(row);
   });
 }
 async function loadDevices(){
+  if (!isServerApp()) return;
   const box = $("#devList");
   const err = $("#devErr");
   if (!box) return;
   if (err) err.textContent = "";
+  if (!CLOUD.token && !isCloudApp()) { renderDevicesNoCloud(); return; }
   box.innerHTML = '<div class="hint" style="padding:4px 0 8px">Загружаю…</div>';
   let j;
   try {
@@ -3591,6 +3990,7 @@ async function loadDevices(){
     if (/нужен вход/i.test(msg)) {
       // 401: сессия истекла — requestJson уже показал вход
       $("#devicesSheet").hidden = true;
+      $("#devicesSheet").classList.remove("set-full");
       box.innerHTML = "";
       return;
     }
@@ -3619,7 +4019,13 @@ async function revokeDevice(id, isCurrent){
     await devicesRequest("/api/devices/" + encodeURIComponent(id), { method: "DELETE" });
   } catch(e) {
     const msg = e && e.message ? e.message : "Не удалось";
-    if (/нужен вход/i.test(msg)) { $("#devicesSheet").hidden = true; return; }
+    if (/нужен вход/i.test(msg)) {
+      $("#devicesSheet").hidden = true;
+      $("#devicesSheet").classList.remove("set-full");
+      closeDeviceDetail();
+      return;
+    }
+    if (!$("#deviceDetail").hidden) toast(msg);
     const err = $("#devErr");
     if (err) err.textContent = msg;
     return;
@@ -3628,12 +4034,16 @@ async function revokeDevice(id, isCurrent){
   if (isCurrent || (cur && cur.id === id)) {
     setCloudDevice(null);
     clearCloudSessionLocal();
+    closeDeviceDetail();
     $("#devicesSheet").hidden = true;
+    $("#devicesSheet").classList.remove("set-full");
+    closeSettings();
     toast("Устройство отключено");
     if (isCloudApp()) showAuth("login");
     else openCloudSheet();
   } else {
     toast("Устройство отключено");
+    closeDeviceDetail();
     await loadDevices();
   }
 }
@@ -3653,7 +4063,21 @@ async function revokeAll(){
   toast("Остальные устройства отключены");
   await loadDevices();
 }
-$("#dDevices").addEventListener("click", () => { closeDrawer(); openDevicesSheet(); });
+$("#dSettings").addEventListener("click", () => { closeDrawer(); openSettings(); });
+$("#setClose").addEventListener("click", closeSettings);
+$("#setSystem").addEventListener("click", openSettingsSystem);
+$("#setDevices").addEventListener("click", openSettingsDevices);
+$("#sheetBack").addEventListener("click", openSettings);
+$("#devicesBack").addEventListener("click", openSettings);
+$("#deviceBack").addEventListener("click", closeDeviceDetail);
+$("#deviceRevoke").addEventListener("click", async () => {
+  if (!curDeviceView) return;
+  const btn = $("#deviceRevoke");
+  const view = curDeviceView;
+  if (btn) btn.disabled = true;
+  await revokeDevice(view.d.id, view.isCur);
+  if (btn) btn.disabled = false;
+});
 $("#devAll").addEventListener("click", revokeAll);
 function syncStayBoxes(from){
   const v = !!from.checked;
@@ -3745,14 +4169,27 @@ window.onNativeUploaded = function(ok){
   scrollBottom(true);
 };
 $("#filePicker").addEventListener("change", (e) => { queueUploads(e.target.files); e.target.value = ""; });
-$("#btnMenu").addEventListener("click", () => openSheet("sheet"));
+$("#btnMenu") && $("#btnMenu").addEventListener("click", openSettings);
 $("#btnQr").addEventListener("click", () => openSheet("qr"));
 $("#btnQr2").addEventListener("click", () => openSheet("qr"));
 $("#copyUrl").addEventListener("click", async () => toast(await copyText(currentQrUrl) ? "Адрес скопирован" : "Не удалось"));
-$("#dInstall").addEventListener("click", () => { closeDrawer(); openSheet("tv"); });
-$("#dLocal").addEventListener("click", () => { S.running = false; location.href = "https://l-chat.ru"; });
+$("#setApps").addEventListener("click", openSettingsApps);
+$("#tvBack").addEventListener("click", openSettings);
+$("#setLocal").addEventListener("click", () => {
+  const onPhone = !!S.info && (S.info.host_os === "android" || S.info.role === "phone");
+  if (onPhone) S.running = false;
+  location.href = "https://l-chat.ru";
+});
+const sheetXBtn = document.querySelector("#sheet .sheet > h3 > .x");
+if (sheetXBtn) sheetXBtn.addEventListener("click", () => {
+  if ($("#sheet").classList.contains("set-full")) closeSettings();
+});
+const tvXBtn = document.querySelector("#tvModal .sheet > h3 > .x");
+if (tvXBtn) tvXBtn.addEventListener("click", () => {
+  if ($("#tvModal").classList.contains("set-full")) closeSettings();
+});
 document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeSheets));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSheets(); if (!$("#editor").hidden) closeEditor(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeCloudMenu(); if (!$("#cloudInfo").hidden) { closeCloudInfo(); return; } closeSheets(); if (!$("#editor").hidden) closeEditor(); } });
 
 $("#saveName").addEventListener("click", () => {
   const v = $("#devName").value.trim().slice(0, 24);
@@ -4195,8 +4632,6 @@ async function startApp(){
   appStarted = true;
   S.running = true;
   hideAuth();
-  $("#dInstall").hidden = !CLIENT_MODE;
-  $("#dLocal").hidden = NATIVE;
   updateLocalItem();
   showEmpty(true);
   autosize(); updateSend();
@@ -4284,6 +4719,9 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
 /* системная кнопка «назад» на Android */
 window.onAndroidBack = function(){
   if (!$("#authScreen").hidden) return true;
+  if (!$("#cloudMenu").hidden) { closeCloudMenu(); return true; }
+  if (!$("#cloudInfo").hidden) { closeCloudInfo(); return true; }
+  if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }
   if (!$("#attachSheet").hidden) { $("#attachSheet").hidden = true; return true; }
@@ -4292,9 +4730,14 @@ window.onAndroidBack = function(){
   if (!$("#editor").hidden) { closeEditor(); return true; }
   if (!$("#cloudSheet").hidden || !$("#devicesSheet").hidden) { closeSheets(); return true; }
   if (!$("#syncSheet").hidden || !$("#sheet").hidden || !$("#qrModal").hidden || !$("#tvModal").hidden || !$("#prompt").hidden || !$("#choice").hidden) { closeSheets(); $("#prompt").hidden = true; $("#choice").hidden = true; return true; }
+  if (!$("#settingsScreen").hidden) { closeSettings(); return true; }
   if (VIEW !== "chat") { setView("chat"); return true; }
   return false;
 };
+
+/* полноэкранные настройки доступны клиентам (ТВ вызывает по кнопке MENU) */
+window.openSettings = openSettings;
+updateSettingsVisibility();
 
 boot();
 

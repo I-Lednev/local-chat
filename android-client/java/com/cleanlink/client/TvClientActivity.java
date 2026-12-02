@@ -19,6 +19,7 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.webkit.DownloadListener;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -231,7 +232,47 @@ public class TvClientActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * MENU: сначала пробуем открыть полноэкранные настройки внутри веб-интерфейса.
+     * Старые серверы/страницы без window.openSettings остаются с нативным меню.
+     */
     void showMenu(){
+        runOnUiThread(new Runnable() {
+            public void run() {
+                final WebView w = web;
+                if (w == null) {
+                    showNativeMenu();
+                    return;
+                }
+                try {
+                    w.evaluateJavascript(
+                            "window.openSettings ? (window.openSettings(), 'true') : 'false'",
+                            new ValueCallback<String>() {
+                                @Override
+                                public void onReceiveValue(String value) {
+                                    // evaluateJavascript отдаёт JSON: строка 'true' придёт как "true".
+                                    if (!isJsTrue(value)) showNativeMenu();
+                                }
+                            });
+                } catch (Throwable t) {
+                    Log.w(TAG, "openSettings: " + t);
+                    showNativeMenu();
+                }
+            }
+        });
+    }
+
+    static boolean isJsTrue(String value){
+        if (value == null) return false;
+        String v = value.trim();
+        if (v.length() >= 2 && v.charAt(0) == '"' && v.charAt(v.length() - 1) == '"') {
+            v = v.substring(1, v.length() - 1).replace("\\\"", "\"");
+        }
+        return "true".equals(v);
+    }
+
+    /** Прежнее нативное меню — используется, если веб-настройки недоступны. */
+    void showNativeMenu(){
         final String[] items = new String[]{"Проверить обновления", "Найти телефон в сети", "Войти в облако", "Ввести адрес сервера"};
         new AlertDialog.Builder(this)
                 .setTitle("CleanLink Client " + versionName())
