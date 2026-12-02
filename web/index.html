@@ -985,6 +985,7 @@
   }
   .ps-badge.pend{top:-5px;left:-8px;right:auto;bottom:auto;background:#b8860b;font-size:10px}
   body.imgopen #phoneStatus, body.imgopen #phoneCard{display:none !important}
+  body.authing #phoneStatus, body.authing #phoneCard{display:none !important}
   #phoneCard{
     position:fixed;top:calc(54px + env(safe-area-inset-top));right:10px;
     width:min(330px, calc(100vw - 20px));z-index:102;
@@ -5161,6 +5162,10 @@ function renderHomeChats(){
   const items = (C.list || []).filter(c => !isOpenCodeChat(c));
   box.innerHTML = "";
   if (!items.length){
+    if (isCloudHost()) {
+      box.appendChild(homeEmpty("Локальные чаты", "Они хранятся на телефоне. Здесь, в облаке, доступны облачные чаты.", "Открыть облако", function(){ showHomeTab("cloud"); }));
+      return;
+    }
     box.appendChild(homeEmpty("Пока нет чатов", "Создайте первый чат — он сохранится на этом устройстве", "Создать чат", function(){ newChat(); }));
     return;
   }
@@ -5283,7 +5288,7 @@ function updateHomeHead(){
   const subs = {
     news: "MBNP",
     notes: N.meta.length ? ("на устройстве: " + N.meta.length) : "пока пусто",
-    chats: localChats ? (localChats + " " + plural(localChats, "чат", "чата", "чатов")) : "пока нет чатов",
+    chats: isCloudHost() ? "локальные — на телефоне" : (localChats ? (localChats + " " + plural(localChats, "чат", "чата", "чатов")) : "пока нет чатов"),
     cloud: CLOUD.token ? (cloudName + " · подключено") : "не выполнен вход",
     assist: "OpenCode и Система"
   };
