@@ -1857,7 +1857,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.11 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.12 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2896,6 +2896,7 @@ function mergeChatState(j, cloudScope){
     CHAT_STATE.pins = new Set(base);
   }
   CHAT_STATE.loaded = true;
+  try { saveStateCache(); } catch(e){}
 }
 let stateLoading = false;
 async function loadChatState(){
@@ -3345,6 +3346,93 @@ function resetHist(){
   try { LS.del(histKey()); } catch(e){}
 }
 
+/* ---------- офлайн-кэш: списки чатов, состояние и переписка ---------- */
+const CACHE_VER = 1;
+function cacheKey(name){ return "lc.cache.v" + CACHE_VER + "." + name; }
+function cacheGet(name){
+  try { const raw = LS.get(cacheKey(name), ""); return raw ? JSON.parse(raw) : null; } catch(e){ return null; }
+}
+function cacheSet(name, value){
+  try { LS.set(cacheKey(name), JSON.stringify(value)); } catch(e){}
+}
+function saveChatsCache(){
+  try {
+    cacheSet("chats.phone", { at: Date.now(), list: C.list || [] });
+    cacheSet("chats.cloud", { at: Date.now(), list: CLOUD.chats || [] });
+    cacheSet("chats.lan", { at: Date.now(), list: LAN.chats || [] });
+    cacheSet("info", { at: Date.now(), info: S.info || null });
+  } catch(e){}
+}
+function restoreChatsCache(){
+  try {
+    const p = cacheGet("chats.phone");
+    if (p && Array.isArray(p.list) && p.list.length) C.list = p.list;
+    const c = cacheGet("chats.cloud");
+    if (c && Array.isArray(c.list) && c.list.length) CLOUD.chats = c.list;
+    const l = cacheGet("chats.lan");
+    if (l && Array.isArray(l.list) && l.list.length) LAN.chats = l.list;
+    const inf = cacheGet("info");
+    if (inf && inf.info && !S.info) S.info = inf.info;
+  } catch(e){}
+}
+function saveStateCache(){
+  try {
+    cacheSet("state", {
+      lastRead: CHAT_STATE.lastRead,
+      pins: Array.from(CHAT_STATE.pins),
+      readLast: Array.from(CHAT_STATE.readLast.entries())
+    });
+  } catch(e){}
+}
+function restoreStateCache(){
+  try {
+    const d = cacheGet("state");
+    if (!d) return;
+    if (d.lastRead && typeof d.lastRead === "object") CHAT_STATE.lastRead = d.lastRead;
+    if (Array.isArray(d.pins)) CHAT_STATE.pins = new Set(d.pins);
+    if (Array.isArray(d.readLast)) CHAT_STATE.readLast = new Map(d.readLast);
+    if (Object.keys(CHAT_STATE.lastRead || {}).length || CHAT_STATE.pins.size) CHAT_STATE.loaded = true;
+  } catch(e){}
+}
+/* заранее кэшируем по 30 последних сообщений каждого чата */
+let prefetchBusy = false;
+const prefetchAt = { phone: 0, cloud: 0 };
+async function prefetchHistories(src){
+  if (prefetchBusy || S.offline) return;
+  // не чаще раза в 5 минут на источник
+  if (Date.now() - (prefetchAt[src] || 0) < 5 * 60 * 1000) return;
+  prefetchAt[src] = Date.now();
+  const list = src === "cloud" ? (CLOUD.chats || []) : (C.list || []);
+  if (!list.length) return;
+  prefetchBusy = true;
+  try {
+    const call = src === "cloud" ? cloudApi : localApi;
+    const baseKey = src === "cloud"
+      ? ("lc.hist:cloud:" + CLOUD.base + ":")
+      : ("lc.hist:" + (API || "local") + ":");
+    let n = 0;
+    for (let i = 0; i < list.length && n < 30; i++) {
+      const c = list[i];
+      if (!c || !c.id) continue;
+      try {
+        const r = await call("/api/messages?chat=" + encodeURIComponent(c.id) + "&since=0&wait=0");
+        const msgs = Array.isArray(r && r.messages) ? r.messages : [];
+        if (msgs.length) {
+          LS.set(baseKey + c.id, JSON.stringify({
+            epoch: r.epoch || 0,
+            last: r.last || 0,
+            msgs: msgs.slice(-Math.min(MAX_CACHE, 60))
+          }));
+        }
+      } catch(e) { break; }
+      n++;
+      await new Promise((res) => setTimeout(res, 80));
+    }
+  } finally {
+    prefetchBusy = false;
+  }
+}
+
 function nearBottom(){ return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140; }
 function scrollBottom(force){ if (force || nearBottom()) feed.scrollTop = feed.scrollHeight; }
 function showEmpty(show){ $("#empty").style.display = show ? "" : "none"; }
@@ -3360,10 +3448,29 @@ function setOffline(v){
     off.textContent = v
       ? (vpnActive()
         ? "VPN включён — локальный сервер может быть недоступен · нажмите, чтобы повторить"
-        : "нет связи с сервером, переподключаюсь… · нажмите, чтобы повторить")
+        : (MODE !== "cloud"
+          ? "Телефон не в сети — локальные чаты только для чтения, облачные работают · нажмите, чтобы повторить"
+          : "нет связи с сервером, переподключаюсь… · нажмите, чтобы повторить"))
       : "нет связи с сервером, переподключаюсь…";
   }
   if (!v) HB.fails = 0; // связь вернулась — счётчик heartbeat сбрасываем
+  try { updateSend(); } catch(e){}
+}
+
+/* телефон/сервер пропал: остаёмся в приложении, локальные чаты — только чтение */
+function enterOfflineMode(reason){
+  const was = S.offline;
+  setOffline(true);
+  const off = $("#offline");
+  if (off) {
+    off.classList.add("on");
+    off.textContent = (reason ? reason + " · " : "") +
+      "локальные чаты только для чтения, облачные работают · нажмите, чтобы повторить";
+  }
+  if (!was) {
+    try { renderChats(); renderHomeLists(); } catch(e){}
+    try { if (CLOUD.token) renderCloudChats(); } catch(e){}
+  }
 }
 
 /* ===== локальный сервер пропал → быстро уходим в облако ===== */
@@ -3415,20 +3522,32 @@ async function heartbeatTick(){
       signal: ctrl ? ctrl.signal : undefined
     });
     const ms = Math.max(0, Math.round(performance.now() - t0));
+    const wasOffline = S.offline;
     HB.fails = 0;
     if (PHONE.fails > 0) PHONE.softUntil = Date.now() + 15000;
     PHONE.fails = 0;
     PHONE.ping = ms;
     PHONE.lastPing = ms;
     PHONE.lastOk = Date.now();
+    setOffline(false);
     updatePhoneStatus();
+    // связь вернулась — подтягиваем свежие списки и историю
+    if (wasOffline) {
+      try {
+        prefetchAt.phone = 0; prefetchAt.cloud = 0;
+        loadInfo(); loadChats(); loadChatState();
+        if (CLOUD.token) loadCloudChats();
+        pollNow();
+      } catch(err) {}
+    }
   } catch(e) {
     if (HB.redirecting || !isPingableClient()) return;
     HB.fails += 1;
     PHONE.fails = HB.fails;
     PHONE.ping = null;
     updatePhoneStatus();
-    if (HB.fails >= 2 && isLocalPage()) { goCloudNow(); return; }
+    // не уходим в облако сами: остаёмся в кэше, локальные чаты только для чтения
+    if (HB.fails >= 2) enterOfflineMode("Телефон не в сети");
   } finally {
     if (tm) clearTimeout(tm);
     HB.busy = false;
@@ -5117,6 +5236,7 @@ async function sendText(){
   const ta = $("#input");
   const text = ta.value.trim();
   if (!text) return;
+  if (S.offline && MODE !== "cloud") { toast("Телефон не в сети — локальные сообщения недоступны"); return; }
   if (NATIVE && MODE !== "cloud" && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
   const replyMsg = REPLY;
   const reply = replyMsg ? {
@@ -5340,6 +5460,8 @@ async function loadInfo(){
     if (S.info.account) S.account = S.info.account;
     if (S.info.cloud) document.body.classList.add("cloud");
     else if (API && (S.info.host_os === "android" || S.info.role === "phone")) LS.set("lc.phone.base", String(API).replace(/\/+$/, ""));
+    saveChatsCache();
+    setOffline(false);
     renderInfo();
     updateSettingsVisibility();
     updatePhoneStatus();
@@ -5349,10 +5471,10 @@ async function loadInfo(){
   } catch(e){
     const msg = String((e && e.message) || "");
     if (/PIN|вход|401|403/i.test(msg)) return;
-    if (isLocalPage() && (CLOUD.token || getCloudDevice())) {
-      setTimeout(() => goCloudNow(), 250);
-      return;
-    }
+    // сервер/телефон недоступен: остаёмся в приложении на кэше
+    const inf = cacheGet("info");
+    if (inf && inf.info && !S.info) S.info = inf.info;
+    enterOfflineMode("Сервер не в сети");
     startCloudHeartbeat();
   }
 }
@@ -5410,7 +5532,12 @@ async function connectTo(url){
 /* разметка */
 const ta = $("#input");
 function autosize(){ ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px"; }
-function updateSend(){ $("#btnSend").disabled = !ta.value.trim(); }
+function updateSend(){
+  const localOffline = !!S.offline && MODE !== "cloud";
+  $("#btnSend").disabled = !ta.value.trim() || localOffline;
+  const at = $("#btnAttach");
+  if (at) at.classList.toggle("off", localOffline);
+}
 
 function openSheet(id){
   $("#sheet").hidden = id !== "sheet";
@@ -5646,7 +5773,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.11 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.12 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -6700,6 +6827,8 @@ async function loadChats(){
     }
     const r = await localApi("/api/chats");
     C.list = r.chats || [];
+    saveChatsCache();
+    prefetchHistories("phone");
     renderChats();
     renderHomeLists();
     updateHeader();
@@ -6716,6 +6845,7 @@ async function loadLanChats(){
     const j = await r.json();
     LAN.chats = Array.isArray(j.chats) ? j.chats : [];
     LAN.lastOk = Date.now();
+    saveChatsCache();
   } catch(e) {
     if (!LAN.lastOk) LAN.chats = [];
   } finally {
@@ -7023,6 +7153,8 @@ async function loadCloudChats(){
     const r = await cloudApi("/api/chats");
     CLOUD.chats = r.chats || [];
     LS.set("lc.cloud.chats", JSON.stringify(CLOUD.chats.slice(0, 100)));
+    saveChatsCache();
+    prefetchHistories("cloud");
   } catch(e) { /* оставляем кэш */ }
   renderCloudChats();
 }
@@ -7513,6 +7645,10 @@ ta.addEventListener("paste", (e) => {
   if (files && files.length) { e.preventDefault(); askCaptionAndUpload(files); }
 });
 function openAttach(){
+  if (S.offline && MODE !== "cloud") {
+    toast("Телефон не в сети — вложения в локальные чаты недоступны");
+    return;
+  }
   if (!NATIVE) { $("#filePicker").click(); return; }
   if (window.Native && (typeof Native.mediaRecentMeta === "function" || typeof Native.mediaRecent === "function")) { openMediaSheet(); return; }
   $("#attachSheet").hidden = false;
@@ -8468,6 +8604,12 @@ else {
   const link = document.createElement("link");
   link.rel = "manifest"; link.href = "./manifest.webmanifest";
   document.head.appendChild(link);
+  // офлайн-оболочка: service worker только на HTTPS и localhost
+  try {
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register("./sw.js").catch(function(){});
+    }
+  } catch(e){}
   $("#srvRow").hidden = false;
   $("#srvLabel").textContent = "Сервер (пусто — этот компьютер):";
   $("#emptyText").textContent = "Скидывайте сюда ссылки и файлы — они появятся на всех устройствах в этой сети.";
@@ -8490,6 +8632,10 @@ async function startApp(){
   showEmpty(true);
   autosize(); updateSend();
   setView("chats");
+  // сначала показываем кэш, потом обновляем с сервера
+  restoreChatsCache();
+  restoreStateCache();
+  try { renderChats(); renderHomeLists(); } catch(e){}
   await loadInfo();
   await loadChats();
   await loadChatState();
