@@ -2543,6 +2543,10 @@ function saveAuthToken(t, remember){
   if (remember === undefined) { const cb = document.getElementById("authRemember"); remember = cb ? cb.checked : true; }
   if (remember) { LS.set("lc.auth.token", t); SS.del("lc.auth.token"); LS.set("lc.remember.auth", "1"); }
   else { SS.set("lc.auth.token", t); LS.del("lc.auth.token"); LS.set("lc.remember.auth", "0"); }
+  // на облачном домене сообщаем l-chat.ru, что вход в облако сохранён
+  try {
+    if (/(^|\.)chat\.l-chat\.ru$/i.test(location.hostname || "")) shareCloudMarker(!!(remember && t));
+  } catch(e){}
 }
 function saveCloudToken(t, remember){
   if (remember === undefined) { const cb = document.getElementById("cloudRemember"); remember = cb ? cb.checked : true; }
@@ -2746,6 +2750,7 @@ async function doLogout(){
   try { sessionStorage.removeItem("lc.token"); } catch(e){}
   try { LS.del("lc.auth.token"); } catch(e){}
   try { SS.del("lc.auth.token"); } catch(e){}
+  try { shareCloudMarker(false); } catch(e){}
   setCloudDevice(null);
   nativeClearCloudSession();
   location.href = location.pathname;
@@ -5941,7 +5946,11 @@ const CLOUD = {
   lastChat: LS.get("lc.cloud.chat", "")
 };
 /* если облако уже авторизовано на этом ПК — сообщаем об этом l-chat.ru */
-try { shareCloudMarker(!!(LS.get("lc.cloud.token", "") && rememberCloud())); } catch(e){}
+try {
+  const onCloudHost = /(^|\.)chat\.l-chat\.ru$/i.test(location.hostname || "");
+  const remembered = onCloudHost ? rememberAuth() : rememberCloud();
+  shareCloudMarker(!!(CLOUD.token && remembered));
+} catch(e){}
 // нижнее меню и вкладки заменили шторку: док-режим больше не включается
 const DOCKED = false;
 
