@@ -108,9 +108,10 @@ public class MainActivity extends Activity implements ServerHost {
     String pendingChat;
 
     /* --- сетка медиа: фоновые превью и кэш --- */
-    static final int MEDIA_THUMB_SIZE = 256;
+    static final int MEDIA_THUMB_SIZE = 384;
+    /* 2 потока: превью заполняются в порядке списка — сверху вниз */
     final java.util.concurrent.ExecutorService mediaThumbPool =
-            java.util.concurrent.Executors.newFixedThreadPool(3);
+            java.util.concurrent.Executors.newFixedThreadPool(2);
     final Object mediaThumbLock = new Object();
     int mediaThumbGen = 0;
     final android.util.LruCache<String, String> mediaThumbMem =
@@ -1764,7 +1765,7 @@ public class MainActivity extends Activity implements ServerHost {
                 out = Bitmap.createScaledBitmap(src, nw, nh, true);
             }
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            if (!out.compress(Bitmap.CompressFormat.JPEG, 80, bos)) return "";
+            if (!out.compress(Bitmap.CompressFormat.JPEG, 82, bos)) return "";
             return "data:image/jpeg;base64,"
                     + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
         } catch (Throwable t) {
