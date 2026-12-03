@@ -422,9 +422,14 @@
   .sheet h3{margin:0 0 12px;font-size:16px;display:flex;align-items:center;justify-content:space-between}
   /* Telegram-подобный выбор медиа */
   #mediaSheet{
-    position:fixed;inset:0;z-index:104;background:#0b0f14;display:flex;flex-direction:column;
-    padding-top:env(safe-area-inset-top)
+    position:fixed;left:50%;bottom:0;transform:translateX(-50%);
+    width:min(760px,100vw);height:42dvh;max-height:45dvh;min-height:320px;
+    z-index:104;background:#0b0f14;border:1px solid var(--line);border-bottom:none;
+    border-radius:18px 18px 0 0;box-shadow:0 -18px 50px rgba(0,0,0,.55);
+    display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);
+    animation:msup .18s ease-out
   }
+  @keyframes msup{from{transform:translate(-50%,24px);opacity:.7}to{transform:translate(-50%,0);opacity:1}}
   #mediaSheet[hidden]{display:none}
   .ms-head{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}
   .ms-title{flex:1;min-width:0;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -433,7 +438,7 @@
   .ms-close{font-size:24px;line-height:1}
   .ms-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;align-content:start}
   .ms-cell{position:relative;aspect-ratio:1;background:#151d27;overflow:hidden;border:0;padding:0;cursor:pointer}
-  .ms-cell img{width:100%;height:100%;object-fit:cover;display:block}
+  .ms-cell img{width:100%;height:100%;object-fit:contain;background:#0b0f14;display:block}
   .ms-cell .ms-kind{position:absolute;left:6px;bottom:6px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 5px;font-size:10px}
   .ms-cell.sel{outline:3px solid var(--accent);outline-offset:-3px}
   .ms-num{position:absolute;top:6px;right:6px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid #0b0f14}
@@ -1797,7 +1802,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.3 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.4 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -3343,7 +3348,7 @@ async function discoverPhoneBase(){
     const d = JSON.parse(last.message);
     if (!d || !d.ip) return "";
     const ts = Number(d.ts) || (Number(last.time) * 1000) || 0;
-    if (ts && Date.now() - ts > 3 * 60 * 1000) return "";
+    if (ts && Date.now() - ts > 10 * 60 * 1000) return "";
     return "http://" + d.ip + (Number(d.port) === 80 ? "" : ":" + (d.port || 8080)) + "/";
   } catch(e) { return ""; }
 }
@@ -5232,7 +5237,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.3 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.4 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -6710,6 +6715,7 @@ window.addEventListener("resize", closeCloudMenu);
 /* ======================= устройства в облаке ======================= */
 function isServerApp(){
   if (TV || !NATIVE) return false;
+  try { if (Native.isServerRole && Native.isServerRole()) return true; } catch(e) {}
   let h = "";
   try { h = new URL(API || location.origin).hostname.toLowerCase(); } catch(e) { h = String(location.hostname || "").toLowerCase(); }
   if (h === "127.0.0.1" || h === "localhost" || h === "::1" || /^127\./.test(h)) return true;
@@ -7012,16 +7018,25 @@ function openAttach(){
   $("#attachSheet").hidden = false;
 }
 /* ---------- своя сетка медиа (Android) ---------- */
-const MEDIA = { items: [], selected: new Set(), permission: true, loading: false };
+const MEDIA = { items: [], selected: new Set(), permission: true, loading: false, originalText: "", sent: false };
 function mediaBaseAuth(){
   return MODE === "cloud"
     ? { base: CLOUD.base, auth: CLOUD.token || "" }
     : { base: "", auth: "" };
 }
-function closeMediaSheet(){
+function closeMediaSheet(restoreText){
   const el = $("#mediaSheet");
   if (el) el.hidden = true;
+  const cap = $("#msCaption");
+  const inp = $("#input");
+  if (restoreText !== false && !MEDIA.sent && inp) {
+    const back = cap && cap.value.trim() ? cap.value : MEDIA.originalText;
+    if (back) { inp.value = back; try { autosize(); updateSend(); } catch(e){} }
+  }
+  if (cap) cap.value = "";
   MEDIA.selected.clear();
+  MEDIA.originalText = "";
+  MEDIA.sent = false;
 }
 function renderMediaSheet(){
   const grid = $("#msGrid"), empty = $("#msEmpty"), title = $("#msTitle"), send = $("#msSend");
@@ -7093,8 +7108,19 @@ function openMediaSheet(){
   const el = $("#mediaSheet");
   if (!el) return;
   MEDIA.selected.clear();
+  MEDIA.sent = false;
+  const inp = $("#input");
+  MEDIA.originalText = inp ? String(inp.value || "") : "";
   const cap = $("#msCaption");
-  if (cap) { cap.value = ""; cap.style.height = "44px"; }
+  if (cap) {
+    cap.value = MEDIA.originalText;
+    cap.style.height = "44px";
+    if (MEDIA.originalText) cap.style.height = Math.min(110, cap.scrollHeight) + "px";
+  }
+  if (inp && MEDIA.originalText) {
+    inp.value = "";
+    try { autosize(); updateSend(); } catch(e){}
+  }
   el.hidden = false;
   loadMediaRecent();
 }
@@ -7112,6 +7138,7 @@ function captureFromMediaSheet(){
   const caption = capEl ? capEl.value.trim() : "";
   const { base, auth } = mediaBaseAuth();
   nativeCaption = caption;
+  MEDIA.sent = true;
   closeMediaSheet();
   try {
     if (base && Native.pickCameraTo) Native.pickCameraTo(C.id, S.id, S.name, base, auth);
@@ -7126,6 +7153,7 @@ function sendMediaSelection(){
   const { base, auth } = mediaBaseAuth();
   if (typeof Native.uploadMediaTo !== "function") { toast("Обновите приложение CleanLink", 3500); return; }
   nativeCaption = caption;
+  MEDIA.sent = true;
   try {
     Native.uploadMediaTo(JSON.stringify(uris), C.id, S.id, S.name, base, auth);
     closeMediaSheet();

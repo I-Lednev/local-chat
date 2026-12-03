@@ -1425,23 +1425,66 @@ public class MainActivity extends Activity implements ServerHost {
         try {
             Uri uri = Uri.parse(it.uri);
             Bitmap bmp = null;
-            if (Build.VERSION.SDK_INT >= 29) {
-                try {
-                    bmp = getContentResolver().loadThumbnail(
-                            uri, new android.util.Size(160, 160), null);
-                } catch (Throwable ignored) {}
+            if (it.video) {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        bmp = getContentResolver().loadThumbnail(
+                                uri, new android.util.Size(160, 160), null);
+                    } catch (Throwable ignored) {}
+                }
+                if (bmp == null) {
+                    try {
+                        bmp = MediaStore.Video.Thumbnails.getThumbnail(
+                                getContentResolver(), it.id,
+                                MediaStore.Video.Thumbnails.MINI_KIND, null);
+                    } catch (Throwable ignored) {}
+                }
+            } else {
+                bmp = decodeSampled(uri, 320);
+                bmp = orientBitmap(bmp, uri);
             }
-            if (bmp == null && it.video) {
-                try {
-                    bmp = MediaStore.Video.Thumbnails.getThumbnail(
-                            getContentResolver(), it.id,
-                            MediaStore.Video.Thumbnails.MINI_KIND, null);
-                } catch (Throwable ignored) {}
-            }
-            if (bmp == null && !it.video) bmp = decodeSampled(uri, 160);
             return thumbFromBitmap(bmp);
         } catch (Throwable t) {
             return "";
+        }
+    }
+
+    /** Применяет EXIF-ориентацию к фото, иначе превью в сетке повёрнуто. */
+    Bitmap orientBitmap(Bitmap bmp, Uri uri) {
+        if (bmp == null) return null;
+        try {
+            if (Build.VERSION.SDK_INT < 24) return bmp;
+            int orientation = android.media.ExifInterface.ORIENTATION_NORMAL;
+            java.io.InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null) return bmp;
+            try {
+                android.media.ExifInterface exif = new android.media.ExifInterface(in);
+                orientation = exif.getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL);
+            } finally {
+                try { in.close(); } catch (Exception ignored) {}
+            }
+            if (orientation == android.media.ExifInterface.ORIENTATION_NORMAL
+                    || orientation == android.media.ExifInterface.ORIENTATION_UNDEFINED) return bmp;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            switch (orientation) {
+                case android.media.ExifInterface.ORIENTATION_ROTATE_90: m.postRotate(90); break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_180: m.postRotate(180); break;
+                case android.media.ExifInterface.ORIENTATION_ROTATE_270: m.postRotate(270); break;
+                case android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL: m.postScale(-1, 1); break;
+                case android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL: m.postScale(1, -1); break;
+                case android.media.ExifInterface.ORIENTATION_TRANSPOSE:
+                    m.postRotate(90); m.postScale(-1, 1); break;
+                case android.media.ExifInterface.ORIENTATION_TRANSVERSE:
+                    m.postRotate(270); m.postScale(-1, 1); break;
+                default: return bmp;
+            }
+            Bitmap out = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+            if (out != bmp) bmp.recycle();
+            return out;
+        } catch (Throwable t) {
+            return bmp;
         }
     }
 
@@ -1924,6 +1967,12 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public boolean isTv() {
             return isTvDevice();
+        }
+
+        /** true: это приложение-сервер телефона (а не клиент). */
+        @JavascriptInterface
+        public boolean isServerRole() {
+            return true;
         }
 
         /** true, если активен VPN: локальный сервер в приватной сети может быть недоступен. */
