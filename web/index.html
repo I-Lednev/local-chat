@@ -38,15 +38,9 @@
   .logo{width:38px;height:38px;flex:0 0 auto}
   .logo svg{width:100%;height:100%;display:block}
   .titles{min-width:0;flex:1;text-align:center}
-  h1{margin:0; font-size:16px; font-weight:650; letter-spacing:.2px; display:flex; align-items:center; justify-content:center; gap:7px; min-width:0}
-  /* логотип в шапке: иконка сообщения + CleanLink */
-  h1 .logo{width:22px;height:22px;flex:0 0 auto}
-  .hdrname{flex:0 0 auto;font-weight:700;letter-spacing:.2px;color:#dcecff}
+  h1{margin:0; font-size:17px; font-weight:650; letter-spacing:.2px; display:flex; align-items:center; justify-content:center; gap:7px; min-width:0}
   #titleText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sub{text-align:center}
-  @media (max-width:430px){
-    .hdrname{font-size:12px}
-  }
   .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(61,220,132,.15)}
   .dot.off{background:var(--danger);box-shadow:0 0 0 3px rgba(255,92,92,.15)}
   .sub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
@@ -781,15 +775,15 @@
   .homehead-main{flex:1; min-width:0}
   .homebrand{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-    display:flex; align-items:center; gap:7px; pointer-events:none;
-    font-size:15px; font-weight:700; letter-spacing:.2px; color:#dcecff;
-    max-width:44%; overflow:hidden;
+    display:flex; align-items:center; gap:8px; pointer-events:none;
+    font-size:17px; font-weight:700; letter-spacing:.2px; color:#dcecff;
+    max-width:46%; overflow:hidden;
   }
-  .homebrand svg{width:24px;height:24px;flex:0 0 auto;display:block}
+  .homebrand svg{width:28px;height:28px;flex:0 0 auto;display:block}
   .homebrand span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @media (max-width:430px){
-    .homebrand{font-size:13px;gap:6px;max-width:52%}
-    .homebrand svg{width:20px;height:20px}
+    .homebrand{font-size:15px;gap:7px;max-width:50%}
+    .homebrand svg{width:24px;height:24px}
   }
   .homehead h1{
     margin:0; font-size:21px; font-weight:700; letter-spacing:.2px;
@@ -941,7 +935,6 @@
   body.guest #drawer{display:none !important}
   body.guest #app{margin-left:0 !important}
   body.guest header{padding-left:14px}
-  body.guest #hdrLogo{display:block}
   body.guest .col{max-width:min(92%,760px)}
 
   /* телевизор: крупнее текст, заметный фокус для пульта */
@@ -1220,7 +1213,7 @@
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
     <div class="titles">
-      <h1><span class="logo" id="hdrLogo" aria-hidden="true"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg></span><span class="hdrname">CleanLink</span> <span id="titleText">Чат</span> <span class="dot" id="dot"></span> <span class="gchip" id="guestCount" hidden></span></h1>
+      <h1><span id="titleText">Чат</span> <span class="dot" id="dot"></span> <span class="gchip" id="guestCount" hidden></span></h1>
       <div class="sub" id="sub">подключение…</div>
     </div>
     <div class="hbtns" id="chatBtns">
@@ -1864,7 +1857,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.10 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.11 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5367,7 +5360,6 @@ async function loadInfo(){
 function enterGuest(info){
   document.body.classList.add("guest");
   document.body.classList.remove("docked");
-  $("#hdrLogo").hidden = false;
   const aw = $("#approveWait");
   if (aw) aw.classList.remove("on");
   if (window.__approveTimer) { clearInterval(window.__approveTimer); window.__approveTimer = null; }
@@ -5654,7 +5646,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.10 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.11 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
