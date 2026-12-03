@@ -64,17 +64,20 @@
   :root{
     --chatbg-cleanlink:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 140'><g fill='%234c9aff' opacity='0.055'><rect x='10' y='38' width='78' height='56' rx='25'/><path d='M24 88l2 26 24-18z'/><text x='104' y='82' font-family='system-ui,Segoe UI,Arial' font-size='27' font-weight='700'>CleanLink</text></g></svg>");
     --chatbg-clouds:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 160'><g fill='%234c9aff' opacity='0.05'><path d='M38 112c0-14 11-25 25-25 5 0 9 1 13 4 4-12 15-21 29-21 17 0 30 13 30 30 10 1 18 10 18 21 0 12-10 21-22 21H56c-10 0-18-8-18-18z'/></g></svg>");
+    --chatbg-wavescleanlink:url("./bg/wavesCleanLink.png");
   }
   body[data-chatbg="cleanlink"] #feed{background-image:var(--chatbg-cleanlink);background-repeat:repeat;background-position:0 0;background-size:320px 140px}
   body[data-chatbg="waves"] #feed{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.12),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.09),transparent 60%);background-repeat:no-repeat}
   body[data-chatbg="dots"] #feed{background-image:radial-gradient(circle,rgba(76,154,255,.13) 1px,transparent 1.4px);background-size:22px 22px}
   body[data-chatbg="grid"] #feed{background-image:linear-gradient(rgba(76,154,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(76,154,255,.08) 1px,transparent 1px);background-size:36px 36px}
   body[data-chatbg="clouds"] #feed{background-image:var(--chatbg-clouds);background-repeat:repeat;background-size:240px 160px}
+  body[data-chatbg="wavescleanlink"] #feed{background-image:var(--chatbg-wavescleanlink);background-repeat:no-repeat;background-size:cover;background-position:center}
   .bgpicker{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding:4px 0 12px}
   .bgthumb{position:relative;height:74px;border-radius:12px;border:1px solid var(--line);background-color:#0e151e;background-size:cover;background-position:center;cursor:pointer;overflow:hidden;padding:0}
   .bgthumb span{position:absolute;left:6px;bottom:5px;font-size:10.5px;color:#cfe2ff;background:rgba(0,0,0,.5);border-radius:6px;padding:2px 5px}
   .bgthumb.on{outline:2px solid var(--accent);outline-offset:1px}
   .bgthumb[data-bg="cleanlink"]{background-image:var(--chatbg-cleanlink);background-repeat:repeat;background-size:150px 66px}
+  .bgthumb[data-bg="wavescleanlink"]{background-image:var(--chatbg-wavescleanlink);background-size:cover;background-position:center}
   .bgthumb[data-bg="clouds"]{background-image:var(--chatbg-clouds);background-repeat:repeat;background-size:120px 80px}
   .bgthumb[data-bg="waves"]{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.30),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.22),transparent 60%)}
   .bgthumb[data-bg="dots"]{background-image:radial-gradient(circle,rgba(76,154,255,.35) 1px,transparent 1.4px);background-size:12px 12px}
@@ -1896,7 +1899,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.16 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.17 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5772,6 +5775,7 @@ function openLocalServer(){
 /* фоны чатов: выбор в Админке, сохраняется на устройстве */
 const CHAT_BGS = [
   { id: "cleanlink", name: "CleanLink" },
+  { id: "wavescleanlink", name: "CleanLink волны" },
   { id: "waves", name: "Волны" },
   { id: "dots", name: "Точки" },
   { id: "grid", name: "Сетка" },
@@ -5890,7 +5894,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.16 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.17 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
