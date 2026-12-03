@@ -269,7 +269,9 @@ public class NotesServer extends NanoHTTPD {
                     String text = in.optString("text", "");
                     if (text.trim().length() == 0) return err(Response.Status.BAD_REQUEST, "пустое сообщение");
                     String chat = guest != null ? guestId : in.optString("chat", chatId == null ? "main" : chatId);
-                    JSONObject msg = app.chat().addText(chat, text, clientName(s), clientId(s), clientInfo(s));
+                    JSONObject reply = ChatStore.sanitizeReply(in.optJSONObject("reply"));
+                    JSONObject msg = app.chat().addText(chat, text, clientName(s), clientId(s),
+                            clientInfo(s), reply);
                     return json(msg.toString(), Response.Status.OK);
                 }
             }

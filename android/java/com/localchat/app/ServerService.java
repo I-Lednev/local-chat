@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -81,6 +82,8 @@ public class ServerService extends Service implements ServerHost {
     Runnable pubRun;
     volatile long lastPublish = 0;
     WifiManager.WifiLock wifiLock;
+    /** Держим CPU и Wi-Fi при заблокированном экране. */
+    PowerManager.WakeLock wakeLock;
 
     Handler mainHandler;
     Runnable idleRun;
@@ -230,7 +233,6 @@ public class ServerService extends Service implements ServerHost {
         mainHandler = new Handler(Looper.getMainLooper());
         devices = new Devices(getFilesDir());
         startForegroundNotification();
-        keepWifiAwake();
         startServer();
         startPublishing();
         if (!isTvDevice()) startDiscovery();
@@ -273,10 +275,7 @@ public class ServerService extends Service implements ServerHost {
             if (server != null) server.stop();
         } catch (Exception ignored) {
         }
-        try {
-            if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
-        } catch (Exception ignored) {
-        }
+        releaseLocks();
         try {
             if (udp != null) udp.close();
         } catch (Exception ignored) {
@@ -346,7 +345,6 @@ public class ServerService extends Service implements ServerHost {
         stopping = false;
         active = false;
         startForegroundNotification();
-        if (wifiLock == null || !wifiLock.isHeld()) keepWifiAwake();
         startServer();
         startPublishing();
         if (udp == null && !isTvDevice()) startDiscovery();
@@ -384,10 +382,7 @@ public class ServerService extends Service implements ServerHost {
             if (udp != null) udp.close();
         } catch (Exception ignored) {
         }
-        try {
-            if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
-        } catch (Exception ignored) {
-        }
+        releaseLocks();
         server = null;
         mdns = null;
         udp = null;
@@ -429,6 +424,7 @@ public class ServerService extends Service implements ServerHost {
         port = p;
         stopping = false;
         noteRemoteActivity();
+        acquireLocks();
         mdns = new MdnsResponder("localchat.local");
         mdns.start();
         updateNotification();
@@ -561,14 +557,49 @@ public class ServerService extends Service implements ServerHost {
         }
     }
 
-    void keepWifiAwake() {
+    /**
+     * Partial WakeLock + WifiLock: сервер и Wi-Fi продолжают работать,
+     * когда экран заблокирован. Ссылок не считаем — acquire/release парные.
+     */
+    void acquireLocks() {
         try {
-            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-            if (wm != null) {
-                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL, "cleanlink:wifi");
-                wifiLock.setReferenceCounted(false);
-                wifiLock.acquire();
+            if (wakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cleanlink:server");
+                    wakeLock.setReferenceCounted(false);
+                }
             }
+            if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire();
+        } catch (Throwable t) {
+            Log.w(TAG, "wakeLock: " + t);
+        }
+        try {
+            if (wifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (wm != null) {
+                    try {
+                        wifiLock = wm.createWifiLock(
+                                WifiManager.WIFI_MODE_FULL_HIGH_PERF, "cleanlink:wifi");
+                    } catch (Throwable t) {
+                        wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL, "cleanlink:wifi");
+                    }
+                    wifiLock.setReferenceCounted(false);
+                }
+            }
+            if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
+        } catch (Throwable t) {
+            Log.w(TAG, "wifiLock: " + t);
+        }
+    }
+
+    void releaseLocks() {
+        try {
+            if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         } catch (Throwable ignored) {
         }
     }

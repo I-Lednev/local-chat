@@ -1850,6 +1850,16 @@ class Handler(BaseHTTPRequestHandler):
                     meta["model"] = meta["model"][:60]
             else:
                 meta = None
+            reply = data.get("reply")
+            if isinstance(reply, dict):
+                reply = {
+                    "id": reply.get("id"),
+                    "from": str(reply.get("from") or "")[:40],
+                    "text": str(reply.get("text") or "")[:160],
+                    "kind": str(reply.get("kind") or "text")[:12],
+                }
+            else:
+                reply = None
             owner = self._account_id()
             if getattr(self, "guest", None):
                 chat = self.guest["id"]
@@ -1872,6 +1882,8 @@ class Handler(BaseHTTPRequestHandler):
             }
             if meta:
                 entry["meta"] = meta
+            if reply:
+                entry["reply"] = reply
             msg = STORE.add(entry)
             print("[%s] %s: %s" % (time.strftime("%H:%M"), msg["from"], text.replace("\n", " ")[:80]))
             return self._json(msg)

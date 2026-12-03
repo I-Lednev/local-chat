@@ -85,6 +85,8 @@ public class MainActivity extends Activity implements ServerHost {
     ValueCallback<Uri[]> pendingFiles;
     Uri cameraUri;
     String pickChat, pickDevId, pickDevName;
+    /** Куда грузить выбранное: пусто — локальный сервер, иначе облако. */
+    String pickBase = "", pickAuth = "";
     String shareText;
     final java.util.List<Uri> shareUris = new java.util.ArrayList<Uri>();
     boolean sharePending = false;
@@ -1150,11 +1152,23 @@ public class MainActivity extends Activity implements ServerHost {
     /** deleteSource — удалить исходный camera-файл после успешной загрузки. */
     void uploadUri(final Uri uri, final String chat, final String devId, final String devName,
                    final boolean deleteSource) {
+        uploadUri(uri, chat, devId, devName, deleteSource, "", "");
+    }
+
+    /**
+     * Загрузка байтов выбранного файла. baseUrl пустой — локальный сервер
+     * (127.0.0.1:порт, X-Pin), иначе облако: baseUrl + /api/upload,
+     * Authorization: Bearer authToken. В облаке ссылки на оригинал не используем.
+     */
+    void uploadUri(final Uri uri, final String chat, final String devId, final String devName,
+                   final boolean deleteSource, final String baseUrl, final String authToken) {
         new Thread(new Runnable() {
             public void run() {
                 boolean ok = false;
                 try {
-                    if (serverPort <= 0) throw new IOException("сервер не запущен");
+                    String base = baseUrl == null ? "" : baseUrl.trim();
+                    boolean cloud = base.length() > 0;
+                    if (!cloud && serverPort <= 0) throw new IOException("сервер не запущен");
                     String mime = getContentResolver().getType(uri);
                     if (mime == null) mime = "application/octet-stream";
                     String name = displayName(uri, "image.jpg");
@@ -1167,9 +1181,18 @@ public class MainActivity extends Activity implements ServerHost {
                     in.close();
                     byte[] data = bos.toByteArray();
 
-                    String url = "http://127.0.0.1" + (serverPort == 80 ? "" : ":" + serverPort)
-                            + "/api/upload?chat=" + java.net.URLEncoder.encode(chat == null ? "main" : chat, "UTF-8")
-                            + "&name=" + java.net.URLEncoder.encode(name, "UTF-8");
+                    String url;
+                    if (cloud) {
+                        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+                        url = base + "/api/upload?chat="
+                                + java.net.URLEncoder.encode(chat == null ? "main" : chat, "UTF-8")
+                                + "&name=" + java.net.URLEncoder.encode(name, "UTF-8");
+                    } else {
+                        url = "http://127.0.0.1" + (serverPort == 80 ? "" : ":" + serverPort)
+                                + "/api/upload?chat="
+                                + java.net.URLEncoder.encode(chat == null ? "main" : chat, "UTF-8")
+                                + "&name=" + java.net.URLEncoder.encode(name, "UTF-8");
+                    }
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(60000);
@@ -1179,13 +1202,21 @@ public class MainActivity extends Activity implements ServerHost {
                     c.setRequestProperty("Content-Type", mime);
                     c.setRequestProperty("X-Device-Id", devId == null ? "" : devId);
                     c.setRequestProperty("X-Device-Name",
-                            java.net.URLEncoder.encode(devName == null ? "" : devName, "UTF-8"));
-                    String pin = pinCode();
-                    if (pin.length() > 0) c.setRequestProperty("X-Pin", pin);
+                            java.net.URLEncoder.encode(devName == null ? "" : devName, "UTF-8")
+                                    .replace("+", "%20"));
+                    if (cloud) {
+                        if (authToken != null && authToken.length() > 0) {
+                            c.setRequestProperty("Authorization", "Bearer " + authToken);
+                        }
+                    } else {
+                        String pin = pinCode();
+                        if (pin.length() > 0) c.setRequestProperty("X-Pin", pin);
+                    }
                     OutputStream os = c.getOutputStream();
                     os.write(data);
                     os.close();
-                    ok = c.getResponseCode() == 200;
+                    int code = c.getResponseCode();
+                    ok = code >= 200 && code < 300;
                     c.disconnect();
                 } catch (Exception e) {
                     Log.w(TAG, "upload: " + e);
@@ -1283,8 +1314,10 @@ public class MainActivity extends Activity implements ServerHost {
         if (requestCode == REQ_CAMERA) {
             if (resultCode == RESULT_OK && cameraUri != null) {
                 // камера всегда копируется в files/, исходник удаляем после успеха
-                uploadUri(cameraUri, pickChat, pickDevId, pickDevName, true);
+                uploadUri(cameraUri, pickChat, pickDevId, pickDevName, true, pickBase, pickAuth);
             }
+            pickBase = "";
+            pickAuth = "";
             return;
         }
         if (requestCode == REQ_GALLERY || requestCode == REQ_LINK_FILE) {
@@ -1298,11 +1331,18 @@ public class MainActivity extends Activity implements ServerHost {
                     uris.add(data.getData());
                 }
             }
-            boolean link = linkOriginals();
+            String base = pickBase == null ? "" : pickBase;
+            String auth = pickAuth == null ? "" : pickAuth;
+            boolean cloud = base.length() > 0;
+            // в облаке всегда копируем байты; ссылка на оригинал — только локально
+            boolean link = !cloud && linkOriginals();
             for (Uri u : uris) {
-                if (link) linkUri(u, pickChat, pickDevId, pickDevName);
+                if (cloud) uploadUri(u, pickChat, pickDevId, pickDevName, false, base, auth);
+                else if (link) linkUri(u, pickChat, pickDevId, pickDevName);
                 else uploadUri(u, pickChat, pickDevId, pickDevName, false);
             }
+            pickBase = "";
+            pickAuth = "";
             return;
         }
         if (requestCode == REQ_FILE) {
@@ -1446,11 +1486,39 @@ public class MainActivity extends Activity implements ServerHost {
                     .apply();
         }
 
-        @JavascriptInterface
-        public void pickCamera(String chat, String devId, String devName) {
+        /** Запомнить адрес и токен загрузки для onActivityResult. */
+        void rememberPick(String chat, String devId, String devName,
+                          String baseUrl, String authToken) {
             pickChat = chat;
             pickDevId = devId;
             pickDevName = devName;
+            pickBase = baseUrl == null ? "" : baseUrl.trim();
+            pickAuth = authToken == null ? "" : authToken;
+        }
+
+        // Старые методы: локальный сервер телефона.
+
+        @JavascriptInterface
+        public void pickCamera(String chat, String devId, String devName) {
+            pickCameraTo(chat, devId, devName, "", "");
+        }
+
+        @JavascriptInterface
+        public void pickGallery(String chat, String devId, String devName) {
+            pickGalleryTo(chat, devId, devName, "", "");
+        }
+
+        @JavascriptInterface
+        public void pickFile(String chat, String devId, String devName) {
+            pickFileTo(chat, devId, devName, "", "");
+        }
+
+        // Новые методы: пустой baseUrl — локальный сервер, иначе облако.
+
+        @JavascriptInterface
+        public void pickCameraTo(String chat, String devId, String devName,
+                                 String baseUrl, String authToken) {
+            rememberPick(chat, devId, devName, baseUrl, authToken);
             Intent i = buildCameraIntent();
             if (i == null) {
                 toast("Камера недоступна");
@@ -1464,10 +1532,9 @@ public class MainActivity extends Activity implements ServerHost {
         }
 
         @JavascriptInterface
-        public void pickGallery(String chat, String devId, String devName) {
-            pickChat = chat;
-            pickDevId = devId;
-            pickDevName = devName;
+        public void pickGalleryTo(String chat, String devId, String devName,
+                                  String baseUrl, String authToken) {
+            rememberPick(chat, devId, devName, baseUrl, authToken);
             try {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1482,10 +1549,9 @@ public class MainActivity extends Activity implements ServerHost {
         }
 
         @JavascriptInterface
-        public void pickFile(String chat, String devId, String devName) {
-            pickChat = chat;
-            pickDevId = devId;
-            pickDevName = devName;
+        public void pickFileTo(String chat, String devId, String devName,
+                               String baseUrl, String authToken) {
+            rememberPick(chat, devId, devName, baseUrl, authToken);
             try {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);

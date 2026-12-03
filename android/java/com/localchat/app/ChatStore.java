@@ -497,6 +497,15 @@ public class ChatStore {
     }
 
     public JSONObject addText(String chat, String text, String from, String fromId, String fromInfo) {
+        return addText(chat, text, from, fromId, fromInfo, null);
+    }
+
+    /**
+     * Текст с ответом на другое сообщение. reply (если задан) хранится
+     * компактно: id, from, text (до 160 символов), kind.
+     */
+    public JSONObject addText(String chat, String text, String from, String fromId, String fromInfo,
+                              JSONObject reply) {
         JSONObject m = new JSONObject();
         try {
             m.put("kind", "text");
@@ -505,6 +514,8 @@ public class ChatStore {
             m.put("from", trim(from, 40));
             m.put("fromId", trim(fromId, 40));
             m.put("fromInfo", trim(fromInfo, 60));
+            JSONObject r = sanitizeReply(reply);
+            if (r != null) m.put("reply", r);
         } catch (Exception ignored) {
         }
         synchronized (lock) {
@@ -515,6 +526,21 @@ public class ChatStore {
                 }
             }
             return addLocked(m);
+        }
+    }
+
+    /** Цитата ответа: только безопасные поля и короткий текст. */
+    public static JSONObject sanitizeReply(JSONObject reply) {
+        if (reply == null) return null;
+        try {
+            JSONObject r = new JSONObject();
+            r.put("id", reply.optInt("id", 0));
+            r.put("from", trim(reply.optString("from", ""), 40));
+            r.put("text", trim(reply.optString("text", ""), 160));
+            r.put("kind", trim(reply.optString("kind", "text"), 20));
+            return r;
+        } catch (Exception e) {
+            return null;
         }
     }
 
