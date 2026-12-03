@@ -452,6 +452,7 @@
   .ms-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;align-content:start}
   .ms-cell{position:relative;display:block;width:100%;height:0;padding-top:100%;background:#151d27;overflow:hidden;border:0;cursor:pointer}
   .ms-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b0f14;display:block}
+  .ms-cell .ms-ph{position:absolute;inset:0;display:grid;place-items:center;color:#8ec2ff;font-size:18px}
   .ms-cell .ms-kind{position:absolute;left:6px;bottom:6px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 5px;font-size:10px}
   .ms-cell.sel{outline:3px solid var(--accent);outline-offset:-3px}
   .ms-num{position:absolute;top:6px;right:6px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid #0b0f14}
@@ -822,6 +823,9 @@
   .homecard:hover{background:#141f2b; border-color:#26333f}
   .homecard:active{transform:scale(.995)}
   .homecard.on{background:#13202e; border-color:#2f5175}
+  .homecard.pinned{background:#0f1a25; border-color:#24384e}
+  .homecard.pinned.on{background:#13202e; border-color:#3a628f}
+  .homecard.pinned .homepin{color:#4c9aff}
   .homecard:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
   .homeavatar{
     width:46px; height:46px; flex:0 0 auto; border-radius:50%;
@@ -1858,7 +1862,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.8 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.9 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2589,6 +2593,14 @@ function nativeSetCloudSession(token, account){
 function nativeClearCloudSession(){
   try { if (NATIVE && window.Native && Native.clearCloudSession) Native.clearCloudSession(); } catch(e){}
 }
+/* сообщаем приложению, какой чат открыт: по нему не показываем уведомление */
+function nativeSetCurrentChat(id){
+  try {
+    if (NATIVE && window.Native && typeof Native.setCurrentChat === "function") {
+      Native.setCurrentChat(String(id || ""), S.id || "", S.name || "");
+    }
+  } catch(e){}
+}
 /* fetch с таймаутом: не подвешиваем локальный чат, если облако недоступно */
 async function fetchWithTimeout(url, opts, ms){
   if (!window.AbortController) return fetch(url, opts);
@@ -2899,8 +2911,15 @@ async function loadChatState(){
     const j = await api("/api/state", { cache: "no-store" });
     if (mode !== MODE) return;
     mergeChatState(j, mode === "cloud");
-    renderHomeLists();
   } catch(e) { /* старый сервер может не поддерживать /api/state */ }
+  // закрепления/прочитанное облака нужны и в локальном режиме (общий список)
+  if (mode !== "cloud" && CLOUD.token) {
+    try {
+      const jc = await cloudApi("/api/state", { cache: "no-store" });
+      if (mode === MODE) mergeChatState(jc, true);
+    } catch(e) {}
+  }
+  try { renderHomeLists(); } catch(e) {}
   finally { stateLoading = false; }
 }
 async function putChatState(patch, src){
@@ -3002,9 +3021,11 @@ async function markCurrentRead(extraId){
   if (changed) renderHomeChats();
 }
 /* закрепление: PUT pins (replace) */
-async function toggleChatPin(src, id, name){
-  const key = chatKeyOf(src, id);
-  const c = findChatByKey(key);
+async function toggleChatPin(src, cOrId, name){
+  const cObj = (cOrId && typeof cOrId === "object") ? cOrId : null;
+  const key = chatKeyOf(src, cObj || cOrId);
+  const id = cObj ? cObj.id : cOrId;
+  const c = findChatByKey(key) || cObj;
   const on = chatPinned(src, c || { id: id, key: key });
   const pins = on
     ? Array.from(CHAT_STATE.pins).filter(function(k){ return k !== key; })
@@ -3012,14 +3033,20 @@ async function toggleChatPin(src, id, name){
   CHAT_STATE.pins = new Set(pins);
   CHAT_STATE.overrides.set(key, !on);
   CHAT_STATE.loaded = true;
+  const nm = name || (c && c.name) || "Чат";
+  // перерисовываем сразу, не ждём ответ сервера
+  if (c) c.pinned = !on;
+  renderHomeLists();
+  renderChats();
+  renderCloudChats();
   const j = await putChatState({ pins: pins }, src);
   if (!j) { // сервер не принял — откатываем
     CHAT_STATE.overrides.delete(key);
     if (on) CHAT_STATE.pins.add(key); else CHAT_STATE.pins.delete(key);
+    if (c) c.pinned = on;
     toast("Не удалось изменить закрепление");
   } else {
-    if (c) c.pinned = !on;
-    toast(on ? ("«" + (name || "Чат") + "» откреплён") : ("«" + (name || "Чат") + "» закреплён"));
+    toast(on ? ("«" + nm + "» откреплён") : ("«" + nm + "» закреплён"));
   }
   renderHomeLists();
   renderChats();
@@ -4383,9 +4410,11 @@ function renderMessage(m){
   });
   addDay(m.ts);
   feed.appendChild(wrap);
-  if (own && m.kind === "file" && captionApplyPending && !String(m.text || "").trim()) {
+  if (own && m.kind === "file" && captionApplyPending && !String(m.text || "").trim()
+      && (!captionApplyAfter || (Number(m.ts) || 0) >= captionApplyAfter - 10000)) {
     const cap = captionApplyPending;
     captionApplyPending = "";
+    captionApplyAfter = 0;
     setTimeout(function(){ editMessageSilent(m, cap); }, 0);
   }
   if (SEL.on && selSelectable(wrap)) {
@@ -5029,6 +5058,7 @@ let uploadQueue = Promise.resolve();
 const CLOUD_MAX_UPLOAD = 300 * 1024 * 1024;
 let nativeCaption = "";
 let captionApplyPending = "";
+let captionApplyAfter = 0;
 async function editMessageSilent(m, text){
   if (!m || !m.id || !String(text || "").trim()) return;
   try {
@@ -5622,7 +5652,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.8 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.9 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -6120,6 +6150,7 @@ function showHomeTab(tab, animate){
   if (SEL.on) selExit();
   const wasChat = VIEW === "chat";
   VIEW = tab;
+  nativeSetCurrentChat("");
   document.body.classList.remove("in-chat");
   const hv = $("#homeView"), cs = $("#chatScreen");
   if (hv) hv.hidden = false;
@@ -6222,7 +6253,7 @@ function avatarColor(name){
 function homeCard(o){
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "homecard" + (o.on ? " on" : "");
+  b.className = "homecard" + (o.on ? " on" : "") + (o.pinned ? " pinned" : "");
   const av = document.createElement("div");
   av.className = "homeavatar" + (o.oc ? " oc" : "");
   if (o.oc){
@@ -6806,6 +6837,7 @@ async function openChat(id){
   cancelReply();
   if (SEL.on) selExit();
   C.id = id;
+  nativeSetCurrentChat(id);
   if (MODE === "cloud") { CLOUD.lastChat = id; LS.set("lc.cloud.chat", id); }
   else { LS.set("lc.chat", id); }
   // при открытии чата сразу снимаем его непрочитанные
@@ -6872,8 +6904,7 @@ async function chatMenu(c, src, remote){
   const writeHeaders = cloud
     ? Object.assign({ "Content-Type": "application/json; charset=utf-8" }, cloudHeaders())
     : jsonHeaders();
-  const key = chatKeyOf(src, c);
-  const pinned = CHAT_STATE.loaded ? CHAT_STATE.pins.has(key) : !!c.pinned;
+  const pinned = chatPinned(src, c);
   const opts = [{ id: "pin", label: pinned ? "Открепить" : "Закрепить" }];
   if (!remote) {
     opts.push({ id: "rename", label: "Переименовать" });
@@ -6881,7 +6912,7 @@ async function chatMenu(c, src, remote){
   }
   const act = await uiChoice(c.name || "Чат", opts);
   if (act === "pin") {
-    await toggleChatPin(src, c.id, c.name || "Чат");
+    await toggleChatPin(src, c, c.name || "Чат");
   } else if (act === "rename") {
     const name = await uiPrompt("Название чата", c.name);
     if (name == null || !name.trim()) return;
@@ -7055,6 +7086,7 @@ function renderCloudChats(){
 async function openCloudChat(id){
   if (!id) {
     MODE = "local";
+    nativeSetCurrentChat("");
     document.body.classList.remove("cloudmode");
     updateHeader();
     return;
@@ -7488,11 +7520,16 @@ ta.addEventListener("paste", (e) => {
 });
 function openAttach(){
   if (!NATIVE) { $("#filePicker").click(); return; }
-  if (window.Native && typeof Native.mediaRecent === "function") { openMediaSheet(); return; }
+  if (window.Native && (typeof Native.mediaRecentMeta === "function" || typeof Native.mediaRecent === "function")) { openMediaSheet(); return; }
   $("#attachSheet").hidden = false;
 }
 /* ---------- своя сетка медиа (Android) ---------- */
-const MEDIA = { items: [], selected: new Set(), permission: true, loading: false, originalText: "", sent: false };
+const MEDIA = { items: [], selected: new Set(), permission: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0 };
+/* черновик подписи на чат: не теряем текст, если закрыли/отменили/ошибка */
+function mediaDraftKey(){ return "lc.caption." + (C.id || "main"); }
+function mediaDraftGet(){ try { return LS.get(mediaDraftKey(), ""); } catch(e){ return ""; } }
+function mediaDraftSet(v){ try { LS.set(mediaDraftKey(), v || ""); } catch(e){} }
+function mediaDraftClear(){ try { LS.del(mediaDraftKey()); } catch(e){} }
 function mediaBaseAuth(){
   return MODE === "cloud"
     ? { base: CLOUD.base, auth: CLOUD.token || "" }
@@ -7503,9 +7540,14 @@ function closeMediaSheet(restoreText){
   if (el) el.hidden = true;
   const cap = $("#msCaption");
   const inp = $("#input");
+  const capText = cap ? String(cap.value || "") : "";
   if (restoreText !== false && !MEDIA.sent && inp) {
-    const back = cap && cap.value.trim() ? cap.value : MEDIA.originalText;
+    const back = capText.trim() ? capText : (MEDIA.originalText || mediaDraftGet());
     if (back) { inp.value = back; try { autosize(); updateSend(); } catch(e){} }
+    mediaDraftClear();
+  } else if (!MEDIA.sent) {
+    // закрыли без возврата в чат — сохраняем черновик подписи
+    mediaDraftSet(capText);
   }
   if (cap) cap.value = "";
   MEDIA.selected.clear();
@@ -7541,12 +7583,17 @@ function renderMediaSheet(){
     const b = document.createElement("button");
     b.type = "button";
     b.className = "ms-cell" + (MEDIA.selected.has(m.uri) ? " sel" : "");
+    b.setAttribute("data-uri", m.uri);
     if (m.thumb) {
       const im = document.createElement("img");
+      im.className = "ms-thumb";
       im.src = m.thumb; im.alt = "";
       b.appendChild(im);
     } else {
-      b.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#8ec2ff">📷</div>';
+      const ph = document.createElement("div");
+      ph.className = "ms-ph";
+      ph.textContent = m.video ? "▶" : "…";
+      b.appendChild(ph);
     }
     if (m.mime && m.mime.indexOf("video/") === 0) {
       const k = document.createElement("span"); k.className = "ms-kind"; k.textContent = "▶"; b.appendChild(k);
@@ -7562,22 +7609,67 @@ function renderMediaSheet(){
     grid.appendChild(b);
   });
 }
-async function loadMediaRecent(){
-  if (!window.Native || typeof Native.mediaRecent !== "function") { MEDIA.permission = false; renderMediaSheet(); return; }
+function mediaThumbsStart(){
+  if (typeof Native.mediaThumbsStart === "function") {
+    try { Native.mediaThumbsStart(60); } catch(e){}
+  }
+}
+function loadMediaRecent(force){
+  if (!window.Native) { MEDIA.permission = false; renderMediaSheet(); return; }
+  const hasMeta = typeof Native.mediaRecentMeta === "function";
+  if (!hasMeta && typeof Native.mediaRecent !== "function") {
+    MEDIA.permission = false; renderMediaSheet(); return;
+  }
+  const now = Date.now();
+  // не сканируем галерею при каждом открытии: список живёт 10 секунд
+  if (!force && MEDIA.items.length && (now - (MEDIA.loadedAt || 0)) < 10000) {
+    renderMediaSheet();
+    if (!MEDIA.thumbsDone) mediaThumbsStart();
+    return;
+  }
   MEDIA.loading = true;
+  MEDIA.thumbsDone = false;
   try {
-    const raw = Native.mediaRecent(60);
+    const raw = hasMeta ? Native.mediaRecentMeta(60) : Native.mediaRecent(60);
     const j = JSON.parse(raw || "{}");
     MEDIA.permission = !!j.permission;
     MEDIA.items = Array.isArray(j.media) ? j.media : [];
+    MEDIA.metaMode = hasMeta;
+    MEDIA.loadedAt = Date.now();
   } catch(e) {
     MEDIA.permission = false;
     MEDIA.items = [];
   } finally {
     MEDIA.loading = false;
     renderMediaSheet();
+    if (MEDIA.metaMode) mediaThumbsStart();
   }
 }
+/* Java отдаёт превью по одному — обновляем только нужную ячейку */
+window.onMediaThumb = function(uri, dataUrl){
+  if (!uri || !dataUrl) return;
+  const it = MEDIA.items.find(function(x){ return x && x.uri === uri; });
+  if (it) it.thumb = dataUrl;
+  const grid = $("#msGrid");
+  if (!grid) return;
+  const cells = grid.querySelectorAll(".ms-cell[data-uri]");
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i].getAttribute("data-uri") !== uri) continue;
+    const cell = cells[i];
+    let im = cell.querySelector("img.ms-thumb");
+    if (!im) {
+      im = document.createElement("img");
+      im.className = "ms-thumb";
+      im.alt = "";
+      const ph = cell.querySelector(".ms-ph");
+      if (ph) ph.remove();
+      cell.insertBefore(im, cell.firstChild);
+    }
+    if (im.getAttribute("src") !== dataUrl) im.src = dataUrl;
+    break;
+  }
+};
+window.onMediaThumbsDone = function(){ MEDIA.thumbsDone = true; };
 function openMediaSheet(){
   const el = $("#mediaSheet");
   if (!el) return;
@@ -7587,9 +7679,9 @@ function openMediaSheet(){
   MEDIA.originalText = inp ? String(inp.value || "") : "";
   const cap = $("#msCaption");
   if (cap) {
-    cap.value = MEDIA.originalText;
+    cap.value = MEDIA.originalText || mediaDraftGet();
     cap.style.height = "44px";
-    if (MEDIA.originalText) cap.style.height = Math.min(110, cap.scrollHeight) + "px";
+    if (cap.value) cap.style.height = Math.min(110, cap.scrollHeight) + "px";
   }
   if (inp && MEDIA.originalText) {
     inp.value = "";
@@ -7636,7 +7728,7 @@ function sendMediaSelection(){
 }
 window.onMediaPermission = function(ok){
   MEDIA.permission = !!ok;
-  if (ok) loadMediaRecent(); else renderMediaSheet();
+  if (ok) loadMediaRecent(true); else renderMediaSheet();
 };
 $("#btnAttach").addEventListener("click", openAttach);
 /* сетка медиа */
@@ -7652,6 +7744,7 @@ const msCaptionEl = $("#msCaption");
 if (msCaptionEl) msCaptionEl.addEventListener("input", function(){
   this.style.height = "44px";
   this.style.height = Math.min(110, this.scrollHeight) + "px";
+  mediaDraftSet(this.value);
 });
 /* Облачный чат: фото выбираем через системный chooser и грузим из JS,
    иначе Native.pickGallery/pickCamera всегда отправляют на локальный сервер
@@ -7720,11 +7813,41 @@ $("#atFiles").addEventListener("click", async () => {
 });
 document.querySelectorAll("[data-aclose]").forEach(el => el.addEventListener("click", () => { $("#attachSheet").hidden = true; }));
 window.onNativeUploaded = function(ok){
-  if (!ok) return;
-  if (nativeCaption) { captionApplyPending = nativeCaption; nativeCaption = ""; }
+  if (!ok) {
+    if (nativeCaption) {
+      const inp0 = $("#input");
+      if (inp0) { inp0.value = nativeCaption; try { autosize(); updateSend(); } catch(e){} }
+      mediaDraftSet(nativeCaption);
+      nativeCaption = "";
+    }
+    toast("Не удалось отправить");
+    return;
+  }
+  if (nativeCaption) {
+    captionApplyPending = nativeCaption;
+    captionApplyAfter = Date.now();
+    nativeCaption = "";
+  }
+  mediaDraftClear();
   toast("Отправлено");
   pollNow();
   scrollBottom(true);
+  // если сообщение пришло раньше onNativeUploaded — применим подпись повторно
+  setTimeout(function(){
+    if (!captionApplyPending) return;
+    const cap = captionApplyPending;
+    for (let i = (S.msgs || []).length - 1; i >= 0; i--) {
+      const m = S.msgs[i];
+      if (!m || m.kind !== "file") continue;
+      const own = (m.fromId && m.fromId === S.id) || (m.from && m.from === S.name);
+      if (own && !String(m.text || "").trim()) {
+        captionApplyPending = "";
+        captionApplyAfter = 0;
+        editMessageSilent(m, cap);
+        return;
+      }
+    }
+  }, 1500);
 };
 $("#filePicker").addEventListener("change", (e) => { askCaptionAndUpload(e.target.files); e.target.value = ""; });
 window.addEventListener("online", function(){ setOffline(false); pollNow(); loadInfo(); ensurePhoneLink(); });

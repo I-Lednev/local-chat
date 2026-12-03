@@ -107,6 +107,19 @@ public class MainActivity extends Activity implements ServerHost {
     /** Чат из нажатого уведомления, ждёт загрузки страницы. */
     String pendingChat;
 
+    /* --- сетка медиа: фоновые превью и кэш --- */
+    static final int MEDIA_THUMB_SIZE = 256;
+    final java.util.concurrent.ExecutorService mediaThumbPool =
+            java.util.concurrent.Executors.newFixedThreadPool(3);
+    final Object mediaThumbLock = new Object();
+    int mediaThumbGen = 0;
+    final android.util.LruCache<String, String> mediaThumbMem =
+            new android.util.LruCache<String, String>(4 * 1024 * 1024) {
+                protected int sizeOf(String k, String v) {
+                    return v == null ? 0 : v.length();
+                }
+            };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -1298,7 +1311,38 @@ public class MainActivity extends Activity implements ServerHost {
 
     // ---------------------------------------------------- медиа для вложений
 
-    /** Последние фото и видео из MediaStore в виде JSON для сетки выбора. */
+    /** Быстрый список последних фото/видео без превью — сетка открывается сразу. */
+    String mediaRecentMetaJson(int limit) {
+        if (limit < 1) limit = 1;
+        if (limit > 120) limit = 120;
+        JSONObject root = new JSONObject();
+        JSONArray media = new JSONArray();
+        try {
+            boolean permitted = hasMediaPermission();
+            root.put("permission", permitted);
+            if (permitted) {
+                List<MediaItem> items = recentMediaItems(limit);
+                for (int i = 0; i < items.size(); i++) {
+                    MediaItem it = items.get(i);
+                    JSONObject o = new JSONObject();
+                    o.put("uri", it.uri);
+                    o.put("name", it.name == null ? "" : it.name);
+                    o.put("mime", it.mime == null ? "" : it.mime);
+                    o.put("date", it.date);
+                    o.put("id", it.id);
+                    o.put("video", it.video);
+                    media.put(o);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "mediaRecentMeta: " + t);
+            try { root.put("permission", false); } catch (Exception ignored) {}
+        }
+        try { root.put("media", media); } catch (Exception ignored) {}
+        return root.toString();
+    }
+
+    /** Последние фото и видео из MediaStore в виде JSON для сетки выбора (старый путь). */
     String mediaRecentJson(int limit) {
         if (limit < 1) limit = 1;
         if (limit > 120) limit = 120;
@@ -1308,17 +1352,8 @@ public class MainActivity extends Activity implements ServerHost {
             boolean permitted = hasMediaPermission();
             root.put("permission", permitted);
             if (permitted) {
-                java.util.List<MediaItem> items = new java.util.ArrayList<MediaItem>();
-                if (canReadImages()) collectMedia(items, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, limit);
-                if (canReadVideos()) collectMedia(items, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, limit);
-                Collections.sort(items, new Comparator<MediaItem>() {
-                    public int compare(MediaItem a, MediaItem b) {
-                        if (a.date == b.date) return 0;
-                        return a.date > b.date ? -1 : 1;
-                    }
-                });
-                int n = Math.min(limit, items.size());
-                for (int i = 0; i < n; i++) {
+                List<MediaItem> items = recentMediaItems(limit);
+                for (int i = 0; i < items.size(); i++) {
                     MediaItem it = items.get(i);
                     JSONObject o = new JSONObject();
                     o.put("uri", it.uri);
@@ -1335,6 +1370,155 @@ public class MainActivity extends Activity implements ServerHost {
         }
         try { root.put("media", media); } catch (Exception ignored) {}
         return root.toString();
+    }
+
+    /** Собирает последние медиа (фото+видео), сортирует по дате, обрезает до limit. */
+    List<MediaItem> recentMediaItems(int limit) {
+        List<MediaItem> items = new ArrayList<MediaItem>();
+        if (canReadImages()) collectMedia(items, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, limit);
+        if (canReadVideos()) collectMedia(items, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, limit);
+        Collections.sort(items, new Comparator<MediaItem>() {
+            public int compare(MediaItem a, MediaItem b) {
+                if (a.date == b.date) return 0;
+                return a.date > b.date ? -1 : 1;
+            }
+        });
+        if (items.size() > limit) {
+            return new ArrayList<MediaItem>(items.subList(0, limit));
+        }
+        return items;
+    }
+
+    /** Фоново генерирует превью и отдаёт их в JS по одному (window.onMediaThumb). */
+    void startMediaThumbs(int limit) {
+        if (limit < 1) limit = 1;
+        if (limit > 120) limit = 120;
+        final List<MediaItem> items;
+        try {
+            items = recentMediaItems(limit);
+        } catch (Throwable t) {
+            Log.w(TAG, "mediaThumbs: " + t);
+            callJs("window.onMediaThumbsDone&&window.onMediaThumbsDone()");
+            return;
+        }
+        final int gen;
+        synchronized (mediaThumbLock) { gen = ++mediaThumbGen; }
+        if (items.isEmpty()) {
+            callJs("window.onMediaThumbsDone&&window.onMediaThumbsDone()");
+            return;
+        }
+        final java.util.concurrent.atomic.AtomicInteger left =
+                new java.util.concurrent.atomic.AtomicInteger(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            final MediaItem it = items.get(i);
+            mediaThumbPool.execute(new Runnable() {
+                public void run() {
+                    String data = "";
+                    try {
+                        synchronized (mediaThumbLock) {
+                            if (gen != mediaThumbGen) return;
+                        }
+                        data = mediaThumbFor(it, MEDIA_THUMB_SIZE);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "mediaThumb: " + t);
+                    }
+                    if (data != null && !data.isEmpty()) {
+                        synchronized (mediaThumbLock) {
+                            if (gen != mediaThumbGen) return;
+                        }
+                        callJs("window.onMediaThumb&&window.onMediaThumb("
+                                + JSONObject.quote(it.uri) + ","
+                                + JSONObject.quote(data) + ")");
+                    }
+                    if (left.decrementAndGet() == 0) {
+                        callJs("window.onMediaThumbsDone&&window.onMediaThumbsDone()");
+                    }
+                }
+            });
+        }
+    }
+
+    String mediaThumbFor(MediaItem it, int size) {
+        String key = it.id + "_" + it.date + "_" + size;
+        String mem = mediaThumbMem.get(key);
+        if (mem != null && !mem.isEmpty()) return mem;
+        String disk = readMediaThumbDisk(key);
+        if (disk != null && !disk.isEmpty()) {
+            mediaThumbMem.put(key, disk);
+            return disk;
+        }
+        String data = thumbForSize(it, size);
+        if (data != null && !data.isEmpty()) {
+            mediaThumbMem.put(key, data);
+            writeMediaThumbDisk(key, data);
+        }
+        return data == null ? "" : data;
+    }
+
+    File mediaThumbDir() {
+        File d = new File(getCacheDir(), "media_thumbs");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    String readMediaThumbDisk(String key) {
+        File f = new File(mediaThumbDir(), key + ".b64");
+        if (!f.exists()) return null;
+        try {
+            byte[] b = new byte[(int) f.length()];
+            FileInputStream in = new FileInputStream(f);
+            try {
+                int off = 0, r;
+                while (off < b.length && (r = in.read(b, off, b.length - off)) > 0) off += r;
+            } finally {
+                try { in.close(); } catch (Exception ignored) {}
+            }
+            return new String(b, "UTF-8");
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    void writeMediaThumbDisk(String key, String data) {
+        try {
+            File f = new File(mediaThumbDir(), key + ".b64");
+            File tmp = new File(mediaThumbDir(), key + ".tmp");
+            FileOutputStream out = new FileOutputStream(tmp);
+            try { out.write(data.getBytes("UTF-8")); } finally { out.close(); }
+            if (!tmp.renameTo(f)) {
+                f.delete();
+                tmp.renameTo(f);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** Превью заданного размера: сначала системный loadThumbnail, потом fallback. */
+    String thumbForSize(MediaItem it, int size) {
+        Bitmap bmp = null;
+        try {
+            Uri uri = Uri.parse(it.uri);
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    bmp = getContentResolver().loadThumbnail(
+                            uri, new android.util.Size(size, size), null);
+                } catch (Throwable ignored) {}
+            }
+            if (bmp == null) {
+                if (it.video) {
+                    try {
+                        bmp = MediaStore.Video.Thumbnails.getThumbnail(
+                                getContentResolver(), it.id,
+                                MediaStore.Video.Thumbnails.MINI_KIND, null);
+                    } catch (Throwable ignored) {}
+                } else {
+                    bmp = decodeSampled(uri, size * 2);
+                    bmp = orientBitmap(bmp, uri);
+                }
+            }
+            return thumbFromBitmapSize(bmp, size);
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     static class MediaItem {
@@ -1564,14 +1748,19 @@ public class MainActivity extends Activity implements ServerHost {
     }
 
     static String thumbFromBitmap(Bitmap src) {
+        return thumbFromBitmapSize(src, 384);
+    }
+
+    static String thumbFromBitmapSize(Bitmap src, int maxSide) {
         if (src == null) return "";
+        if (maxSide < 1) maxSide = 1;
         Bitmap out = src;
         try {
             int w = src.getWidth(), h = src.getHeight();
             int max = Math.max(w, h);
-            if (max > 384) {
-                int nw = Math.max(1, Math.round(w * 384f / max));
-                int nh = Math.max(1, Math.round(h * 384f / max));
+            if (max > maxSide) {
+                int nw = Math.max(1, Math.round(w * (float) maxSide / max));
+                int nh = Math.max(1, Math.round(h * (float) maxSide / max));
                 out = Bitmap.createScaledBitmap(src, nw, nh, true);
             }
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -1971,6 +2160,18 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public String mediaRecent(int limit) {
             return mediaRecentJson(limit);
+        }
+
+        /** Быстрый список медиа без превью (сетка открывается сразу). */
+        @JavascriptInterface
+        public String mediaRecentMeta(int limit) {
+            return mediaRecentMetaJson(limit);
+        }
+
+        /** Фоновая генерация превью: window.onMediaThumb(uri, dataUrl). */
+        @JavascriptInterface
+        public void mediaThumbsStart(int limit) {
+            MainActivity.this.startMediaThumbs(limit);
         }
 
         /** Запросить доступ к медиа; ответ — window.onMediaPermission(true|false). */

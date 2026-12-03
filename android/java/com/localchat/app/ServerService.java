@@ -22,10 +22,14 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 
 /**
  * Держит мини-сервер живым, когда приложение свёрнуто или экран заблокирован.
@@ -48,6 +52,10 @@ public class ServerService extends Service implements ServerHost {
     /** Локальные чаты опрашиваем раз в 25 с, не трогая таймер авто-сна. */
     static final long LOCAL_POLL_MS = 25000L;
 
+    /** Облачные чаты опрашиваем раз в 20 с для уведомлений. */
+    static final long CLOUD_POLL_MS = 20000L;
+    static final String CLOUD_BASE = "https://chat.l-chat.ru";
+
     static volatile ServerService INSTANCE;
 
     /** true, пока Activity на переднем плане — в это время сервер не усыпляем. */
@@ -57,7 +65,7 @@ public class ServerService extends Service implements ServerHost {
     static volatile boolean uiVisible = true;
 
     /** Открытый сейчас чат; нужен, чтобы не уведомлять о том, что видно на экране. */
-    static volatile String currentChat = "main";
+    static volatile String currentChat = "";
 
     /** Состояние дедупликации уведомлений по chatId. */
     static final class NotifyState {
@@ -75,6 +83,11 @@ public class ServerService extends Service implements ServerHost {
     final java.util.HashMap<String, Integer> localSeen =
             new java.util.HashMap<String, Integer>();
     Runnable localPollRun;
+
+    /** Последний увиденный id сообщения по каждому облачному чату. */
+    final java.util.HashMap<String, Long> cloudSeen =
+            new java.util.HashMap<String, Long>();
+    Runnable cloudPollRun;
 
     /** elapsedRealtime последнего запроса от НЕ-локального клиента. */
     static volatile long lastRemoteActivity = 0;
@@ -160,13 +173,15 @@ public class ServerService extends Service implements ServerHost {
 
     /** Какой чат открыт в интерфейсе. */
     static void setCurrentChatStatic(String chatId) {
-        currentChat = chatId == null || chatId.length() == 0 ? "main" : chatId;
+        currentChat = chatId == null ? "" : chatId;
     }
 
     /** Чат реально виден пользователю: приложение и вкладка на переднем плане. */
     static boolean isChatOpen(String chatId) {
-        if (chatId == null || chatId.length() == 0) chatId = "main";
-        return appVisible && uiVisible && chatId.equals(currentChat);
+        if (!appVisible || !uiVisible) return false;
+        if (chatId == null || chatId.length() == 0) return false;
+        if (currentChat == null || currentChat.length() == 0) return false;
+        return chatId.equals(currentChat);
     }
 
     /** Канал "messages": высокий приоритет, звук и вибрация (Android 8+). */
@@ -387,6 +402,7 @@ public class ServerService extends Service implements ServerHost {
         active = port > 0;
         startIdleWatch();
         startLocalPolling();
+        startCloudPolling();
         Log.i(TAG, "сервис запущен, порт " + port);
     }
 
@@ -414,6 +430,10 @@ public class ServerService extends Service implements ServerHost {
         }
         try {
             if (mainHandler != null && localPollRun != null) mainHandler.removeCallbacks(localPollRun);
+        } catch (Exception ignored) {
+        }
+        try {
+            if (mainHandler != null && cloudPollRun != null) mainHandler.removeCallbacks(cloudPollRun);
         } catch (Exception ignored) {
         }
         try {
@@ -555,7 +575,7 @@ public class ServerService extends Service implements ServerHost {
             int last = snap.optInt("last", prev);
             JSONArray arr = snap.optJSONArray("messages");
             String notifyText = null;
-            if (known && !appVisible && arr != null) {
+            if (known && arr != null) {
                 for (int j = 0; j < arr.length(); j++) {
                     JSONObject m = arr.optJSONObject(j);
                     if (m == null) continue;
@@ -574,6 +594,128 @@ public class ServerService extends Service implements ServerHost {
         }
         synchronized (localSeen) {
             localSeen.keySet().retainAll(live);
+        }
+    }
+
+    // ------------------------------------------------ облачные уведомления
+
+    void startCloudPolling() {
+        if (mainHandler == null) return;
+        if (cloudPollRun == null) {
+            cloudPollRun = new Runnable() {
+                public void run() {
+                    try {
+                        pollCloudMessages();
+                    } catch (Exception e) {
+                        Log.w(TAG, "cloud poll: " + e);
+                    }
+                    try { mainHandler.postDelayed(this, CLOUD_POLL_MS); } catch (Exception ignored) {}
+                }
+            };
+        }
+        try {
+            mainHandler.removeCallbacks(cloudPollRun);
+            mainHandler.postDelayed(cloudPollRun, CLOUD_POLL_MS);
+        } catch (Exception ignored) {}
+    }
+
+    void pollCloudMessages() {
+        SharedPreferences p = prefs != null ? prefs : AppCtx.prefs();
+        if (p == null) return;
+        final String token = p.getString(PREF_CLOUD_TOKEN, "");
+        if (token == null || token.length() == 0) return;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    pollCloudMessagesWorker(token);
+                } catch (Exception e) {
+                    Log.w(TAG, "cloud poll worker: " + e);
+                }
+            }
+        }).start();
+    }
+
+    void pollCloudMessagesWorker(String token) {
+        JSONObject list = cloudGetJson(CLOUD_BASE + "/api/chats", token);
+        JSONArray chats = list == null ? null : list.optJSONArray("chats");
+        if (chats == null) return;
+        SharedPreferences p = prefs != null ? prefs : AppCtx.prefs();
+        String ownId = p == null ? "" : p.getString("devId", "");
+        String ownName = p == null ? "" : p.getString("name", "");
+        java.util.HashSet<String> live = new java.util.HashSet<String>();
+        for (int i = 0; i < chats.length(); i++) {
+            JSONObject c = chats.optJSONObject(i);
+            if (c == null) continue;
+            String cid = c.optString("id", "");
+            if (cid.length() == 0) continue;
+            live.add(cid);
+            String name = c.optString("name", "Чат");
+            long last = c.optLong("last", 0);
+            long prev;
+            boolean known;
+            synchronized (cloudSeen) {
+                known = cloudSeen.containsKey(cid);
+                Long v = cloudSeen.get(cid);
+                prev = v == null ? 0 : v.longValue();
+            }
+            // первый проход — только запоминаем, без уведомлений
+            if (!known) {
+                synchronized (cloudSeen) { cloudSeen.put(cid, last); }
+                continue;
+            }
+            if (last <= prev) continue;
+            String notifyText = null;
+            long newLast = last;
+            try {
+                String url = CLOUD_BASE + "/api/messages?chat="
+                        + URLEncoder.encode(cid, "UTF-8") + "&since=" + prev + "&wait=0";
+                JSONObject snap = cloudGetJson(url, token);
+                if (snap != null) {
+                    JSONArray arr = snap.optJSONArray("messages");
+                    if (arr != null) {
+                        for (int k = 0; k < arr.length(); k++) {
+                            JSONObject m = arr.optJSONObject(k);
+                            if (m == null) continue;
+                            String fromId = m.optString("fromId", "");
+                            String from = m.optString("from", "");
+                            boolean own = (ownId.length() > 0 && ownId.equals(fromId))
+                                    || (ownName.length() > 0 && ownName.equals(from));
+                            if (own) continue;
+                            notifyText = messageSummary(m);
+                        }
+                    }
+                    long nl = snap.optLong("last", last);
+                    if (nl > newLast) newLast = nl;
+                }
+            } catch (Exception ignored) {}
+            synchronized (cloudSeen) { cloudSeen.put(cid, newLast); }
+            if (notifyText != null) notifyMessage(cid, name, notifyText);
+        }
+        synchronized (cloudSeen) { cloudSeen.keySet().retainAll(live); }
+    }
+
+    /** GET JSON с Bearer-токеном (облако). */
+    static JSONObject cloudGetJson(String url, String token) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(12000);
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            c.setRequestProperty("Accept", "application/json");
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            InputStream in = c.getInputStream();
+            BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+            return new JSONObject(sb.toString());
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (c != null) try { c.disconnect(); } catch (Exception ignored) {}
         }
     }
 
