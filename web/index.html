@@ -1899,7 +1899,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.17 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.18 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5782,7 +5782,7 @@ const CHAT_BGS = [
   { id: "clouds", name: "Облака" }
 ];
 function applyChatBg(id){
-  const v = CHAT_BGS.some(function(x){ return x.id === id; }) ? id : "cleanlink";
+  const v = CHAT_BGS.some(function(x){ return x.id === id; }) ? id : "wavescleanlink";
   document.body.setAttribute("data-chatbg", v);
   LS.set("lc.chat.bg", v);
   document.querySelectorAll("#bgPicker .bgthumb").forEach(function(el){
@@ -5804,7 +5804,16 @@ function buildBgPicker(){
     el.addEventListener("click", function(){ applyChatBg(b.id); });
     box.appendChild(el);
   });
-  applyChatBg(LS.get("lc.chat.bg", "cleanlink"));
+  applyChatBg(LS.get("lc.chat.bg", "wavescleanlink"));
+}
+function initChatBg(){
+  let id = LS.get("lc.chat.bg", "");
+  // один раз переводим старый/пустой выбор на новый фон «CleanLink волны»
+  if ((!id || id === "cleanlink") && LS.get("lc.chat.bg.migrated", "") !== "1") {
+    id = "wavescleanlink";
+    LS.set("lc.chat.bg.migrated", "1");
+  }
+  applyChatBg(id || "wavescleanlink");
 }
 function openAdmin(){
   const page = $("#adminScreen");
@@ -5894,7 +5903,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.17 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.18 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -8826,7 +8835,7 @@ async function startApp(){
   updateLocalItem();
   showEmpty(true);
   autosize(); updateSend();
-  try { applyChatBg(LS.get("lc.chat.bg", "cleanlink")); } catch(e){}
+  try { initChatBg(); } catch(e){}
   setView("chats");
   // сначала показываем кэш, потом обновляем с сервера
   restoreChatsCache();
