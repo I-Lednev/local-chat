@@ -1802,7 +1802,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.5 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.6 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5237,7 +5237,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.5 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.6 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -7092,7 +7092,7 @@ async function loadMediaRecent(){
   if (!window.Native || typeof Native.mediaRecent !== "function") { MEDIA.permission = false; renderMediaSheet(); return; }
   MEDIA.loading = true;
   try {
-    const raw = Native.mediaRecent(80);
+    const raw = Native.mediaRecent(60);
     const j = JSON.parse(raw || "{}");
     MEDIA.permission = !!j.permission;
     MEDIA.items = Array.isArray(j.media) ? j.media : [];

@@ -1429,18 +1429,18 @@ public class MainActivity extends Activity implements ServerHost {
                 if (Build.VERSION.SDK_INT >= 29) {
                     try {
                         bmp = getContentResolver().loadThumbnail(
-                                uri, new android.util.Size(160, 160), null);
+                                uri, new android.util.Size(384, 384), null);
                     } catch (Throwable ignored) {}
                 }
                 if (bmp == null) {
                     try {
                         bmp = MediaStore.Video.Thumbnails.getThumbnail(
                                 getContentResolver(), it.id,
-                                MediaStore.Video.Thumbnails.MINI_KIND, null);
+                                MediaStore.Video.Thumbnails.FULL_SCREEN_KIND, null);
                     } catch (Throwable ignored) {}
                 }
             } else {
-                bmp = decodeSampled(uri, 320);
+                bmp = decodeSampled(uri, 768);
                 bmp = orientBitmap(bmp, uri);
             }
             return thumbFromBitmap(bmp);
@@ -1523,13 +1523,13 @@ public class MainActivity extends Activity implements ServerHost {
         try {
             int w = src.getWidth(), h = src.getHeight();
             int max = Math.max(w, h);
-            if (max > 160) {
-                int nw = Math.max(1, Math.round(w * 160f / max));
-                int nh = Math.max(1, Math.round(h * 160f / max));
+            if (max > 384) {
+                int nw = Math.max(1, Math.round(w * 384f / max));
+                int nh = Math.max(1, Math.round(h * 384f / max));
                 out = Bitmap.createScaledBitmap(src, nw, nh, true);
             }
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            if (!out.compress(Bitmap.CompressFormat.JPEG, 65, bos)) return "";
+            if (!out.compress(Bitmap.CompressFormat.JPEG, 80, bos)) return "";
             return "data:image/jpeg;base64,"
                     + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
         } catch (Throwable t) {
