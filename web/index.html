@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CleanLink">
 <title>CleanLink</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b0f14'/%3E%3Cpath d='M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z' fill='%234c9aff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b0f14'/%3E%3Cg fill='%234c9aff'%3E%3Ccircle cx='196' cy='256' r='60'/%3E%3Ccircle cx='256' cy='226' r='82'/%3E%3Ccircle cx='322' cy='256' r='60'/%3E%3Crect x='140' y='250' width='238' height='100' rx='50'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#0b0f14; --bg2:#0f151d; --panel:#141c26; --line:#1e2836;
@@ -60,6 +60,25 @@
 
   /* ---------- chat feed ---------- */
   #feed{flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:14px 10px 6px; overscroll-behavior:contain}
+  /* ---------- фоны чатов (Настройки → Админка) ---------- */
+  :root{
+    --chatbg-cleanlink:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 220'><g fill='%234c9aff' opacity='0.07'><path d='M104 150c0-17 13-30 30-30 6 0 12 2 17 5 5-15 19-26 36-26 21 0 38 17 38 38 13 2 23 13 23 26 0 15-12 27-28 27H124c-11 0-20-9-20-20z'/><text x='200' y='205' text-anchor='middle' font-family='system-ui,Segoe UI,Arial' font-size='30' font-weight='700' fill='%234c9aff'>CleanLink</text></g></svg>");
+    --chatbg-clouds:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 160'><g fill='%234c9aff' opacity='0.05'><path d='M38 112c0-14 11-25 25-25 5 0 9 1 13 4 4-12 15-21 29-21 17 0 30 13 30 30 10 1 18 10 18 21 0 12-10 21-22 21H56c-10 0-18-8-18-18z'/></g></svg>");
+  }
+  body[data-chatbg="cleanlink"] #feed{background-image:var(--chatbg-cleanlink);background-repeat:no-repeat;background-position:50% 30%;background-size:min(74%,430px) auto}
+  body[data-chatbg="waves"] #feed{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.12),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.09),transparent 60%);background-repeat:no-repeat}
+  body[data-chatbg="dots"] #feed{background-image:radial-gradient(circle,rgba(76,154,255,.13) 1px,transparent 1.4px);background-size:22px 22px}
+  body[data-chatbg="grid"] #feed{background-image:linear-gradient(rgba(76,154,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(76,154,255,.08) 1px,transparent 1px);background-size:36px 36px}
+  body[data-chatbg="clouds"] #feed{background-image:var(--chatbg-clouds);background-repeat:repeat;background-size:240px 160px}
+  .bgpicker{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding:4px 0 12px}
+  .bgthumb{position:relative;height:74px;border-radius:12px;border:1px solid var(--line);background-color:#0e151e;background-size:cover;background-position:center;cursor:pointer;overflow:hidden;padding:0}
+  .bgthumb span{position:absolute;left:6px;bottom:5px;font-size:10.5px;color:#cfe2ff;background:rgba(0,0,0,.5);border-radius:6px;padding:2px 5px}
+  .bgthumb.on{outline:2px solid var(--accent);outline-offset:1px}
+  .bgthumb[data-bg="cleanlink"]{background-image:var(--chatbg-cleanlink);background-repeat:no-repeat;background-size:150%;background-position:50% 35%}
+  .bgthumb[data-bg="clouds"]{background-image:var(--chatbg-clouds);background-repeat:repeat;background-size:120px 80px}
+  .bgthumb[data-bg="waves"]{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.30),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.22),transparent 60%)}
+  .bgthumb[data-bg="dots"]{background-image:radial-gradient(circle,rgba(76,154,255,.35) 1px,transparent 1.4px);background-size:12px 12px}
+  .bgthumb[data-bg="grid"]{background-image:linear-gradient(rgba(76,154,255,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(76,154,255,.22) 1px,transparent 1px);background-size:16px 16px}
   .day{display:flex;justify-content:center;margin:14px 0 10px;position:sticky;top:0;z-index:1}
   .day span{
     font-size:11.5px;color:var(--mute);background:rgba(20,28,38,.92);
@@ -1194,7 +1213,7 @@
 <div id="authScreen" hidden>
   <div class="authcard">
     <div class="authlogo">
-      <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
+      <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><g fill="#4c9aff"><circle cx="196" cy="256" r="60"/><circle cx="256" cy="226" r="82"/><circle cx="322" cy="256" r="60"/><rect x="140" y="250" width="238" height="100" rx="50"/></g></svg>
     </div>
     <h2>CleanLink Cloud</h2>
     <div class="authsub">Облачный чат — вход по аккаунту</div>
@@ -1275,7 +1294,7 @@
         <div class="homesub" id="homeSub"></div>
       </div>
       <div class="homebrand" id="homeBrand" role="button" tabindex="0" title="Обновить сеть" aria-label="Обновить сеть">
-        <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
+        <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><g fill="#4c9aff"><circle cx="196" cy="256" r="60"/><circle cx="256" cy="226" r="82"/><circle cx="322" cy="256" r="60"/><rect x="140" y="250" width="238" height="100" rx="50"/></g></svg>
         <span>CleanLink</span>
       </div>
       <div class="hbtns" id="homeActs"></div>
@@ -1603,7 +1622,7 @@
     <div class="apps">
       <div class="appcard">
         <div class="appicon"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div>
-        <div class="appmeta"><div class="appname">CleanLink Server</div><div class="appdesc">Android · телефон</div></div>
+        <div class="appmeta"><div class="appname">CleanLink</div><div class="appdesc">Android · телефон</div></div>
         <a class="btn pri" id="dlServer" href="https://github.com/I-Lednev/local-chat/releases/latest/download/CleanLink-Server.apk" target="_blank" rel="noopener">Скачать</a>
       </div>
       <div class="appcard">
@@ -1799,6 +1818,9 @@
       <div class="setmain"><b>Редактирование сообщений</b><span>Разрешить редактировать во всех чатах</span></div>
       <input type="checkbox" id="setEditAll" checked>
     </label>
+    <div class="setlabel">Оформление</div>
+    <div class="setmain" style="padding:2px 0 6px"><b>Фон чатов</b><span>Ненавязчивый фон во всех чатах</span></div>
+    <div class="bgpicker" id="bgPicker"></div>
   </div>
 </div>
 
@@ -1872,7 +1894,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.14 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.15 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2967,6 +2989,28 @@ function chatUnread(src, c){
     if (last <= (Number(CHAT_STATE.readLast.get(key)) || 0)) return 0;
   }
   return count;
+}
+/* Базовая отметка прочтения для чатов без lastRead: старые сообщения не горят,
+   а новые после первого показа считаются непрочитанными. */
+const BASELINED = new Set();
+async function ensureUnreadBaseline(src){
+  const cloud = src === "cloud";
+  const list = cloud ? (CLOUD.chats || []) : (C.list || []);
+  const patch = {};
+  list.forEach(function(c){
+    if (!c || !c.id) return;
+    const key = cloud ? chatKeyOf("cloud", c) : chatKeyOf(srcOfChat(c, "phone"), c);
+    const lastId = Number(c.lastId) || 0;
+    if (lastId <= 0 || BASELINED.has(key)) return;
+    if (CHAT_STATE.lastRead[key] != null) { BASELINED.add(key); return; }
+    CHAT_STATE.lastRead[key] = lastId;
+    patch[key] = lastId;
+    BASELINED.add(key);
+    c.unread = 0;
+  });
+  if (!Object.keys(patch).length) return;
+  try { await putChatState({ lastRead: patch }, cloud ? "cloud" : "phone"); } catch(e){}
+  try { renderHomeLists(); } catch(e){}
 }
 function chatPinned(src, c){
   const key = chatKeyOf(src, c);
@@ -5701,6 +5745,39 @@ function openLocalServer(){
   renderLocalServerSettings();
   renderLocalServerStatus();
 }
+/* фоны чатов: выбор в Админке, сохраняется на устройстве */
+const CHAT_BGS = [
+  { id: "cleanlink", name: "CleanLink" },
+  { id: "waves", name: "Волны" },
+  { id: "dots", name: "Точки" },
+  { id: "grid", name: "Сетка" },
+  { id: "clouds", name: "Облака" }
+];
+function applyChatBg(id){
+  const v = CHAT_BGS.some(function(x){ return x.id === id; }) ? id : "cleanlink";
+  document.body.setAttribute("data-chatbg", v);
+  LS.set("lc.chat.bg", v);
+  document.querySelectorAll("#bgPicker .bgthumb").forEach(function(el){
+    el.classList.toggle("on", el.getAttribute("data-bg") === v);
+  });
+}
+function buildBgPicker(){
+  const box = $("#bgPicker");
+  if (!box || box.childNodes.length) return;
+  CHAT_BGS.forEach(function(b){
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "bgthumb";
+    el.setAttribute("data-bg", b.id);
+    el.title = b.name;
+    const lab = document.createElement("span");
+    lab.textContent = b.name;
+    el.appendChild(lab);
+    el.addEventListener("click", function(){ applyChatBg(b.id); });
+    box.appendChild(el);
+  });
+  applyChatBg(LS.get("lc.chat.bg", "cleanlink"));
+}
 function openAdmin(){
   const page = $("#adminScreen");
   if (!page) return;
@@ -5713,6 +5790,7 @@ function openAdmin(){
   page.hidden = false;
   const cb = $("#setEditAll");
   if (cb) cb.checked = editAllowed();
+  buildBgPicker();
   updateSettingsVisibility();
 }
 
@@ -5788,7 +5866,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.14 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.15 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -6700,7 +6778,8 @@ function renderHomeChats(){
   items.forEach((x) => {
     const c = x.c, src = x.src;
     const meta = CHAT_TYPE_META[src] || CHAT_TYPE_META.phone;
-    const sub = (c.count ? (c.count + " " + plural(c.count, "сообщение", "сообщения", "сообщений")) : "пусто") +
+    const countText = c.count ? (c.count + " " + plural(c.count, "сообщение", "сообщения", "сообщений")) : "пусто";
+    const sub = (c.lastText ? String(c.lastText) : countText) +
       ((src === "lan" && c.locked) ? " · пароль" : "");
     const on = (x.mode === "local" && MODE === "local" && c.id === C.id) ||
       (x.mode === "cloud" && MODE === "cloud" && c.id === C.id);
@@ -6747,7 +6826,7 @@ function renderHomeCloud(){
     const on = MODE === "cloud" && c.id === C.id;
     box.appendChild(homeCard({
       name: c.name || "Чат",
-      sub: (c.count ? (c.count + " " + plural(c.count, "сообщение", "сообщения", "сообщений")) : "пусто") + " · облако",
+      sub: (c.lastText ? String(c.lastText) : (c.count ? (c.count + " " + plural(c.count, "сообщение", "сообщения", "сообщений")) : "пусто")) + " · облако",
       time: homeTime(c.last),
       unread: chatUnread("cloud", c),
       pinned: chatPinned("cloud", c),
@@ -6879,6 +6958,7 @@ async function loadChats(){
     C.list = r.chats || [];
     saveChatsCache();
     prefetchHistories("phone");
+    ensureUnreadBaseline("phone");
     renderChats();
     renderHomeLists();
     updateHeader();
@@ -7205,6 +7285,7 @@ async function loadCloudChats(){
     LS.set("lc.cloud.chats", JSON.stringify(CLOUD.chats.slice(0, 100)));
     saveChatsCache();
     prefetchHistories("cloud");
+    ensureUnreadBaseline("cloud");
   } catch(e) { /* оставляем кэш */ }
   renderCloudChats();
 }
@@ -8718,6 +8799,7 @@ async function startApp(){
   updateLocalItem();
   showEmpty(true);
   autosize(); updateSend();
+  try { applyChatBg(LS.get("lc.chat.bg", "cleanlink")); } catch(e){}
   setView("chats");
   // сначала показываем кэш, потом обновляем с сервера
   restoreChatsCache();

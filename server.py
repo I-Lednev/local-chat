@@ -590,6 +590,27 @@ def chat_key(chat, cloud=None):
     return "phone:" + cid
 
 
+def message_preview(m):
+    """Короткая строка последнего сообщения для списка чатов."""
+    if not m:
+        return ""
+    kind = str(m.get("kind") or "text")
+    if kind == "file":
+        f = m.get("file") or {}
+        mime = str(f.get("mime") or "")
+        name = str(f.get("name") or "")
+        low = name.lower()
+        if mime.startswith("image/") or re.search(r"\.(png|jpe?g|gif|webp|avif|bmp|heic)$", low):
+            return "фото"
+        if mime.startswith("video/") or re.search(r"\.(mp4|webm|mkv|mov|3gp)$", low):
+            return "видео"
+        return ("файл " + name) if name else "файл"
+    text = " ".join(str(m.get("text") or "").split())
+    if not text:
+        return "сообщение"
+    return (text[:80] + "…") if len(text) > 80 else text
+
+
 class ChatState:
     """Прочитанное и закрепления: data/state.json.
 
@@ -738,6 +759,13 @@ class Store:
                     continue
                 msgs = [m for m in self.messages if m.get("chat") == c["id"]]
                 last = max([int(m.get("ts", 0)) for m in msgs], default=0)
+                last_msg = None
+                last_id = 0
+                for m in msgs:
+                    mid = int(m.get("id", 0))
+                    if mid >= last_id:
+                        last_id = mid
+                        last_msg = m
                 key = chat_key(c, cloud)
                 # нет ключа в lastRead (старый чат) — непрочитанных не показываем
                 mark = last_read.get(key)
@@ -750,6 +778,8 @@ class Store:
                         "name": c.get("name", "Чат"),
                         "created": int(c.get("created", 0)),
                         "last": last,
+                        "lastId": last_id,
+                        "lastText": message_preview(last_msg),
                         "count": len(msgs),
                         "kind": c.get("kind", ""),
                         "type": c.get("type", ""),

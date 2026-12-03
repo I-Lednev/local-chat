@@ -416,6 +416,24 @@ public class ChatStore {
         return null;
     }
 
+    /** Короткая строка последнего сообщения для списка чатов. */
+    static String messagePreview(JSONObject m) {
+        if (m == null) return "";
+        String kind = m.optString("kind", "text");
+        if ("file".equals(kind)) {
+            JSONObject f = m.optJSONObject("file");
+            String mime = f == null ? "" : f.optString("mime", "");
+            String name = f == null ? "" : f.optString("name", "");
+            String low = name.toLowerCase();
+            if (mime.startsWith("image/") || low.matches(".*\\.(png|jpe?g|gif|webp|avif|bmp|heic)$")) return "фото";
+            if (mime.startsWith("video/") || low.matches(".*\\.(mp4|webm|mkv|mov|3gp)$")) return "видео";
+            return name.length() == 0 ? "файл" : ("файл " + name);
+        }
+        String t = m.optString("text", "").replaceAll("\\s+", " ").trim();
+        if (t.length() == 0) return "сообщение";
+        return t.length() > 80 ? (t.substring(0, 80) + "…") : t;
+    }
+
     public JSONArray chatListJson() {
         return chatListJson(false);
     }
@@ -436,14 +454,21 @@ public class ChatStore {
                 long last = 0;
                 int count = 0;
                 int unread = 0;
+                int lastId = 0;
+                JSONObject lastMsg = null;
                 boolean hasLastRead = lastRead.has(key);
                 int lastReadId = hasLastRead ? Math.max(0, lastRead.optInt(key, 0)) : 0;
                 for (JSONObject m : list) {
                     if (cid.equals(m.optString("chat"))) {
                         count++;
                         last = Math.max(last, m.optLong("ts", 0));
+                        int mid = m.optInt("id", 0);
+                        if (mid >= lastId) {
+                            lastId = mid;
+                            lastMsg = m;
+                        }
                         // старый чат без записи в state не должен светиться непрочитанным
-                        if (hasLastRead && m.optInt("id", 0) > lastReadId) unread++;
+                        if (hasLastRead && mid > lastReadId) unread++;
                     }
                 }
                 try {
@@ -452,6 +477,8 @@ public class ChatStore {
                     o.put("name", c.optString("name", "Чат"));
                     o.put("created", c.optLong("created", 0));
                     o.put("last", last);
+                    o.put("lastId", lastId);
+                    o.put("lastText", messagePreview(lastMsg));
                     o.put("count", count);
                     o.put("type", type);
                     o.put("locked", chatLocked(c));

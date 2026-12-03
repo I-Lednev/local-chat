@@ -104,7 +104,7 @@ if ($LASTEXITCODE -eq 0) {
 
 $releaseArgs = @('release', 'create', $tag) + $assets + @(
     '-R', $repo,
-    '--title', "CleanLink Server $name",
+    '--title', "CleanLink $name",
     '--notes-file', (Join-Path $out 'notes.md'),
     '--latest'
 )
