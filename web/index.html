@@ -420,6 +420,40 @@
   }
   @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
   .sheet h3{margin:0 0 12px;font-size:16px;display:flex;align-items:center;justify-content:space-between}
+  /* Telegram-подобный выбор медиа */
+  #mediaSheet{
+    position:fixed;inset:0;z-index:104;background:#0b0f14;display:flex;flex-direction:column;
+    padding-top:env(safe-area-inset-top)
+  }
+  #mediaSheet[hidden]{display:none}
+  .ms-head{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .ms-title{flex:1;min-width:0;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ms-cam,.ms-close{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#151d27;color:var(--txt);display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
+  .ms-cam svg,.ms-close svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .ms-close{font-size:24px;line-height:1}
+  .ms-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;align-content:start}
+  .ms-cell{position:relative;aspect-ratio:1;background:#151d27;overflow:hidden;border:0;padding:0;cursor:pointer}
+  .ms-cell img{width:100%;height:100%;object-fit:cover;display:block}
+  .ms-cell .ms-kind{position:absolute;left:6px;bottom:6px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 5px;font-size:10px}
+  .ms-cell.sel{outline:3px solid var(--accent);outline-offset:-3px}
+  .ms-num{position:absolute;top:6px;right:6px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid #0b0f14}
+  .ms-camcell{display:grid;place-items:center;color:#8ec2ff;background:#101821}
+  .ms-camcell svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .ms-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;color:var(--mute);font-size:14px}
+  .ms-empty b{color:var(--txt);font-size:17px}
+  .ms-empty .btn{max-width:260px}
+  .ms-bottom{
+    flex:0 0 auto;display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);background:#101821
+  }
+  .ms-files{height:44px;border:1px solid #22303f;background:#151d27;color:#a9b7c6;border-radius:12px;padding:0 10px;display:flex;align-items:center;gap:5px;font:inherit;font-size:12px;cursor:pointer;flex:0 0 auto}
+  .ms-files svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  #msCaption{flex:1;min-height:44px;max-height:110px;resize:none;border:1px solid #22303f;background:#151d27;color:var(--txt);border-radius:14px;padding:11px 12px;font:inherit;font-size:14px;outline:none}
+  .ms-send{width:46px;height:46px;border:0;border-radius:50%;background:linear-gradient(180deg,var(--accent),var(--accent2));color:#fff;display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
+  .ms-send:disabled{opacity:.4}
+  .ms-send svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  html.tv .ms-grid{grid-template-columns:repeat(5,1fr)}
+  @media (min-width:900px){ .ms-grid{grid-template-columns:repeat(5,1fr)} }
   .msgmenu{max-width:420px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   .mmi{
     display:flex;align-items:center;gap:11px;width:100%;padding:13px 10px;
@@ -1854,6 +1888,29 @@
       <b>точку доступа</b> и подключите компьютер к ней: адрес телефона тогда не меняется.<br><br>
       <b>localchat.local</b> не зависит от сети, IP меняется при смене Wi-Fi.
     </div>
+  </div>
+</div>
+
+<!-- выбор медиа как в Telegram -->
+<div id="mediaSheet" hidden>
+  <div class="ms-head">
+    <button class="ms-cam" id="msCamera" type="button" aria-label="Камера" title="Камера">
+      <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+    <div class="ms-title" id="msTitle">Выберите фото и видео</div>
+    <button class="ms-close" id="msClose" type="button" aria-label="Закрыть">×</button>
+  </div>
+  <div class="ms-grid" id="msGrid"></div>
+  <div class="ms-empty" id="msEmpty" hidden></div>
+  <div class="ms-bottom">
+    <button class="ms-files" id="msFiles" type="button">
+      <svg viewBox="0 0 24 24"><path d="M21 12.5V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.5"/><path d="M8 12h8M8 16h5"/><path d="M18 16.5v5M15.5 19h5"/></svg>
+      Файлы
+    </button>
+    <textarea id="msCaption" rows="1" placeholder="Добавить подпись…"></textarea>
+    <button class="ms-send" id="msSend" type="button" disabled aria-label="Отправить">
+      <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
+    </button>
   </div>
 </div>
 
@@ -4333,7 +4390,7 @@ function selBlocked(){
   const aw = $("#approveWait");
   if (aw && aw.classList.contains("on")) return true;
   return ["#sheet", "#attachSheet", "#shareSheet", "#syncSheet", "#qrModal", "#tvModal",
-    "#prompt", "#choice", "#connInfo", "#cloudInfo", "#editor", "#msgMenu"]
+    "#prompt", "#choice", "#connInfo", "#cloudInfo", "#editor", "#msgMenu", "#mediaSheet"]
     .some((s) => { const x = $(s); return x && !x.hidden; });
 }
 function selIgnoreTarget(t){
@@ -6951,9 +7008,149 @@ ta.addEventListener("paste", (e) => {
 });
 function openAttach(){
   if (!NATIVE) { $("#filePicker").click(); return; }
+  if (window.Native && typeof Native.mediaRecent === "function") { openMediaSheet(); return; }
   $("#attachSheet").hidden = false;
 }
+/* ---------- своя сетка медиа (Android) ---------- */
+const MEDIA = { items: [], selected: new Set(), permission: true, loading: false };
+function mediaBaseAuth(){
+  return MODE === "cloud"
+    ? { base: CLOUD.base, auth: CLOUD.token || "" }
+    : { base: "", auth: "" };
+}
+function closeMediaSheet(){
+  const el = $("#mediaSheet");
+  if (el) el.hidden = true;
+  MEDIA.selected.clear();
+}
+function renderMediaSheet(){
+  const grid = $("#msGrid"), empty = $("#msEmpty"), title = $("#msTitle"), send = $("#msSend");
+  if (!grid) return;
+  grid.innerHTML = "";
+  if (!MEDIA.permission) {
+    if (empty) {
+      empty.hidden = false;
+      empty.innerHTML = '<b>Нет доступа к галерее</b><div>Разрешите доступ к фото и видео — или выберите файлы.</div>' +
+        '<button class="btn pri" id="msPerm" type="button">Разрешить доступ</button>' +
+        '<button class="btn" id="msFiles2" type="button">Выбрать файлы</button>';
+      const p = $("#msPerm"); if (p) p.onclick = function(){ try { Native.requestMediaPermission(); } catch(e){} };
+      const f = $("#msFiles2"); if (f) f.onclick = function(){ pickMediaFiles(); };
+    }
+    return;
+  }
+  if (empty) empty.hidden = true;
+  if (title) title.textContent = MEDIA.selected.size ? ("Выбрано: " + MEDIA.selected.size) : "Выберите фото и видео";
+  if (send) send.disabled = MEDIA.selected.size === 0;
+  const cam = document.createElement("button");
+  cam.type = "button";
+  cam.className = "ms-cell ms-camcell";
+  cam.title = "Камера";
+  cam.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>';
+  cam.addEventListener("click", captureFromMediaSheet);
+  grid.appendChild(cam);
+  MEDIA.items.forEach(function(m){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ms-cell" + (MEDIA.selected.has(m.uri) ? " sel" : "");
+    if (m.thumb) {
+      const im = document.createElement("img");
+      im.src = m.thumb; im.alt = "";
+      b.appendChild(im);
+    } else {
+      b.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#8ec2ff">📷</div>';
+    }
+    if (m.mime && m.mime.indexOf("video/") === 0) {
+      const k = document.createElement("span"); k.className = "ms-kind"; k.textContent = "▶"; b.appendChild(k);
+    }
+    if (MEDIA.selected.has(m.uri)) {
+      const n = document.createElement("span"); n.className = "ms-num"; n.textContent = String(Array.from(MEDIA.selected).indexOf(m.uri) + 1); b.appendChild(n);
+    }
+    b.addEventListener("click", function(){
+      if (MEDIA.selected.has(m.uri)) MEDIA.selected.delete(m.uri);
+      else MEDIA.selected.add(m.uri);
+      renderMediaSheet();
+    });
+    grid.appendChild(b);
+  });
+}
+async function loadMediaRecent(){
+  if (!window.Native || typeof Native.mediaRecent !== "function") { MEDIA.permission = false; renderMediaSheet(); return; }
+  MEDIA.loading = true;
+  try {
+    const raw = Native.mediaRecent(80);
+    const j = JSON.parse(raw || "{}");
+    MEDIA.permission = !!j.permission;
+    MEDIA.items = Array.isArray(j.media) ? j.media : [];
+  } catch(e) {
+    MEDIA.permission = false;
+    MEDIA.items = [];
+  } finally {
+    MEDIA.loading = false;
+    renderMediaSheet();
+  }
+}
+function openMediaSheet(){
+  const el = $("#mediaSheet");
+  if (!el) return;
+  MEDIA.selected.clear();
+  const cap = $("#msCaption");
+  if (cap) { cap.value = ""; cap.style.height = "44px"; }
+  el.hidden = false;
+  loadMediaRecent();
+}
+function pickMediaFiles(){
+  closeMediaSheet();
+  const { base, auth } = mediaBaseAuth();
+  try {
+    if (NATIVE && base && Native.pickFileTo) Native.pickFileTo(C.id, S.id, S.name, base, auth);
+    else if (NATIVE && Native.pickFile) Native.pickFile(C.id, S.id, S.name);
+    else $("#filePicker").click();
+  } catch(e){ toast("Файлы недоступны"); }
+}
+function captureFromMediaSheet(){
+  const capEl = $("#msCaption");
+  const caption = capEl ? capEl.value.trim() : "";
+  const { base, auth } = mediaBaseAuth();
+  nativeCaption = caption;
+  closeMediaSheet();
+  try {
+    if (base && Native.pickCameraTo) Native.pickCameraTo(C.id, S.id, S.name, base, auth);
+    else Native.pickCamera(C.id, S.id, S.name);
+  } catch(e){ toast("Камера недоступна"); }
+}
+function sendMediaSelection(){
+  if (!MEDIA.selected.size) return;
+  const capEl = $("#msCaption");
+  const caption = capEl ? capEl.value.trim() : "";
+  const uris = Array.from(MEDIA.selected);
+  const { base, auth } = mediaBaseAuth();
+  if (typeof Native.uploadMediaTo !== "function") { toast("Обновите приложение CleanLink", 3500); return; }
+  nativeCaption = caption;
+  try {
+    Native.uploadMediaTo(JSON.stringify(uris), C.id, S.id, S.name, base, auth);
+    closeMediaSheet();
+    toast("Отправляю…", 1600);
+  } catch(e){ toast("Не удалось отправить"); }
+}
+window.onMediaPermission = function(ok){
+  MEDIA.permission = !!ok;
+  if (ok) loadMediaRecent(); else renderMediaSheet();
+};
 $("#btnAttach").addEventListener("click", openAttach);
+/* сетка медиа */
+const msCloseBtn = $("#msClose");
+if (msCloseBtn) msCloseBtn.addEventListener("click", closeMediaSheet);
+const msCameraBtn = $("#msCamera");
+if (msCameraBtn) msCameraBtn.addEventListener("click", captureFromMediaSheet);
+const msFilesBtn = $("#msFiles");
+if (msFilesBtn) msFilesBtn.addEventListener("click", pickMediaFiles);
+const msSendBtn = $("#msSend");
+if (msSendBtn) msSendBtn.addEventListener("click", sendMediaSelection);
+const msCaptionEl = $("#msCaption");
+if (msCaptionEl) msCaptionEl.addEventListener("input", function(){
+  this.style.height = "44px";
+  this.style.height = Math.min(110, this.scrollHeight) + "px";
+});
 /* Облачный чат: фото выбираем через системный chooser и грузим из JS,
    иначе Native.pickGallery/pickCamera всегда отправляют на локальный сервер
    телефона (127.0.0.1) — и фото оказывается в локальном чате. */
@@ -7711,6 +7908,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
 function appBack(){
   if (SEL.on) { try { selExit(); } catch(e){} return true; }
   if (!$("#msgMenu").hidden) { closeMessageMenu(); return true; }
+  if (!$("#mediaSheet").hidden) { closeMediaSheet(); return true; }
   if (PHONE.cardOpen) { closePhoneCard(); return true; }
   if (!$("#authScreen").hidden) return true;
   if ($("#cloudFallback") && !$("#cloudFallback").hidden) return true;

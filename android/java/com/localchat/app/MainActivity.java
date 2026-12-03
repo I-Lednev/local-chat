@@ -10,6 +10,9 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Rect;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -23,6 +26,8 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
@@ -64,6 +69,8 @@ import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.List;
 
@@ -73,6 +80,7 @@ public class MainActivity extends Activity implements ServerHost {
     static final int REQ_CAMERA = 1003;
     static final int REQ_GALLERY = 1004;
     static final int REQ_LINK_FILE = 1005;
+    static final int REQ_MEDIA = 1006;
     static final int DISCOVERY_PORT = 8099;
 
     /** true — файлы из галереи храним ссылкой на оригинал, false — копией в files/. */
@@ -1242,6 +1250,292 @@ public class MainActivity extends Activity implements ServerHost {
         }
     }
 
+    // ---------------------------------------------------- медиа для вложений
+
+    /** Последние фото и видео из MediaStore в виде JSON для сетки выбора. */
+    String mediaRecentJson(int limit) {
+        if (limit < 1) limit = 1;
+        if (limit > 120) limit = 120;
+        JSONObject root = new JSONObject();
+        JSONArray media = new JSONArray();
+        try {
+            boolean permitted = hasMediaPermission();
+            root.put("permission", permitted);
+            if (permitted) {
+                java.util.List<MediaItem> items = new java.util.ArrayList<MediaItem>();
+                if (canReadImages()) collectMedia(items, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, limit);
+                if (canReadVideos()) collectMedia(items, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, limit);
+                Collections.sort(items, new Comparator<MediaItem>() {
+                    public int compare(MediaItem a, MediaItem b) {
+                        if (a.date == b.date) return 0;
+                        return a.date > b.date ? -1 : 1;
+                    }
+                });
+                int n = Math.min(limit, items.size());
+                for (int i = 0; i < n; i++) {
+                    MediaItem it = items.get(i);
+                    JSONObject o = new JSONObject();
+                    o.put("uri", it.uri);
+                    o.put("name", it.name == null ? "" : it.name);
+                    o.put("mime", it.mime == null ? "" : it.mime);
+                    o.put("date", it.date);
+                    o.put("thumb", thumbFor(it));
+                    media.put(o);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "mediaRecent: " + t);
+            try { root.put("permission", false); } catch (Exception ignored) {}
+        }
+        try { root.put("media", media); } catch (Exception ignored) {}
+        return root.toString();
+    }
+
+    static class MediaItem {
+        String uri, name, mime;
+        long date, id;
+        boolean video;
+    }
+
+    boolean hasMediaPermission() {
+        return canReadImages() || canReadVideos();
+    }
+
+    boolean canReadImages() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission("android.permission.READ_MEDIA_IMAGES")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
+            return Build.VERSION.SDK_INT >= 34
+                    && checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    boolean canReadVideos() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission("android.permission.READ_MEDIA_VIDEO")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
+            return Build.VERSION.SDK_INT >= 34
+                    && checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    String[] mediaPermissions() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return new String[]{
+                    "android.permission.READ_MEDIA_IMAGES",
+                    "android.permission.READ_MEDIA_VIDEO",
+                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"};
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            return new String[]{
+                    "android.permission.READ_MEDIA_IMAGES",
+                    "android.permission.READ_MEDIA_VIDEO"};
+        }
+        return new String[]{"android.permission.READ_EXTERNAL_STORAGE"};
+    }
+
+    /** Запрос доступа к медиа; результат придёт в onRequestPermissionsResult. */
+    void requestMediaPermission() {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    if (hasMediaPermission()) {
+                        callJs("window.onMediaPermission(true)");
+                        return;
+                    }
+                    requestPermissions(mediaPermissions(), REQ_MEDIA);
+                } catch (Exception e) {
+                    Log.w(TAG, "media permission: " + e);
+                    callJs("window.onMediaPermission(false)");
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MEDIA) {
+            callJs("window.onMediaPermission(" + hasMediaPermission() + ")");
+        }
+    }
+
+    void collectMedia(java.util.List<MediaItem> out, Uri table, boolean video, int limit) {
+        Cursor c = null;
+        try {
+            String[] proj = new String[]{
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.DATE_ADDED,
+                    MediaStore.MediaColumns.MIME_TYPE,
+                    "datetaken"};
+            try {
+                c = getContentResolver().query(table, proj, null, null,
+                        MediaStore.MediaColumns.DATE_ADDED + " DESC");
+            } catch (Throwable t) {
+                String[] proj2 = new String[]{
+                        MediaStore.MediaColumns._ID,
+                        MediaStore.MediaColumns.DISPLAY_NAME,
+                        MediaStore.MediaColumns.DATE_ADDED,
+                        MediaStore.MediaColumns.MIME_TYPE};
+                c = getContentResolver().query(table, proj2, null, null,
+                        MediaStore.MediaColumns.DATE_ADDED + " DESC");
+                proj = proj2;
+            }
+            if (c == null) return;
+            int idCol = c.getColumnIndex(MediaStore.MediaColumns._ID);
+            int nameCol = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            int addedCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED);
+            int mimeCol = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
+            int takenCol = c.getColumnIndex("datetaken");
+            while (c.moveToNext() && out.size() < limit) {
+                long id = idCol >= 0 ? c.getLong(idCol) : 0;
+                String name = nameCol >= 0 && !c.isNull(nameCol) ? c.getString(nameCol) : null;
+                long added = addedCol >= 0 && !c.isNull(addedCol) ? c.getLong(addedCol) : 0;
+                String mime = mimeCol >= 0 && !c.isNull(mimeCol) ? c.getString(mimeCol) : null;
+                long taken = takenCol >= 0 && !c.isNull(takenCol) ? c.getLong(takenCol) : 0;
+                long date = taken > 0 ? taken : added * 1000L;
+                Uri uri = android.content.ContentUris.withAppendedId(table, id);
+                MediaItem it = new MediaItem();
+                it.id = id;
+                it.uri = uri.toString();
+                it.name = name;
+                it.mime = mime;
+                it.date = date;
+                it.video = video;
+                out.add(it);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "collectMedia: " + t);
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    /** Маленький JPEG-превью (до 160 px по большей стороне) в data:URL. */
+    String thumbFor(MediaItem it) {
+        try {
+            Uri uri = Uri.parse(it.uri);
+            Bitmap bmp = null;
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    bmp = getContentResolver().loadThumbnail(
+                            uri, new android.util.Size(160, 160), null);
+                } catch (Throwable ignored) {}
+            }
+            if (bmp == null && it.video) {
+                try {
+                    bmp = MediaStore.Video.Thumbnails.getThumbnail(
+                            getContentResolver(), it.id,
+                            MediaStore.Video.Thumbnails.MINI_KIND, null);
+                } catch (Throwable ignored) {}
+            }
+            if (bmp == null && !it.video) bmp = decodeSampled(uri, 160);
+            return thumbFromBitmap(bmp);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    Bitmap decodeSampled(Uri uri, int maxSide) {
+        try {
+            BitmapFactory.Options probe = new BitmapFactory.Options();
+            probe.inJustDecodeBounds = true;
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null) return null;
+            try {
+                BitmapFactory.decodeStream(in, null, probe);
+            } finally {
+                try { in.close(); } catch (Exception ignored) {}
+            }
+            int w = probe.outWidth, h = probe.outHeight;
+            if (w <= 0 || h <= 0) return null;
+            int sample = 1;
+            while (Math.max(w, h) / sample > maxSide * 2) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            in = getContentResolver().openInputStream(uri);
+            if (in == null) return null;
+            try {
+                return BitmapFactory.decodeStream(in, null, opts);
+            } finally {
+                try { in.close(); } catch (Exception ignored) {}
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static String thumbFromBitmap(Bitmap src) {
+        if (src == null) return "";
+        Bitmap out = src;
+        try {
+            int w = src.getWidth(), h = src.getHeight();
+            int max = Math.max(w, h);
+            if (max > 160) {
+                int nw = Math.max(1, Math.round(w * 160f / max));
+                int nh = Math.max(1, Math.round(h * 160f / max));
+                out = Bitmap.createScaledBitmap(src, nw, nh, true);
+            }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            if (!out.compress(Bitmap.CompressFormat.JPEG, 65, bos)) return "";
+            return "data:image/jpeg;base64,"
+                    + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            try { if (out != src) out.recycle(); } catch (Throwable ignored) {}
+            try { src.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /**
+     * Загрузка набора уже выбранных медиа. baseUrl пустой — локальный сервер,
+     * иначе облако. pickBase не трогаем: параметры передаются явно.
+     */
+    void uploadMediaTo(String urisJson, String chat, String devId, String devName,
+                       String baseUrl, String authToken) {
+        java.util.List<Uri> uris = new java.util.ArrayList<Uri>();
+        try {
+            JSONArray arr = new JSONArray(urisJson == null || urisJson.trim().length() == 0
+                    ? "[]" : urisJson);
+            for (int i = 0; i < arr.length(); i++) {
+                String s = arr.optString(i, "");
+                if (s != null && s.length() > 0) {
+                    try { uris.add(Uri.parse(s)); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "uploadMediaTo: " + e);
+        }
+        String cid = chat == null || chat.length() == 0 ? "main" : chat;
+        for (Uri u : uris) uploadUriTo(u, cid, devId, devName, baseUrl, authToken);
+    }
+
+    /** Один файл: облако — всегда байты, локально — ссылка или копия. */
+    void uploadUriTo(final Uri uri, final String chat, final String devId,
+                     final String devName, final String baseUrl, final String authToken) {
+        if (uri == null) {
+            callJs("window.onNativeUploaded(false)");
+            return;
+        }
+        String base = baseUrl == null ? "" : baseUrl.trim();
+        boolean cloud = base.length() > 0;
+        if (!cloud && linkOriginals()) {
+            linkUri(uri, chat, devId, devName);
+        } else {
+            uploadUri(uri, chat, devId, devName, false, base, authToken);
+        }
+    }
+
     /**
      * Отправляет файл ссылкой на оригинал: байты не копируются, в сообщении
      * остаётся content:// URI. Если провайдер не даёт persistable-доступ —
@@ -1563,6 +1857,25 @@ public class MainActivity extends Activity implements ServerHost {
             } catch (Exception e) {
                 toast("Файлы недоступны: " + e.getMessage());
             }
+        }
+
+        /** Последние фото/видео для сетки выбора; limit ограничен 1..120. */
+        @JavascriptInterface
+        public String mediaRecent(int limit) {
+            return mediaRecentJson(limit);
+        }
+
+        /** Запросить доступ к медиа; ответ — window.onMediaPermission(true|false). */
+        @JavascriptInterface
+        public void requestMediaPermission() {
+            MainActivity.this.requestMediaPermission();
+        }
+
+        /** Загрузить выбранные media URI: пустой baseUrl — локально, иначе облако. */
+        @JavascriptInterface
+        public void uploadMediaTo(String urisJson, String chat, String devId, String devName,
+                                  String baseUrl, String authToken) {
+            MainActivity.this.uploadMediaTo(urisJson, chat, devId, devName, baseUrl, authToken);
         }
 
         /** Хранить ссылки на оригиналы (true) или копировать файлы в files/. */
