@@ -29,6 +29,7 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
@@ -101,6 +102,10 @@ public class MainActivity extends Activity implements ServerHost {
     int serverPort = 0;
     ConnectivityManager.NetworkCallback netCallback;
     boolean pageLoaded = false;
+    /** true после onPageFinished — можно безопасно звать window.onNativeOpenChat. */
+    boolean pageReady = false;
+    /** Чат из нажатого уведомления, ждёт загрузки страницы. */
+    String pendingChat;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -142,6 +147,23 @@ public class MainActivity extends Activity implements ServerHost {
         s.setSupportMultipleWindows(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
+        // Google Password Manager / autofill не должен предлагать сохранять формы
+        // из WebView: это чат, а не сайт с логином. Ввод при этом не ломается.
+        try {
+            s.setSaveFormData(false);
+        } catch (Throwable ignored) {
+        }
+        try {
+            s.setSavePassword(false);
+        } catch (Throwable ignored) {
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                // отключаем autofill для всего WebView и его потомков (полей чата)
+                web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+            } catch (Throwable ignored) {
+            }
+        }
         try {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         } catch (Throwable ignored) {
@@ -169,6 +191,8 @@ public class MainActivity extends Activity implements ServerHost {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                pageReady = true;
+                deliverPendingChat();
             }
         });
 
@@ -190,6 +214,7 @@ public class MainActivity extends Activity implements ServerHost {
         startServerService();
         registerNetworkWatch();
         handleShareIntent(getIntent());
+        handleOpenChatIntent(getIntent());
     }
 
     /**
@@ -245,6 +270,24 @@ public class MainActivity extends Activity implements ServerHost {
         super.onNewIntent(intent);
         setIntent(intent);
         handleShareIntent(intent);
+        handleOpenChatIntent(intent);
+    }
+
+    /** Нажатие на уведомление о сообщении: открыть нужный чат. */
+    void handleOpenChatIntent(Intent intent) {
+        if (intent == null) return;
+        String cid = intent.getStringExtra("chat");
+        if (cid == null || cid.trim().length() == 0) return;
+        pendingChat = cid.trim();
+        ServerService.setCurrentChatStatic(pendingChat);
+        deliverPendingChat();
+    }
+
+    void deliverPendingChat() {
+        if (!pageReady || pendingChat == null) return;
+        String cid = pendingChat;
+        pendingChat = null;
+        callJs("window.onNativeOpenChat(" + JSONObject.quote(cid) + ")");
     }
 
     /** Приём «Поделиться» из других приложений. */
@@ -746,6 +789,7 @@ public class MainActivity extends Activity implements ServerHost {
         }
         bound = false;
         ServerService.appVisible = false;
+        ServerService.setUiVisible(false);
         // сервер остаётся жить в фоновом сервисе
         super.onDestroy();
     }
@@ -754,6 +798,7 @@ public class MainActivity extends Activity implements ServerHost {
     protected void onResume() {
         super.onResume();
         ServerService.appVisible = true;
+        ServerService.setUiVisible(true);
         if (web != null) web.onResume();
         applyEdgeExclusion();
         // если сервер уснул в фоне — при возвращении в приложение поднимаем его
@@ -764,6 +809,7 @@ public class MainActivity extends Activity implements ServerHost {
     @Override
     protected void onPause() {
         ServerService.appVisible = false;
+        ServerService.setUiVisible(false);
         if (web != null) web.onPause();
         super.onPause();
     }
@@ -1816,11 +1862,30 @@ public class MainActivity extends Activity implements ServerHost {
 
         @JavascriptInterface
         public void setCurrentChat(String chat, String devId, String devName) {
+            String cid = chat == null || chat.length() == 0 ? "main" : chat;
             prefs.edit()
-                    .putString("lastChat", chat == null || chat.length() == 0 ? "main" : chat)
+                    .putString("lastChat", cid)
                     .putString("devId", devId == null ? "" : devId)
                     .putString("devName", devName == null ? "" : devName)
                     .apply();
+            ServerService.setCurrentChatStatic(cid);
+        }
+
+        /**
+         * Локальное уведомление о новом сообщении. Вызывается веб-частью,
+         * когда вкладка скрыта (document.visibilityState === "hidden"),
+         * после того как poll получил новые сообщения. Открытый чат и
+         * передний план проверяются на стороне сервиса.
+         */
+        @JavascriptInterface
+        public void notifyMessage(String chatId, String title, String text) {
+            ServerService.notifyMessage(chatId, title, text);
+        }
+
+        /** Видимость веб-страницы (document.visibilityState) для дедупа уведомлений. */
+        @JavascriptInterface
+        public void setAppForeground(boolean on) {
+            ServerService.setUiVisible(on);
         }
 
         /** Запомнить адрес и токен загрузки для onActivityResult. */

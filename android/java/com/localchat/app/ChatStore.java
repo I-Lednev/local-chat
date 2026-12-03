@@ -15,6 +15,8 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.UUID;
@@ -30,15 +32,21 @@ public class ChatStore {
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 
     private final File file;
+    private final File stateFile;
     private final List<JSONObject> chats = new ArrayList<JSONObject>();
     private final LinkedList<JSONObject> list = new LinkedList<JSONObject>();
     private final Object lock = new Object();
+    /** Прочитанное по ключу чата и закрепления; state.json рядом с messages.json. */
+    private final JSONObject lastRead = new JSONObject();
+    private final LinkedHashSet<String> pins = new LinkedHashSet<String>();
     private int seq = 0;
     private int epoch = 1;
 
     public ChatStore(Context ctx) {
         file = new File(ctx.getFilesDir(), "messages.json");
+        stateFile = new File(ctx.getFilesDir(), "state.json");
         load();
+        loadState();
         synchronized (lock) {
             if (chats.isEmpty()) {
                 chats.add(makeChat("main", "Общий чат"));
@@ -111,6 +119,82 @@ public class ChatStore {
             }
         } catch (Exception e) {
             Log.w(TAG, "messages.json: " + e.getMessage());
+        }
+    }
+
+    /** Состояние читается отдельно от messages.json: его потеря не трогает историю. */
+    private void loadState() {
+        if (!stateFile.exists()) return;
+        try {
+            JSONObject root = new JSONObject(new String(readAll(stateFile), "UTF-8"));
+            JSONObject lr = root.optJSONObject("lastRead");
+            if (lr != null) {
+                Iterator<String> it = lr.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (k == null || k.length() == 0) continue;
+                    lastRead.put(k, Math.max(0, lr.optInt(k, 0)));
+                }
+            }
+            JSONArray ps = root.optJSONArray("pins");
+            for (int i = 0; ps != null && i < ps.length(); i++) {
+                String k = ps.optString(i, "");
+                if (k != null && k.length() > 0) pins.add(k);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "state.json: " + e.getMessage());
+        }
+    }
+
+    private JSONObject lastReadJsonLocked() {
+        JSONObject o = new JSONObject();
+        try {
+            Iterator<String> it = lastRead.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                o.put(k, Math.max(0, lastRead.optInt(k, 0)));
+            }
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    /** Закрепления отдаются стабильно: отсортированы по ключу. */
+    private JSONArray pinsJsonLocked() {
+        List<String> sorted = new ArrayList<String>(pins);
+        Collections.sort(sorted);
+        JSONArray arr = new JSONArray();
+        for (String k : sorted) arr.put(k);
+        return arr;
+    }
+
+    private JSONObject stateLocked() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("lastRead", lastReadJsonLocked());
+            o.put("pins", pinsJsonLocked());
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    private void writeStateLocked() {
+        try {
+            JSONObject root = new JSONObject();
+            root.put("lastRead", lastReadJsonLocked());
+            root.put("pins", pinsJsonLocked());
+            File tmp = new File(stateFile.getParentFile(), "state.json.tmp");
+            FileOutputStream out = new FileOutputStream(tmp);
+            out.write(root.toString().getBytes("UTF-8"));
+            out.flush();
+            out.getFD().sync();
+            out.close();
+            if (!tmp.renameTo(stateFile)) {
+                stateFile.delete();
+                tmp.renameTo(stateFile);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "не сохранил состояние: " + e.getMessage());
         }
     }
 
@@ -348,12 +432,18 @@ public class ChatStore {
                 String type = chatType(c);
                 if (lanOnly && !"lan".equals(type)) continue;
                 String cid = c.optString("id");
+                String key = stateKey(cid, type);
                 long last = 0;
                 int count = 0;
+                int unread = 0;
+                boolean hasLastRead = lastRead.has(key);
+                int lastReadId = hasLastRead ? Math.max(0, lastRead.optInt(key, 0)) : 0;
                 for (JSONObject m : list) {
                     if (cid.equals(m.optString("chat"))) {
                         count++;
                         last = Math.max(last, m.optLong("ts", 0));
+                        // старый чат без записи в state не должен светиться непрочитанным
+                        if (hasLastRead && m.optInt("id", 0) > lastReadId) unread++;
                     }
                 }
                 try {
@@ -365,6 +455,9 @@ public class ChatStore {
                     o.put("count", count);
                     o.put("type", type);
                     o.put("locked", chatLocked(c));
+                    o.put("key", key);
+                    o.put("unread", unread);
+                    o.put("pinned", pins.contains(key));
                     out.add(o);
                 } catch (Exception ignored) {
                 }
@@ -379,6 +472,57 @@ public class ChatStore {
             JSONArray arr = new JSONArray();
             for (JSONObject o : out) arr.put(o);
             return arr;
+        }
+    }
+
+    // --- состояние прочитанного и закреплений -------------------------
+
+    /** Ключ состояния: "phone:<id>" для локального, "lan:<id>" для LAN-чата. */
+    public static String stateKey(String chatId, String type) {
+        return ("lan".equals(type) ? "lan:" : "phone:") + (chatId == null ? "" : chatId);
+    }
+
+    public static String chatKey(JSONObject c) {
+        return stateKey(c.optString("id", ""), chatType(c));
+    }
+
+    /** Текущее состояние {"lastRead":{...},"pins":[...]}. */
+    public JSONObject stateJson() {
+        synchronized (lock) {
+            return stateLocked();
+        }
+    }
+
+    /**
+     * lastRead из body дополняет уже сохранённые отметки, pins (если передан)
+     * полностью заменяет закрепления. Возвращает актуальное состояние.
+     */
+    public JSONObject updateState(JSONObject in) {
+        synchronized (lock) {
+            try {
+                if (in != null) {
+                    JSONObject lr = in.optJSONObject("lastRead");
+                    if (lr != null) {
+                        Iterator<String> it = lr.keys();
+                        while (it.hasNext()) {
+                            String k = it.next();
+                            if (k == null || k.length() == 0) continue;
+                            lastRead.put(k, Math.max(0, lr.optInt(k, 0)));
+                        }
+                    }
+                    JSONArray ps = in.optJSONArray("pins");
+                    if (ps != null) {
+                        pins.clear();
+                        for (int i = 0; i < ps.length(); i++) {
+                            String k = ps.optString(i, "");
+                            if (k != null && k.length() > 0) pins.add(k);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            writeStateLocked();
+            return stateLocked();
         }
     }
 

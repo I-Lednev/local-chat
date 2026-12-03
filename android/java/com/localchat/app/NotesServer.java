@@ -131,6 +131,17 @@ public class NotesServer extends NanoHTTPD {
                 app.requestDevice(devId, clientName(s));
                 return json("{\"error\":\"approval_required\"}", Response.Status.FORBIDDEN);
             }
+            // состояние прочитанного/закреплений — как и остальные /api/, только
+            // для телефона или одобренного устройства (гостю не обязателен)
+            if (uri.equals("/api/state")) {
+                if (m == Method.GET) {
+                    return json(app.chat().stateJson().toString(), Response.Status.OK);
+                }
+                if (m == Method.PUT) {
+                    JSONObject in = new JSONObject(body(s));
+                    return json(app.chat().updateState(in).toString(), Response.Status.OK);
+                }
+            }
             if (uri.equals("/api/cloud-session") && m == Method.GET) {
                 return json(app.cloudSessionJson(), Response.Status.OK);
             }

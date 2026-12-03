@@ -36,10 +36,45 @@ public class ServerService extends Service implements ServerHost {
     static final String CHANNEL = "lc_server";
     static final int NOTIF_ID = 4211;
 
+    /** Канал для локальных уведомлений о сообщениях (Android 8+). */
+    static final String MESSAGES_CHANNEL = "messages";
+    static final int MESSAGE_NOTIF_BASE = 5100;
+
+    /** Не чаще одного уведомления по чату за 5 с; одинаковый текст — раз в 30 с. */
+    static final long NOTIFY_MIN_GAP_MS = 5000L;
+    static final long NOTIFY_DEDUP_MS = 30000L;
+    static final long NOTIFY_GLOBAL_GAP_MS = 1500L;
+
+    /** Локальные чаты опрашиваем раз в 25 с, не трогая таймер авто-сна. */
+    static final long LOCAL_POLL_MS = 25000L;
+
     static volatile ServerService INSTANCE;
 
     /** true, пока Activity на переднем плане — в это время сервер не усыпляем. */
     static volatile boolean appVisible = false;
+
+    /** Видимость страницы (document.visibilityState); сбрасывается из Bridge. */
+    static volatile boolean uiVisible = true;
+
+    /** Открытый сейчас чат; нужен, чтобы не уведомлять о том, что видно на экране. */
+    static volatile String currentChat = "main";
+
+    /** Состояние дедупликации уведомлений по chatId. */
+    static final class NotifyState {
+        long lastAt = 0;
+        String key = "";
+        long keyAt = 0;
+    }
+
+    static final Object notifyLock = new Object();
+    static final java.util.HashMap<String, NotifyState> notifyStates =
+            new java.util.HashMap<String, NotifyState>();
+    static long lastAnyNotifyAt = 0;
+
+    /** Последний увиденный id сообщения по каждому локальному чату. */
+    final java.util.HashMap<String, Integer> localSeen =
+            new java.util.HashMap<String, Integer>();
+    Runnable localPollRun;
 
     /** elapsedRealtime последнего запроса от НЕ-локального клиента. */
     static volatile long lastRemoteActivity = 0;
@@ -116,6 +151,118 @@ public class ServerService extends Service implements ServerHost {
     /** Запрос от удалённого клиента — сбрасывает счётчик простоя. */
     static void noteRemoteActivity() {
         lastRemoteActivity = SystemClock.elapsedRealtime();
+    }
+
+    /** Веб-страница видима (document.visibilityState !== "hidden"). */
+    static void setUiVisible(boolean on) {
+        uiVisible = on;
+    }
+
+    /** Какой чат открыт в интерфейсе. */
+    static void setCurrentChatStatic(String chatId) {
+        currentChat = chatId == null || chatId.length() == 0 ? "main" : chatId;
+    }
+
+    /** Чат реально виден пользователю: приложение и вкладка на переднем плане. */
+    static boolean isChatOpen(String chatId) {
+        if (chatId == null || chatId.length() == 0) chatId = "main";
+        return appVisible && uiVisible && chatId.equals(currentChat);
+    }
+
+    /** Канал "messages": высокий приоритет, звук и вибрация (Android 8+). */
+    static void ensureMessagesChannel(Context ctx) {
+        if (ctx == null || Build.VERSION.SDK_INT < 26) return;
+        try {
+            NotificationManager nm =
+                    (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            NotificationChannel ch = new NotificationChannel(MESSAGES_CHANNEL, "Сообщения",
+                    NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Новые сообщения в чатах CleanLink");
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[]{0, 250, 150, 250});
+            ch.setShowBadge(true);
+            nm.createNotificationChannel(ch);
+        } catch (Throwable t) {
+            Log.w(TAG, "channel messages: " + t);
+        }
+    }
+
+    /**
+     * Локальное уведомление о новом сообщении. Вызывается из Bridge (веб-часть,
+     * когда вкладка скрыта) либо из опроса локальных чатов. Не показывает
+     * уведомление для открытого чата и дубли подряд.
+     */
+    static void notifyMessage(String chatId, String title, String text) {
+        String cid = chatId == null || chatId.trim().length() == 0 ? "main" : chatId.trim();
+        if (isChatOpen(cid)) return;
+
+        String t = title == null ? "" : title.trim();
+        String body = text == null ? "" : text.trim();
+        if (t.length() == 0) t = "CleanLink";
+        if (body.length() == 0) body = "Новое сообщение";
+        if (body.length() > 300) body = body.substring(0, 300) + "…";
+
+        Context ctx = AppCtx.context();
+        if (ctx == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        } catch (Throwable ignored) {
+        }
+
+        long now = System.currentTimeMillis();
+        String key = cid + "\u0000" + t + "\u0000" + body;
+        synchronized (notifyLock) {
+            NotifyState st = notifyStates.get(cid);
+            if (st == null) {
+                st = new NotifyState();
+                notifyStates.put(cid, st);
+            }
+            // одинаковый текст не повторяем 30 с, любой другой — не чаще 5 с на чат
+            if (key.equals(st.key) && now - st.keyAt < NOTIFY_DEDUP_MS) return;
+            if (now - st.lastAt < NOTIFY_MIN_GAP_MS) return;
+            // и не больше одного уведомления за 1.5 с суммарно по всем чатам
+            if (now - lastAnyNotifyAt < NOTIFY_GLOBAL_GAP_MS) return;
+            st.lastAt = now;
+            st.key = key;
+            st.keyAt = now;
+            lastAnyNotifyAt = now;
+        }
+
+        try {
+            ensureMessagesChannel(ctx);
+            NotificationManager nm =
+                    (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+
+            Intent open = new Intent(ctx, MainActivity.class);
+            open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            open.putExtra("chat", cid);
+            int req = MESSAGE_NOTIF_BASE + (cid.hashCode() & 0x3fff);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(ctx, req, open, piFlags);
+
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(ctx, MESSAGES_CHANNEL)
+                    : new Notification.Builder(ctx);
+            b.setContentTitle(t)
+                    .setContentText(body)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi);
+            if (Build.VERSION.SDK_INT >= 21) b.setCategory(Notification.CATEGORY_MESSAGE);
+            if (Build.VERSION.SDK_INT < 26) {
+                b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+            }
+            nm.notify(MESSAGE_NOTIF_BASE + (cid.hashCode() & 0x3fff), b.build());
+        } catch (Throwable e) {
+            Log.w(TAG, "notifyMessage: " + e);
+        }
     }
 
     /** Запустить сервер, если он остановлен (из Activity или по возвращении в foreground). */
@@ -232,12 +379,14 @@ public class ServerService extends Service implements ServerHost {
         prefs = AppCtx.prefs();
         mainHandler = new Handler(Looper.getMainLooper());
         devices = new Devices(getFilesDir());
+        ensureMessagesChannel(this);
         startForegroundNotification();
         startServer();
         startPublishing();
         if (!isTvDevice()) startDiscovery();
         active = port > 0;
         startIdleWatch();
+        startLocalPolling();
         Log.i(TAG, "сервис запущен, порт " + port);
     }
 
@@ -261,6 +410,10 @@ public class ServerService extends Service implements ServerHost {
         stopping = true;
         try {
             if (mainHandler != null && idleRun != null) mainHandler.removeCallbacks(idleRun);
+        } catch (Exception ignored) {
+        }
+        try {
+            if (mainHandler != null && localPollRun != null) mainHandler.removeCallbacks(localPollRun);
         } catch (Exception ignored) {
         }
         try {
@@ -335,6 +488,112 @@ public class ServerService extends Service implements ServerHost {
         }
     }
 
+    // ------------------------------------------- уведомления о локальных чатах
+
+    /**
+     * Лёгкий опрос локальных чатов: раз в 25 с читает ChatStore и показывает
+     * уведомление о новых чужих сообщениях, когда интерфейс не на переднем
+     * плане. Таймер авто-сна не сбрасывает и сервер не будит.
+     */
+    void startLocalPolling() {
+        if (mainHandler == null) return;
+        if (localPollRun == null) {
+            localPollRun = new Runnable() {
+                public void run() {
+                    try {
+                        pollLocalMessages();
+                    } catch (Exception e) {
+                        Log.w(TAG, "local poll: " + e);
+                    }
+                    if (mainHandler != null && !stopping) {
+                        mainHandler.postDelayed(this, LOCAL_POLL_MS);
+                    }
+                }
+            };
+        }
+        mainHandler.removeCallbacks(localPollRun);
+        mainHandler.postDelayed(localPollRun, LOCAL_POLL_MS);
+    }
+
+    void pollLocalMessages() {
+        final ChatStore cs = AppCtx.chat();
+        if (cs == null) return;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    pollLocalMessagesWorker(cs);
+                } catch (Exception e) {
+                    Log.w(TAG, "local poll worker: " + e);
+                }
+            }
+        }).start();
+    }
+
+    void pollLocalMessagesWorker(ChatStore cs) {
+        JSONArray chats = cs.chatListJson();
+        SharedPreferences p = prefs != null ? prefs : AppCtx.prefs();
+        String ownId = p == null ? "" : p.getString("devId", "");
+        String ownName = p == null ? "" : p.getString("name", "");
+        java.util.HashSet<String> live = new java.util.HashSet<String>();
+        for (int i = 0; i < chats.length(); i++) {
+            JSONObject c = chats.optJSONObject(i);
+            if (c == null) continue;
+            String cid = c.optString("id", "");
+            if (cid.length() == 0) continue;
+            live.add(cid);
+            String name = c.optString("name", "Чат");
+
+            boolean known;
+            int prev;
+            synchronized (localSeen) {
+                known = localSeen.containsKey(cid);
+                Integer seen = localSeen.get(cid);
+                prev = seen == null ? 0 : seen.intValue();
+            }
+
+            JSONObject snap = cs.snapshotSince(prev, cid);
+            int last = snap.optInt("last", prev);
+            JSONArray arr = snap.optJSONArray("messages");
+            String notifyText = null;
+            if (known && !appVisible && arr != null) {
+                for (int j = 0; j < arr.length(); j++) {
+                    JSONObject m = arr.optJSONObject(j);
+                    if (m == null) continue;
+                    String fromId = m.optString("fromId", "");
+                    String from = m.optString("from", "");
+                    boolean own = (ownId.length() > 0 && ownId.equals(fromId))
+                            || (ownName.length() > 0 && ownName.equals(from));
+                    if (own) continue;
+                    notifyText = messageSummary(m);
+                }
+            }
+            synchronized (localSeen) {
+                localSeen.put(cid, last);
+            }
+            if (notifyText != null) notifyMessage(cid, name, notifyText);
+        }
+        synchronized (localSeen) {
+            localSeen.keySet().retainAll(live);
+        }
+    }
+
+    static String messageSummary(JSONObject m) {
+        try {
+            String kind = m.optString("kind", "text");
+            if ("file".equals(kind)) {
+                JSONObject f = m.optJSONObject("file");
+                String n = f == null ? "" : f.optString("name", "");
+                return n.length() == 0 ? "Файл" : "Файл: " + n;
+            }
+            String s = m.optString("text", "").trim();
+            if (s.length() == 0) return "Новое сообщение";
+            if (s.length() > 300) s = s.substring(0, 300) + "…";
+            return s;
+        } catch (Exception e) {
+            return "Новое сообщение";
+        }
+    }
+
     /** Поднять сервер в уже существующем сервисе (после авто-остановки). */
     void ensureStarted() {
         if (active && port > 0) {
@@ -351,6 +610,7 @@ public class ServerService extends Service implements ServerHost {
         active = port > 0;
         noteRemoteActivity();
         startIdleWatch();
+        startLocalPolling();
         Log.i(TAG, "сервер снова запущен, порт " + port);
     }
 
@@ -364,6 +624,10 @@ public class ServerService extends Service implements ServerHost {
         active = false;
         try {
             if (mainHandler != null && idleRun != null) mainHandler.removeCallbacks(idleRun);
+        } catch (Exception ignored) {
+        }
+        try {
+            if (mainHandler != null && localPollRun != null) mainHandler.removeCallbacks(localPollRun);
         } catch (Exception ignored) {
         }
         try {

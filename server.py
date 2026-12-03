@@ -38,6 +38,7 @@ DATA_DIR = os.path.join(APP_DIR, "data")
 FILES_DIR = os.path.join(DATA_DIR, "files")
 LOG_PATH = os.path.join(DATA_DIR, "messages.json")
 NOTES_PATH = os.path.join(DATA_DIR, "notes.json")
+STATE_PATH = os.path.join(DATA_DIR, "state.json")
 WEB_DIR = os.path.join(APP_DIR, "web")
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 ACCOUNTS_PATH = os.path.join(DATA_DIR, "accounts.json")
@@ -577,6 +578,108 @@ class Accounts:
 # ------------------------------------------------------------------ хранилище
 
 
+def chat_key(chat, cloud=None):
+    """Ключ чата для состояния: cloud:<id> / phone:<id> / lan:<id>."""
+    if cloud is None:
+        cloud = bool(CFG and CFG.get("auth"))
+    cid = str((chat or {}).get("id", ""))
+    if cloud:
+        return "cloud:" + cid
+    if str((chat or {}).get("type") or "local") == "lan":
+        return "lan:" + cid
+    return "phone:" + cid
+
+
+class ChatState:
+    """Прочитанное и закрепления: data/state.json.
+
+    Файл: {"version": 1, "owners": {owner: {"lastRead": {...}, "pins": [...]}}}.
+    В облаке owner — id аккаунта, на ПК без auth — пустая строка (глобально).
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.owners = {}
+        self._load()
+
+    @staticmethod
+    def _clean_bucket(raw):
+        out = {"lastRead": {}, "pins": []}
+        if not isinstance(raw, dict):
+            return out
+        last_read = raw.get("lastRead")
+        if isinstance(last_read, dict):
+            for key, value in last_read.items():
+                if not isinstance(key, str) or not key:
+                    continue
+                try:
+                    mid = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if mid >= 0:
+                    out["lastRead"][key] = mid
+        pins = raw.get("pins")
+        if isinstance(pins, list):
+            seen = set()
+            for key in pins:
+                if isinstance(key, str) and key and key not in seen:
+                    seen.add(key)
+                    out["pins"].append(key)
+        return out
+
+    def _load(self):
+        try:
+            with open(STATE_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            return
+        except Exception as exc:  # noqa: BLE001
+            print("[!] состояние прочитано не полностью:", exc)
+            return
+        owners = data.get("owners") if isinstance(data, dict) else None
+        if not isinstance(owners, dict):
+            # совместимость: плоский {owner: {...}} или сразу {lastRead, pins}
+            owners = data if isinstance(data, dict) else {}
+            if "lastRead" in owners or "pins" in owners:
+                owners = {"": owners}
+        for owner, raw in owners.items():
+            if isinstance(owner, str):
+                self.owners[owner] = self._clean_bucket(raw)
+
+    def _save_locked(self):
+        payload = {"version": 1, "owners": self.owners}
+        tmp = STATE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp, STATE_PATH)
+
+    def get(self, owner=""):
+        with self.lock:
+            bucket = self.owners.get(owner) or {"lastRead": {}, "pins": []}
+            return {
+                "lastRead": dict(bucket.get("lastRead") or {}),
+                "pins": list(bucket.get("pins") or []),
+            }
+
+    def update(self, owner="", last_read=None, pins=None):
+        """Слить lastRead и/или заменить pins. Возвращает новое состояние."""
+        with self.lock:
+            bucket = self.owners.get(owner)
+            if bucket is None:
+                bucket = {"lastRead": {}, "pins": []}
+                self.owners[owner] = bucket
+            if isinstance(last_read, dict):
+                for key, mid in last_read.items():
+                    bucket["lastRead"][key] = int(mid)
+            if isinstance(pins, list):
+                bucket["pins"] = list(pins)
+            self._save_locked()
+            return {
+                "lastRead": dict(bucket["lastRead"]),
+                "pins": list(bucket["pins"]),
+            }
+
+
 class Store:
     """Чаты и сообщения в памяти + на диске (data/messages.json)."""
 
@@ -624,6 +727,10 @@ class Store:
     # --- чаты ---------------------------------------------------------
 
     def chat_list(self, owner=""):
+        cloud = bool(CFG and CFG.get("auth"))
+        state = STATE.get(owner) if STATE else {"lastRead": {}, "pins": []}
+        last_read = state.get("lastRead") or {}
+        pins = set(state.get("pins") or [])
         with self.cond:
             out = []
             for c in self.chats:
@@ -631,6 +738,12 @@ class Store:
                     continue
                 msgs = [m for m in self.messages if m.get("chat") == c["id"]]
                 last = max([int(m.get("ts", 0)) for m in msgs], default=0)
+                key = chat_key(c, cloud)
+                # нет ключа в lastRead (старый чат) — непрочитанных не показываем
+                mark = last_read.get(key)
+                unread = 0 if mark is None else sum(
+                    1 for m in msgs if int(m.get("id", 0)) > int(mark)
+                )
                 out.append(
                     {
                         "id": c["id"],
@@ -641,6 +754,9 @@ class Store:
                         "kind": c.get("kind", ""),
                         "type": c.get("type", ""),
                         "locked": bool(c.get("password_hash")),
+                        "key": key,
+                        "unread": unread,
+                        "pinned": key in pins,
                     }
                 )
             out.sort(key=lambda x: -(x["last"] or x["created"]))
@@ -1024,6 +1140,7 @@ CFG = None
 NOTES = None
 SYNC = None
 ACCOUNTS = None
+STATE = None
 LOGIN_FAILS = {}
 LOGIN_LOCK = threading.Lock()
 
@@ -1177,6 +1294,27 @@ class Handler(BaseHTTPRequestHandler):
     def _account_id(self):
         acc = getattr(self, "account", None)
         return acc["id"] if acc else ""
+
+    def _state_key_allowed(self, key, owner):
+        """Ключ состояния относится к чату, доступному текущему владельцу."""
+        if not isinstance(key, str) or ":" not in key:
+            return False
+        prefix, cid = key.split(":", 1)
+        if not cid:
+            return False
+        if CFG.get("auth"):
+            if prefix != "cloud" or not owner:
+                return False
+            return STORE.get_chat(cid, owner) is not None
+        chat = STORE.get_chat(cid, "")
+        if not chat:
+            return False
+        ctype = str(chat.get("type") or "local")
+        if prefix == "phone":
+            return ctype != "lan"
+        if prefix == "lan":
+            return ctype == "lan"
+        return False
 
     def _auth_guard(self, path, method):
         self.account = None
@@ -1446,6 +1584,14 @@ class Handler(BaseHTTPRequestHandler):
             epoch, msgs = STORE.poll(since, epoch, wait, chat, owner)
             last = max([int(m.get("id", 0)) for m in msgs], default=since)
             return self._json({"epoch": epoch, "last": last, "messages": msgs})
+
+        if path == "/api/state":
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            owner = self._account_id()
+            if CFG.get("auth") and not owner:
+                return self._err(401, "нужен вход")
+            return self._json(STATE.get(owner))
 
         if path == "/api/chats":
             if not self._pin_ok():
@@ -2109,6 +2255,40 @@ class Handler(BaseHTTPRequestHandler):
             if not chat:
                 return self._err(404, "нет такого чата")
             return self._json(chat)
+        if path == "/api/state":
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            data = self._read_json(256 * 1024)
+            if not isinstance(data, dict):
+                return self._err(400, "плохой JSON")
+            owner = self._account_id()
+            if CFG.get("auth") and not owner:
+                return self._err(401, "нужен вход")
+            last_read = {}
+            raw_read = data.get("lastRead")
+            if isinstance(raw_read, dict):
+                for key, value in raw_read.items():
+                    if not self._state_key_allowed(key, owner):
+                        continue
+                    try:
+                        mid = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if mid >= 0:
+                        last_read[key] = mid
+            pins = None
+            raw_pins = data.get("pins")
+            if isinstance(raw_pins, list):
+                pins = []
+                seen = set()
+                for key in raw_pins:
+                    if not isinstance(key, str) or key in seen:
+                        continue
+                    if not self._state_key_allowed(key, owner):
+                        continue
+                    seen.add(key)
+                    pins.append(key)
+            return self._json(STATE.update(owner, last_read, pins))
         if not path.startswith("/api/notes/"):
             return self._err(404, "не найдено")
         if CFG.get("auth"):
@@ -2319,7 +2499,7 @@ def wait_enter():
 
 
 def main():
-    global STORE, CFG, NOTES, SYNC, ACCOUNTS
+    global STORE, CFG, NOTES, SYNC, ACCOUNTS, STATE
     setup_streams()
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -2347,6 +2527,7 @@ def main():
         CFG["pin"] = args.pin
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(FILES_DIR, exist_ok=True)
+    STATE = ChatState()
     STORE = Store()
     NOTES = Notes()
     SYNC = SyncFlag()
