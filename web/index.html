@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CleanLink">
 <title>CleanLink</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b0f14'/%3E%3Cg fill='%234c9aff'%3E%3Ccircle cx='196' cy='256' r='60'/%3E%3Ccircle cx='256' cy='226' r='82'/%3E%3Ccircle cx='322' cy='256' r='60'/%3E%3Crect x='140' y='250' width='238' height='100' rx='50'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b0f14'/%3E%3Cpath d='M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z' fill='%234c9aff'/%3E%3Ccircle cx='196' cy='230' r='18' fill='%230b0f14'/%3E%3Ccircle cx='256' cy='230' r='18' fill='%230b0f14'/%3E%3Ccircle cx='316' cy='230' r='18' fill='%230b0f14'/%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#0b0f14; --bg2:#0f151d; --panel:#141c26; --line:#1e2836;
@@ -62,10 +62,10 @@
   #feed{flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding:14px 10px 6px; overscroll-behavior:contain}
   /* ---------- фоны чатов (Настройки → Админка) ---------- */
   :root{
-    --chatbg-cleanlink:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 220'><g fill='%234c9aff' opacity='0.07'><path d='M104 150c0-17 13-30 30-30 6 0 12 2 17 5 5-15 19-26 36-26 21 0 38 17 38 38 13 2 23 13 23 26 0 15-12 27-28 27H124c-11 0-20-9-20-20z'/><text x='200' y='205' text-anchor='middle' font-family='system-ui,Segoe UI,Arial' font-size='30' font-weight='700' fill='%234c9aff'>CleanLink</text></g></svg>");
+    --chatbg-cleanlink:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 140'><g fill='%234c9aff' opacity='0.055'><rect x='10' y='38' width='78' height='56' rx='25'/><path d='M24 88l2 26 24-18z'/><text x='104' y='82' font-family='system-ui,Segoe UI,Arial' font-size='27' font-weight='700'>CleanLink</text></g></svg>");
     --chatbg-clouds:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 160'><g fill='%234c9aff' opacity='0.05'><path d='M38 112c0-14 11-25 25-25 5 0 9 1 13 4 4-12 15-21 29-21 17 0 30 13 30 30 10 1 18 10 18 21 0 12-10 21-22 21H56c-10 0-18-8-18-18z'/></g></svg>");
   }
-  body[data-chatbg="cleanlink"] #feed{background-image:var(--chatbg-cleanlink);background-repeat:no-repeat;background-position:50% 30%;background-size:min(74%,430px) auto}
+  body[data-chatbg="cleanlink"] #feed{background-image:var(--chatbg-cleanlink);background-repeat:repeat;background-position:0 0;background-size:320px 140px}
   body[data-chatbg="waves"] #feed{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.12),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.09),transparent 60%);background-repeat:no-repeat}
   body[data-chatbg="dots"] #feed{background-image:radial-gradient(circle,rgba(76,154,255,.13) 1px,transparent 1.4px);background-size:22px 22px}
   body[data-chatbg="grid"] #feed{background-image:linear-gradient(rgba(76,154,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(76,154,255,.08) 1px,transparent 1px);background-size:36px 36px}
@@ -74,7 +74,7 @@
   .bgthumb{position:relative;height:74px;border-radius:12px;border:1px solid var(--line);background-color:#0e151e;background-size:cover;background-position:center;cursor:pointer;overflow:hidden;padding:0}
   .bgthumb span{position:absolute;left:6px;bottom:5px;font-size:10.5px;color:#cfe2ff;background:rgba(0,0,0,.5);border-radius:6px;padding:2px 5px}
   .bgthumb.on{outline:2px solid var(--accent);outline-offset:1px}
-  .bgthumb[data-bg="cleanlink"]{background-image:var(--chatbg-cleanlink);background-repeat:no-repeat;background-size:150%;background-position:50% 35%}
+  .bgthumb[data-bg="cleanlink"]{background-image:var(--chatbg-cleanlink);background-repeat:repeat;background-size:150px 66px}
   .bgthumb[data-bg="clouds"]{background-image:var(--chatbg-clouds);background-repeat:repeat;background-size:120px 80px}
   .bgthumb[data-bg="waves"]{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.30),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.22),transparent 60%)}
   .bgthumb[data-bg="dots"]{background-image:radial-gradient(circle,rgba(76,154,255,.35) 1px,transparent 1.4px);background-size:12px 12px}
@@ -865,6 +865,8 @@
   .homeavatar .ocmark{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .homeinfo{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
   .homerow{display:flex; align-items:baseline; gap:8px; min-width:0}
+  .homerow .ctag{font-size:11px; font-weight:600; flex:0 1 auto; max-width:44%;
+                 overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#8ec2ff}
   .homename{flex:1; min-width:0; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .hometime{flex:0 0 auto; font-size:11px; color:#63717f}
   .homesub2{font-size:12.5px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -1213,7 +1215,7 @@
 <div id="authScreen" hidden>
   <div class="authcard">
     <div class="authlogo">
-      <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><g fill="#4c9aff"><circle cx="196" cy="256" r="60"/><circle cx="256" cy="226" r="82"/><circle cx="322" cy="256" r="60"/><rect x="140" y="250" width="238" height="100" rx="50"/></g></svg>
+      <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
     </div>
     <h2>CleanLink Cloud</h2>
     <div class="authsub">Облачный чат — вход по аккаунту</div>
@@ -1294,7 +1296,7 @@
         <div class="homesub" id="homeSub"></div>
       </div>
       <div class="homebrand" id="homeBrand" role="button" tabindex="0" title="Обновить сеть" aria-label="Обновить сеть">
-        <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><g fill="#4c9aff"><circle cx="196" cy="256" r="60"/><circle cx="256" cy="226" r="82"/><circle cx="322" cy="256" r="60"/><rect x="140" y="250" width="238" height="100" rx="50"/></g></svg>
+        <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
         <span>CleanLink</span>
       </div>
       <div class="hbtns" id="homeActs"></div>
@@ -1894,7 +1896,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.15 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.16 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2979,6 +2981,26 @@ async function putChatState(patch, src){
     return j;
   } catch(e) { return null; }
 }
+function cachedUnread(src, c){
+  try {
+    if (!c || !c.id) return 0;
+    const key = chatKeyOf(src, c);
+    const lr = Number(CHAT_STATE.lastRead[key]) || 0;
+    if (!lr) return 0;
+    const hk = src === "cloud"
+      ? ("lc.hist:cloud:" + CLOUD.base + ":" + c.id)
+      : ("lc.hist:" + (API || "local") + ":" + c.id);
+    const raw = LS.get(hk, "");
+    if (!raw) return 0;
+    const d = JSON.parse(raw);
+    const msgs = Array.isArray(d.msgs) ? d.msgs : [];
+    let n = 0;
+    msgs.forEach(function(m){
+      if (Number(m && m.id) > lr && !(m.fromId && m.fromId === S.id)) n++;
+    });
+    return n;
+  } catch(e) { return 0; }
+}
 function chatUnread(src, c){
   const key = chatKeyOf(src, c);
   const n = Number(c && c.unread);
@@ -2988,7 +3010,8 @@ function chatUnread(src, c){
     const last = Number(c && c.last) || 0;
     if (last <= (Number(CHAT_STATE.readLast.get(key)) || 0)) return 0;
   }
-  return count;
+  // запасной подсчёт по кэшу: если сервер отдал 0, но в истории есть новые
+  return Math.max(count, cachedUnread(src, c));
 }
 /* Базовая отметка прочтения для чатов без lastRead: старые сообщения не горят,
    а новые после первого показа считаются непрочитанными. */
@@ -3058,7 +3081,8 @@ function maxSeenMessageId(){
 }
 /* Отметить текущий чат прочитанным до max(id). Свои сообщения тоже входят в id. */
 async function markCurrentRead(extraId){
-  if (!C.id) return;
+  // на главной/в других разделах чат не считается прочитанным
+  if (VIEW !== "chat" || !C.id) return;
   const key = currentChatKey();
   let max = maxSeenMessageId();
   const ex = Number(extraId) || 0;
@@ -5866,7 +5890,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.15 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.16 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -6486,18 +6510,17 @@ function homeCard(o){
   const tm = document.createElement("div");
   tm.className = "hometime";
   tm.textContent = o.time || "";
-  row.appendChild(nm); row.appendChild(tm);
-  const sub = document.createElement("div");
-  sub.className = "homesub2";
+  row.appendChild(nm);
   if (o.tag) {
     const tg = document.createElement("span");
     tg.className = "ctag";
     tg.innerHTML = o.tag;
-    sub.appendChild(tg);
-    sub.appendChild(document.createTextNode(" " + (o.sub || "")));
-  } else {
-    sub.textContent = o.sub || "";
+    row.appendChild(tg);
   }
+  row.appendChild(tm);
+  const sub = document.createElement("div");
+  sub.className = "homesub2";
+  sub.textContent = o.sub || "";
   info.appendChild(row); info.appendChild(sub);
   b.appendChild(av); b.appendChild(info);
   // булавка закреплённого чата
