@@ -775,10 +775,17 @@
   .homehead-main{flex:1; min-width:0}
   .homebrand{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-    display:flex; align-items:center; gap:8px; pointer-events:none;
+    display:flex; align-items:center; gap:8px; cursor:pointer;
     font-size:17px; font-weight:700; letter-spacing:.2px; color:#dcecff;
-    max-width:46%; overflow:hidden;
+    max-width:46%; overflow:hidden; padding:4px 8px; border-radius:12px;
+    background:transparent; border:0; -webkit-tap-highlight-color:transparent;
+    transition:background .14s, transform .1s;
   }
+  .homebrand:hover{background:rgba(76,154,255,.10)}
+  .homebrand:active{transform:translate(-50%,-50%) scale(.97)}
+  .homebrand:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .homebrand.busy svg{animation:brandspin .7s linear infinite}
+  @keyframes brandspin{to{transform:rotate(360deg)}}
   .homebrand svg{width:28px;height:28px;flex:0 0 auto;display:block}
   .homebrand span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @media (max-width:430px){
@@ -1260,7 +1267,7 @@
         <h1 id="homeTitle">Чаты</h1>
         <div class="homesub" id="homeSub"></div>
       </div>
-      <div class="homebrand" aria-hidden="true">
+      <div class="homebrand" id="homeBrand" role="button" tabindex="0" title="Обновить сеть" aria-label="Обновить сеть">
         <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
         <span>CleanLink</span>
       </div>
@@ -1857,7 +1864,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.12 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.13 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5773,7 +5780,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.12 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.13 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -6532,6 +6539,11 @@ async function ensurePhoneLink(){
   phoneEnsureBusy = true;
   try {
     let base = String(API || "").replace(/\/+$/, "");
+    // страница уже открыта с телефона-сервера — не ищем другой телефон
+    if (!base && isLocalPage() && S.info
+        && (S.info.host_os === "android" || S.info.role === "phone" || S.info.role === "host")) {
+      base = location.origin.replace(/\/+$/, "");
+    }
     if (!base) base = String(LS.get("lc.phone.base", "")).replace(/\/+$/, "");
     if (!base) {
       const found = await discoverPhoneBase();
@@ -6562,6 +6574,36 @@ async function ensurePhoneLink(){
   } finally {
     phoneEnsureBusy = false;
   }
+}
+/* «Обновить сеть» по нажатию на логотип/надпись CleanLink: без перезагрузки страницы */
+let netRefreshBusy = false;
+async function refreshNetworkNow(){
+  if (netRefreshBusy) return;
+  netRefreshBusy = true;
+  const brand = $("#homeBrand");
+  if (brand) brand.classList.add("busy");
+  toast("Обновляю сеть…", 1400);
+  S.offline = false;
+  HB.fails = 0;
+  HB.redirecting = false;
+  prefetchAt.phone = 0;
+  prefetchAt.cloud = 0;
+  try { setOffline(false); } catch(e){}
+  try { await loadInfo(); } catch(e){}
+  try { await loadChats(); } catch(e){}
+  try { await loadLanChats(); } catch(e){}
+  if (CLOUD.token) {
+    try { await loadCloudInfo(); } catch(e){}
+    try { await loadCloudChats(); } catch(e){}
+  }
+  try { await loadChatState(); } catch(e){}
+  try { await ensurePhoneLink(); } catch(e){}
+  try { pollNow(); } catch(e){}
+  try { loadNotes(); } catch(e){}
+  try { loadGuests(); } catch(e){}
+  if (brand) brand.classList.remove("busy");
+  netRefreshBusy = false;
+  toast(S.offline ? "Телефон не в сети — работаю из кэша" : "Сеть обновлена");
 }
 /* Вход в локальный чат по сети: пароль проверяется на телефоне-сервере. */
 async function joinLanChat(c){
@@ -7986,6 +8028,16 @@ window.onNetworkChanged = function(){ pollNow(); loadInfo(); ensurePhoneLink(); 
 document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "visible") pollNow(); });
 const offlineEl = $("#offline");
 if (offlineEl) offlineEl.addEventListener("click", function(){ toast("Повторяю подключение…"); pollNow(); loadInfo(); });
+const homeBrandEl = $("#homeBrand");
+if (homeBrandEl) {
+  homeBrandEl.addEventListener("click", function(){ refreshNetworkNow(); });
+  homeBrandEl.addEventListener("keydown", function(e){
+    if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+      e.preventDefault();
+      refreshNetworkNow();
+    }
+  });
+}
 $("#btnMenu") && $("#btnMenu").addEventListener("click", openSettings);
 $("#btnQr").addEventListener("click", () => openSheet("qr"));
 $("#btnQr2").addEventListener("click", () => openSheet("qr"));
