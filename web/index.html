@@ -826,6 +826,13 @@
   .homecard:hover{background:#141f2b; border-color:#26333f}
   .homecard:active{transform:scale(.995)}
   .homecard.on{background:#13202e; border-color:#2f5175}
+  .pendingcard{background:#10202e; border:1px solid #2f5175; border-radius:15px; padding:12px 13px; margin:0 0 10px}
+  .pendingcard .pt{font-weight:650; font-size:14.5px}
+  .pendingcard .pn{font-size:13px; color:var(--mute); margin-top:3px}
+  .pendingcard .pact{display:flex; gap:8px; margin-top:10px}
+  .pendingcard .pact button{flex:1; border:0; border-radius:10px; padding:9px; font:inherit; font-weight:600; cursor:pointer}
+  .pendingcard .pact .ok{background:var(--accent); color:#fff}
+  .pendingcard .pact .no{background:#1a2533; color:var(--mute); border:1px solid var(--line)}
   .homecard.pinned{background:#0f1a25; border-color:#24384e}
   .homecard.pinned.on{background:#13202e; border-color:#3a628f}
   .homecard.pinned .homepin{color:#4c9aff}
@@ -1289,6 +1296,7 @@
         </section>
         <!-- 2 · Чаты -->
         <section id="chatsView" class="homepage active">
+          <div id="pendingCard" class="pendingcard" hidden></div>
           <div class="chatfilters" id="chatFilters" role="tablist" aria-label="Фильтры чатов">
             <button type="button" class="chatfilter on" data-filter="all" role="tab" aria-selected="true">Все</button>
             <button type="button" class="chatfilter" data-filter="cloud" role="tab" aria-selected="false">Облако</button>
@@ -1864,7 +1872,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.13 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.14 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5780,7 +5788,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.13 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.14 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -8500,31 +8508,58 @@ $("#btnReconnect").addEventListener("click", () => {
   connectTo(v);
 });
 
-/* --- подтверждение новых устройств на телефоне --- */
-let approveBusy = false;
+/* --- подтверждение новых устройств на телефоне: карточка на главной --- */
+const PENDING = { device: null, busy: false, notified: "" };
+function renderPendingCard(){
+  const box = $("#pendingCard");
+  if (!box) return;
+  const d = PENDING.device;
+  if (!d) { box.hidden = true; box.innerHTML = ""; return; }
+  const name = d.name || "Устройство";
+  box.hidden = false;
+  box.innerHTML = "";
+  const t = document.createElement("div"); t.className = "pt"; t.textContent = "Запрос на подключение";
+  const n = document.createElement("div"); n.className = "pn";
+  n.textContent = "«" + name + "» просит доступ к чатам. Это вы?";
+  const act = document.createElement("div"); act.className = "pact";
+  const ok = document.createElement("button"); ok.type = "button"; ok.className = "ok"; ok.textContent = "Подтвердить";
+  const no = document.createElement("button"); no.type = "button"; no.className = "no"; no.textContent = "Отклонить";
+  ok.addEventListener("click", function(){ approvePending(d.id, true); });
+  no.addEventListener("click", function(){ approvePending(d.id, false); });
+  act.appendChild(ok); act.appendChild(no);
+  box.appendChild(t); box.appendChild(n); box.appendChild(act);
+}
+async function approvePending(id, allow){
+  if (PENDING.busy) return;
+  PENDING.busy = true;
+  try {
+    await api("/api/approve", {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
+      body: JSON.stringify({ id: id, allow: !!allow })
+    });
+  } catch(e){}
+  PENDING.busy = false;
+  PENDING.device = null;
+  renderPendingCard();
+  toast(allow ? "Устройство подключено" : "Запрос отклонён");
+  setTimeout(checkPendingDevices, 500);
+}
 async function checkPendingDevices(){
-  if (!NATIVE || approveBusy) return;
+  if (!NATIVE || !isServerApp()) return;
   try {
     const r = await api("/api/pending");
     const list = (r && r.devices) || [];
-    if (!list.length) return;
-    const d = list[0];
-    approveBusy = true;
-    const name = d.name || "Устройство";
-    const ok = await uiConfirm("Это вы подключаетесь? Устройство «" + name + "» просит доступ к чату.", "Да, это я");
-    try {
-      await api("/api/approve", {
-        method: "POST",
-        headers: headers({ "Content-Type": "application/json; charset=utf-8" }),
-        body: JSON.stringify({ id: d.id, allow: !!ok })
-      });
-    } catch(e){}
-    approveBusy = false;
-    if (ok) toast("Устройство подключено");
-    setTimeout(checkPendingDevices, 500);
-  } catch(e) {
-    approveBusy = false;
-  }
+    const d = list[0] || null;
+    const was = PENDING.device ? PENDING.device.id : "";
+    PENDING.device = d;
+    renderPendingCard();
+    if (d && d.id !== was && PENDING.notified !== d.id) {
+      PENDING.notified = d.id;
+      toast("Устройство «" + (d.name || "Устройство") + "» просит доступ — откройте «Чаты»", 4200);
+    }
+    if (!d) PENDING.notified = "";
+  } catch(e){}
 }
 setInterval(checkPendingDevices, 3000);
 
