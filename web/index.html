@@ -437,13 +437,13 @@
   .ms-cam svg,.ms-close svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .ms-close{font-size:24px;line-height:1}
   .ms-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;align-content:start}
-  .ms-cell{position:relative;aspect-ratio:1;background:#151d27;overflow:hidden;border:0;padding:0;cursor:pointer}
-  .ms-cell img{width:100%;height:100%;object-fit:contain;background:#0b0f14;display:block}
+  .ms-cell{position:relative;display:block;width:100%;height:0;padding-top:100%;background:#151d27;overflow:hidden;border:0;cursor:pointer}
+  .ms-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b0f14;display:block}
   .ms-cell .ms-kind{position:absolute;left:6px;bottom:6px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 5px;font-size:10px}
   .ms-cell.sel{outline:3px solid var(--accent);outline-offset:-3px}
   .ms-num{position:absolute;top:6px;right:6px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid #0b0f14}
-  .ms-camcell{display:grid;place-items:center;color:#8ec2ff;background:#101821}
-  .ms-camcell svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .ms-camcell{display:block;color:#8ec2ff;background:#101821}
+  .ms-camcell svg{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .ms-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;color:var(--mute);font-size:14px}
   .ms-empty b{color:var(--txt);font-size:17px}
   .ms-empty .btn{max-width:260px}
@@ -1802,7 +1802,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.4 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.5 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5237,7 +5237,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.4 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.5 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
