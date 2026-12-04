@@ -523,7 +523,8 @@ public class NotesServer extends NanoHTTPD {
         if (mime == null || mime.startsWith("application/octet-stream")) {
             mime = guessMime(name);
         }
-        JSONObject msg = app.chat().addFile(chatFor(s), name, size, mime, stored, clientName(s), clientId(s), clientInfo(s));
+        String caption = s.getParms().get("caption");
+        JSONObject msg = app.chat().addFile(chatFor(s), name, size, mime, stored, clientName(s), clientId(s), clientInfo(s), caption);
         return json(msg.toString(), Response.Status.OK);
     }
 

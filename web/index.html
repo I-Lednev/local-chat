@@ -483,6 +483,9 @@
   .ms-filter{border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:99px;
              padding:5px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
   .ms-filter.on{background:rgba(76,154,255,.18);border-color:#2f5175;color:#bfe0ff}
+  #msPreview{display:none;flex:0 0 auto;height:min(52vh,520px);align-items:center;justify-content:center;background:#080c11;border-bottom:1px solid var(--line);overflow:hidden}
+  #msPreview.on{display:flex}
+  #msPreview img{max-width:100%;max-height:100%;object-fit:contain;display:block}
   .ms-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;align-content:start}
   .ms-cell{position:relative;display:block;width:100%;height:0;padding-top:100%;background:#151d27;overflow:hidden;border:0;cursor:pointer}
   .ms-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b0f14;display:block}
@@ -1449,6 +1452,22 @@
     .pc-profrow span{color:var(--mute);font-size:13px}
     .pc-profrow b{font-size:13.5px;text-align:right;word-break:break-word}
   }
+  /* ---------- 5.27: без анимаций и без вылета за края ---------- */
+  *, *::before, *::after { transition: none !important; }
+  #chatScreen.anim.in, #chatScreen.anim.out, #chatScreen.anim,
+  .msg.flash .bubble,
+  .sheet, #msgMenu .sheet.msgmenu,
+  #settingsScreen:not([hidden]), #profileScreen:not([hidden]),
+  .homepage, #homeTrack, .drawer .panel,
+  .ms-cell img.ms-thumb { animation: none !important; }
+  #chatScreen.anim { position: relative !important; inset: auto !important; z-index: auto !important; }
+  #chatScreen, #feed { overflow-x: hidden; }
+  #feed, .msg, .msg .col, .bubble, .thumbwrap { min-width: 0; max-width: 100%; }
+  #chatHeader { max-width: 100%; overflow: hidden; }
+  .thumb, .thumbwrap .thumb { max-height: min(76vh, 1000px); width: auto; }
+  .bubble .caption { margin-top: 7px; padding: 0 2px; text-align: left; }
+  html.pc-web .thumbwrap { max-width: min(100%, 720px); }
+  html.pc-web .thumb { max-height: min(78vh, 1000px); }
 </style>
 </head>
 <body>
@@ -2173,7 +2192,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.26 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.27 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2281,6 +2300,7 @@
     <button type="button" class="ms-filter" data-msf="image">Фото</button>
     <button type="button" class="ms-filter" data-msf="video">Видео</button>
   </div>
+  <div id="msPreview"><img id="msPreviewImg" alt=""></div>
   <div class="ms-grid" id="msGrid"></div>
   <div class="ms-empty" id="msEmpty" hidden></div>
   <div class="ms-bottom">
@@ -5619,11 +5639,51 @@ function pendingBubble(file){
     done(){ revoke(); wrap.remove(); }
   };
 }
-function upload(file){
+/* временный пузырь для нативной отправки из галереи: локальное превью + спиннер */
+function pendingMediaBubble(m, caption){
+  if (!m) return null;
+  showEmpty(false);
+  const id = "upm" + (++upSeq);
+  const wrap = document.createElement("div");
+  wrap.className = "msg own"; wrap.id = id;
+  const col = document.createElement("div"); col.className = "col";
+  const b = document.createElement("div"); b.className = "bubble solo pending";
+  const isVid = !!(m.video || /^video\//.test(String(m.mime || "")));
+  const tw = document.createElement("div");
+  tw.className = "thumbwrap" + (isVid ? " vid" : "");
+  const img = document.createElement("img");
+  img.className = "thumb"; img.alt = "";
+  img.src = m.preview || m.thumb || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%230b0f14'/%3E%3C/svg%3E";
+  tw.appendChild(img);
+  if (isVid) {
+    const play = document.createElement("span");
+    play.className = "vplay"; play.textContent = "▶";
+    tw.appendChild(play);
+  }
+  const prog = document.createElement("div");
+  prog.className = "msize mprog";
+  prog.innerHTML = '<span class="sp"></span><span class="pt">Отправка…</span>';
+  tw.appendChild(prog);
+  b.appendChild(tw);
+  if (caption) {
+    const cap = document.createElement("div");
+    cap.className = "caption";
+    cap.textContent = caption;
+    b.appendChild(cap);
+  }
+  col.appendChild(b); wrap.appendChild(col);
+  addDay(now()); feed.appendChild(wrap); scrollBottom(true);
+  const item = { id: id, uri: m.uri, wrap: wrap };
+  nativePending.push(item);
+  return item;
+}
+function upload(file, caption){
   return new Promise((resolve, reject) => {
     const pb = pendingBubble(file);
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", reqBase() + "/api/upload?chat=" + encodeURIComponent(C.id) + "&name=" + encodeURIComponent(file.name));
+    let url = reqBase() + "/api/upload?chat=" + encodeURIComponent(C.id) + "&name=" + encodeURIComponent(file.name);
+    if (caption && String(caption).trim()) url += "&caption=" + encodeURIComponent(String(caption).trim());
+    xhr.open("PUT", url);
     const h = reqHeaders();
     Object.keys(h).forEach(k => xhr.setRequestHeader(k, h[k]));
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
@@ -5647,6 +5707,8 @@ let uploadQueue = Promise.resolve();
 /* облако: не больше 300 МБ на файл; локально/ПК лимита нет */
 const CLOUD_MAX_UPLOAD = 300 * 1024 * 1024;
 let nativeCaption = "";
+let nativeCaptionInline = false;
+let nativePending = [];
 let captionApplyPending = "";
 let captionApplyAfter = 0;
 async function editMessageSilent(m, text){
@@ -5682,10 +5744,10 @@ function queueUploads(files, caption){
         continue;
       }
       try {
-        const m = await upload(f);
+        const m = await upload(f, first ? caption : "");
         if (m && m.id != null && !S.seen.has(m.id)) {
           renderMessage(m);
-          if (first && caption) await editMessageSilent(m, caption);
+          if (first && caption && !String(m.text || "").trim()) await editMessageSilent(m, caption);
           if (m.ts) {
             const cc = findChatByKey(currentChatKey());
             if (cc) { cc.last = Math.max(cc.last || 0, Number(m.ts) || 0); cc.unread = 0; }
@@ -6305,7 +6367,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.26 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.27 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -6811,7 +6873,7 @@ function selectHomePage(tab, animate){
   else if (tab === "assist") renderHomeAssist();
 }
 
-/* открытие чата: слайд справа поверх списка */
+/* открытие чата: без анимации */
 let chatAnimSeq = 0;
 function showChatView(animate){
   const wasHome = isHomeTab(VIEW);
@@ -6821,37 +6883,17 @@ function showChatView(animate){
   document.body.classList.remove("home-transition");
   const cs = $("#chatScreen"), hv = $("#homeView");
   if (!cs) return;
-  const seq = ++chatAnimSeq;
-  const finish = () => {
-    if (seq !== chatAnimSeq) return;
-    cs.classList.remove("anim", "in", "out");
-    cs.style.transform = "";
-    cs.style.opacity = "";
-    if (VIEW === "chat") {
-      if (hv) hv.hidden = window.innerWidth < 900;
-      scrollBottom(true);
-    }
-  };
-  if (wasHome && animate !== false && !document.body.classList.contains("guest")){
-    if (hv) hv.hidden = false;
-    cs.hidden = false;
-    cs.classList.remove("anim", "out", "in");
-    cs.style.transform = "";
-    cs.style.opacity = "";
-    void cs.offsetWidth;
-    cs.classList.add("anim", "in");
-    cs.addEventListener("animationend", finish, { once: true });
-    setTimeout(finish, 320);
-  } else {
-    if (hv) hv.hidden = window.innerWidth < 900;
-    cs.hidden = false;
-    cs.classList.remove("anim", "in", "out");
-    finish();
-  }
+  chatAnimSeq++;
+  cs.classList.remove("anim", "in", "out");
+  cs.style.transform = "";
+  cs.style.opacity = "";
+  if (hv) hv.hidden = window.innerWidth < 900;
+  cs.hidden = false;
   $("#chatBtns").hidden = false;
   $("#notesBtns").hidden = true;
   $("#composer").hidden = false;
   if (NATIVE && !S.connected) showConnectPanel(); else hideConnectPanel();
+  scrollBottom(true);
   setTimeout(() => scrollBottom(true), 30);
   updateHeader();
   positionPhoneStatus();
@@ -6871,22 +6913,13 @@ function showHomeTab(tab, animate){
   const hv = $("#homeView"), cs = $("#chatScreen");
   if (hv) hv.hidden = false;
   if (wasChat && cs){
-    cs.hidden = false;
-    document.body.classList.add("home-transition");
-    selectHomePage(tab, false);
+    cs.hidden = true;
     cs.classList.remove("anim", "in", "out");
-    void cs.offsetWidth;
-    cs.classList.add("anim", "out");
-    setTimeout(() => {
-      if (VIEW === "chat") return;
-      cs.hidden = true;
-      cs.classList.remove("anim", "out");
-      document.body.classList.remove("home-transition");
-    }, 240);
-  } else {
-    if (cs) cs.hidden = true;
-    selectHomePage(tab, animate !== false);
+    document.body.classList.remove("home-transition");
+  } else if (cs) {
+    cs.hidden = true;
   }
+  selectHomePage(tab, false);
   $("#chatBtns").hidden = true;
   $("#notesBtns").hidden = true;
   updateHomeHead();
@@ -8310,7 +8343,7 @@ function openAttach(){
   $("#attachSheet").hidden = false;
 }
 /* ---------- своя сетка медиа (Android) ---------- */
-const MEDIA = { items: [], selected: new Set(), permission: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60 };
+const MEDIA = { items: [], selected: new Set(), permission: true, images: true, videos: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60 };
 /* черновик подписи на чат: не теряем текст, если закрыли/отменили/ошибка */
 function mediaDraftKey(){ return "lc.caption." + (C.id || "main"); }
 function mediaDraftGet(){ try { return LS.get(mediaDraftKey(), ""); } catch(e){ return ""; } }
@@ -8355,7 +8388,7 @@ function mediaLoadMore(){
   if (from >= all.length) return;
   MEDIA.shown = Math.min(all.length, from + 60);
   renderMediaSheet();
-  mediaThumbsStartRange(from, 60);
+  if (typeof Native.mediaThumbForUri !== "function") mediaThumbsStartRange(from, 60);
 }
 function renderMediaSheet(){
   const grid = $("#msGrid"), empty = $("#msEmpty"), title = $("#msTitle"), send = $("#msSend");
@@ -8375,6 +8408,21 @@ function renderMediaSheet(){
   if (empty) empty.hidden = true;
   if (title) title.textContent = MEDIA.selected.size ? ("Выбрано: " + MEDIA.selected.size) : "Выберите фото и видео";
   if (send) send.disabled = MEDIA.selected.size === 0;
+  const selItems = (MEDIA.items || []).filter(function(x){ return x && MEDIA.selected.has(x.uri); });
+  const one = selItems.length === 1 ? selItems[0] : null;
+  const pv = $("#msPreview"), pvImg = $("#msPreviewImg");
+  if (pv) pv.classList.toggle("on", !!one);
+  if (pvImg && one) {
+    pvImg.src = one.preview || one.thumb || "";
+    if (!one.preview && typeof Native.mediaThumbForUri === "function") {
+      try {
+        Native.mediaThumbForUri(JSON.stringify({
+          uri: one.uri, name: one.name, mime: one.mime, id: one.id, date: one.date,
+          video: !!(one.video || (one.mime && one.mime.indexOf("video/") === 0))
+        }), 1080);
+      } catch(e){}
+    }
+  }
   const cam = document.createElement("button");
   cam.type = "button";
   cam.className = "ms-cell ms-camcell";
@@ -8383,6 +8431,19 @@ function renderMediaSheet(){
   cam.addEventListener("click", captureFromMediaSheet);
   grid.appendChild(cam);
   const visible = mediaFiltered().slice(0, MEDIA.shown || 60);
+  if (MEDIA.filter === "video" && visible.length === 0) {
+    if (empty) {
+      empty.hidden = false;
+      if (!MEDIA.videos) {
+        empty.innerHTML = '<b>Нет доступа к видео</b><div>Разрешите доступ к видео: Настройки Android → Приложения → CleanLink → Разрешения → Фото и видео → Все.</div>' +
+          '<button class="btn pri" id="msPermVid" type="button">Разрешить доступ</button>';
+        const pvBtn = $("#msPermVid");
+        if (pvBtn) pvBtn.onclick = function(){ try { Native.requestMediaPermission(); } catch(e){} };
+      } else {
+        empty.innerHTML = '<b>Видео не найдено</b><div>В галерее нет видео или они старше загруженного списка.</div>';
+      }
+    }
+  }
   visible.forEach(function(m){
     const b = document.createElement("button");
     b.type = "button";
@@ -8411,6 +8472,14 @@ function renderMediaSheet(){
       renderMediaSheet();
     });
     grid.appendChild(b);
+    if (!m.thumb && typeof Native.mediaThumbForUri === "function") {
+      try {
+        Native.mediaThumbForUri(JSON.stringify({
+          uri: m.uri, name: m.name, mime: m.mime, id: m.id, date: m.date,
+          video: !!(m.video || (m.mime && m.mime.indexOf("video/") === 0))
+        }), 384);
+      } catch(e){}
+    }
   });
 }
 function mediaThumbsStartRange(offset, limit){
@@ -8432,7 +8501,7 @@ function loadMediaRecent(force){
   // не сканируем галерею при каждом открытии: список живёт 10 секунд
   if (!force && MEDIA.items.length && (now - (MEDIA.loadedAt || 0)) < 10000) {
     renderMediaSheet();
-    if (!MEDIA.thumbsDone) mediaThumbsStart();
+    if (!MEDIA.thumbsDone && typeof Native.mediaThumbForUri !== "function") mediaThumbsStart();
     return;
   }
   MEDIA.loading = true;
@@ -8441,6 +8510,8 @@ function loadMediaRecent(force){
     const raw = hasMeta ? Native.mediaRecentMeta(600) : Native.mediaRecent(60);
     const j = JSON.parse(raw || "{}");
     MEDIA.permission = !!j.permission;
+    MEDIA.videos = j.videos !== false;
+    MEDIA.images = j.images !== false;
     MEDIA.items = Array.isArray(j.media) ? j.media : [];
     MEDIA.metaMode = hasMeta;
     MEDIA.shown = 60;
@@ -8451,14 +8522,22 @@ function loadMediaRecent(force){
   } finally {
     MEDIA.loading = false;
     renderMediaSheet();
-    if (MEDIA.metaMode) mediaThumbsStart();
+    if (MEDIA.metaMode && typeof Native.mediaThumbForUri !== "function") mediaThumbsStart();
   }
 }
 /* Java отдаёт превью по одному — обновляем только нужную ячейку */
-window.onMediaThumb = function(uri, dataUrl){
+window.onMediaThumb = function(uri, dataUrl, size){
   if (!uri || !dataUrl) return;
   const it = MEDIA.items.find(function(x){ return x && x.uri === uri; });
-  if (it) it.thumb = dataUrl;
+  if (it) {
+    if (size && size > 600) it.preview = dataUrl;
+    else it.thumb = dataUrl;
+  }
+  if (size && size > 600) {
+    const pvImg = $("#msPreviewImg");
+    if (pvImg && MEDIA.selected.has(uri)) pvImg.src = dataUrl;
+    return;
+  }
   const grid = $("#msGrid");
   if (!grid) return;
   const cells = grid.querySelectorAll(".ms-cell[data-uri]");
@@ -8528,12 +8607,23 @@ function sendMediaSelection(){
   const { base, auth } = mediaBaseAuth();
   if (typeof Native.uploadMediaTo !== "function") { toast("Обновите приложение CleanLink", 3500); return; }
   nativeCaption = caption;
+  nativeCaptionInline = true;
+  nativePending = [];
+  uris.forEach(function(u, idx){
+    const it = (MEDIA.items || []).find(function(x){ return x && x.uri === u; });
+    if (it) pendingMediaBubble(it, idx === 0 ? caption : "");
+  });
   MEDIA.sent = true;
   try {
-    Native.uploadMediaTo(JSON.stringify(uris), C.id, S.id, S.name, base, auth);
+    Native.uploadMediaTo(JSON.stringify(uris), C.id, S.id, S.name, base, auth, caption);
     closeMediaSheet();
     toast("Отправляю…", 1600);
-  } catch(e){ toast("Не удалось отправить"); }
+  } catch(e){
+    nativePending.forEach(function(p){ try { p.wrap.remove(); } catch(err){} });
+    nativePending = [];
+    nativeCaption = ""; nativeCaptionInline = false;
+    toast("Не удалось отправить");
+  }
 }
 window.onMediaPermission = function(ok){
   MEDIA.permission = !!ok;
@@ -8639,20 +8729,28 @@ $("#atFiles").addEventListener("click", async () => {
 document.querySelectorAll("[data-aclose]").forEach(el => el.addEventListener("click", () => { $("#attachSheet").hidden = true; }));
 window.onNativeUploaded = function(ok){
   if (!ok) {
+    nativePending.forEach(function(p){ try { if (p && p.wrap) p.wrap.remove(); } catch(e){} });
+    nativePending = [];
     if (nativeCaption) {
       const inp0 = $("#input");
       if (inp0) { inp0.value = nativeCaption; try { autosize(); updateSend(); } catch(e){} }
       mediaDraftSet(nativeCaption);
       nativeCaption = "";
     }
+    nativeCaptionInline = false;
     toast("Не удалось отправить");
     return;
   }
-  if (nativeCaption) {
+  if (nativePending.length) {
+    const p = nativePending.shift();
+    try { if (p && p.wrap) p.wrap.remove(); } catch(e){}
+  }
+  if (nativeCaption && !nativeCaptionInline) {
     captionApplyPending = nativeCaption;
     captionApplyAfter = Date.now();
-    nativeCaption = "";
   }
+  nativeCaption = "";
+  nativeCaptionInline = false;
   mediaDraftClear();
   toast("Отправлено");
   pollNow();

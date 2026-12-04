@@ -720,7 +720,7 @@ public class ChatStore {
     }
 
     public JSONObject addFile(String chat, String name, long size, String mime, String stored,
-                              String from, String fromId, String fromInfo) {
+                              String from, String fromId, String fromInfo, String caption) {
         JSONObject m = new JSONObject();
         try {
             m.put("kind", "file");
@@ -728,6 +728,9 @@ public class ChatStore {
             m.put("from", trim(from, 40));
             m.put("fromId", trim(fromId, 40));
             m.put("fromInfo", trim(fromInfo, 60));
+            if (caption != null && caption.trim().length() > 0) {
+                m.put("text", trim(caption, 4000));
+            }
             JSONObject f = new JSONObject();
             f.put("name", trim(name, 180));
             f.put("size", size);
@@ -752,7 +755,7 @@ public class ChatStore {
      * content:// URI. Отдаётся клиентам тем же /files/<id>.
      */
     public JSONObject addLinkedFile(String chat, String name, long size, String mime, String uri,
-                                    String from, String fromId, String fromInfo) {
+                                    String from, String fromId, String fromInfo, String caption) {
         JSONObject m = new JSONObject();
         try {
             m.put("kind", "file");
@@ -760,6 +763,9 @@ public class ChatStore {
             m.put("from", trim(from, 40));
             m.put("fromId", trim(fromId, 40));
             m.put("fromInfo", trim(fromInfo, 60));
+            if (caption != null && caption.trim().length() > 0) {
+                m.put("text", trim(caption, 4000));
+            }
             JSONObject f = new JSONObject();
             f.put("name", trim(name, 180));
             f.put("size", size);

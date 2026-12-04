@@ -1230,7 +1230,7 @@ public class MainActivity extends Activity implements ServerHost {
     /** deleteSource — удалить исходный camera-файл после успешной загрузки. */
     void uploadUri(final Uri uri, final String chat, final String devId, final String devName,
                    final boolean deleteSource) {
-        uploadUri(uri, chat, devId, devName, deleteSource, "", "");
+        uploadUri(uri, chat, devId, devName, deleteSource, "", "", "");
     }
 
     /**
@@ -1239,7 +1239,8 @@ public class MainActivity extends Activity implements ServerHost {
      * Authorization: Bearer authToken. В облаке ссылки на оригинал не используем.
      */
     void uploadUri(final Uri uri, final String chat, final String devId, final String devName,
-                   final boolean deleteSource, final String baseUrl, final String authToken) {
+                   final boolean deleteSource, final String baseUrl, final String authToken,
+                   final String caption) {
         new Thread(new Runnable() {
             public void run() {
                 boolean ok = false;
@@ -1270,6 +1271,9 @@ public class MainActivity extends Activity implements ServerHost {
                                 + "/api/upload?chat="
                                 + java.net.URLEncoder.encode(chat == null ? "main" : chat, "UTF-8")
                                 + "&name=" + java.net.URLEncoder.encode(name, "UTF-8");
+                    }
+                    if (caption != null && caption.trim().length() > 0) {
+                        url += "&caption=" + java.net.URLEncoder.encode(caption, "UTF-8");
                     }
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(15000);
@@ -1331,6 +1335,8 @@ public class MainActivity extends Activity implements ServerHost {
         try {
             boolean permitted = hasMediaPermission();
             root.put("permission", permitted);
+            root.put("images", canReadImages());
+            root.put("videos", canReadVideos());
             if (permitted) {
                 List<MediaItem> items = recentMediaItems(limit);
                 for (int i = 0; i < items.size(); i++) {
@@ -1394,8 +1400,8 @@ public class MainActivity extends Activity implements ServerHost {
                 return a.date > b.date ? -1 : 1;
             }
         });
-        if (items.size() > limit) {
-            return new ArrayList<MediaItem>(items.subList(0, limit));
+        if (items.size() > limit * 2) {
+            return new ArrayList<MediaItem>(items.subList(0, limit * 2));
         }
         return items;
     }
@@ -1457,6 +1463,37 @@ public class MainActivity extends Activity implements ServerHost {
                     }
                 }
             });
+        }
+    }
+
+    /** Превью конкретного элемента по URI: для фильтров и крупного просмотра. */
+    void startMediaThumbForItem(String json, int size) {
+        try {
+            JSONObject o = new JSONObject(json == null ? "{}" : json);
+            final MediaItem it = new MediaItem();
+            it.uri = o.optString("uri", "");
+            it.name = o.optString("name", "");
+            it.mime = o.optString("mime", "");
+            it.id = o.optLong("id", 0);
+            it.date = o.optLong("date", 0);
+            it.video = o.optBoolean("video", false)
+                    || (it.mime != null && it.mime.startsWith("video/"));
+            if (it.uri == null || it.uri.length() == 0) return;
+            final int sz = size > 0 ? size : MEDIA_THUMB_SIZE;
+            mediaThumbPool.execute(new Runnable() {
+                public void run() {
+                    String data = "";
+                    try { data = mediaThumbFor(it, sz); }
+                    catch (Throwable t) { Log.w(TAG, "mediaThumbUri: " + t); }
+                    if (data != null && !data.isEmpty()) {
+                        callJs("window.onMediaThumb&&window.onMediaThumb("
+                                + JSONObject.quote(it.uri) + ","
+                                + JSONObject.quote(data) + "," + sz + ")");
+                    }
+                }
+            });
+        } catch (Exception e) {
+            Log.w(TAG, "mediaThumbJson: " + e);
         }
     }
 
@@ -1802,7 +1839,7 @@ public class MainActivity extends Activity implements ServerHost {
      * иначе облако. pickBase не трогаем: параметры передаются явно.
      */
     void uploadMediaTo(String urisJson, String chat, String devId, String devName,
-                       String baseUrl, String authToken) {
+                       String baseUrl, String authToken, String caption) {
         java.util.List<Uri> uris = new java.util.ArrayList<Uri>();
         try {
             JSONArray arr = new JSONArray(urisJson == null || urisJson.trim().length() == 0
@@ -1817,12 +1854,13 @@ public class MainActivity extends Activity implements ServerHost {
             Log.w(TAG, "uploadMediaTo: " + e);
         }
         String cid = chat == null || chat.length() == 0 ? "main" : chat;
-        for (Uri u : uris) uploadUriTo(u, cid, devId, devName, baseUrl, authToken);
+        for (Uri u : uris) uploadUriTo(u, cid, devId, devName, baseUrl, authToken, caption);
     }
 
     /** Один файл: облако — всегда байты, локально — ссылка или копия. */
     void uploadUriTo(final Uri uri, final String chat, final String devId,
-                     final String devName, final String baseUrl, final String authToken) {
+                     final String devName, final String baseUrl, final String authToken,
+                     final String caption) {
         if (uri == null) {
             callJs("window.onNativeUploaded(false)");
             return;
@@ -1830,9 +1868,9 @@ public class MainActivity extends Activity implements ServerHost {
         String base = baseUrl == null ? "" : baseUrl.trim();
         boolean cloud = base.length() > 0;
         if (!cloud && linkOriginals()) {
-            linkUri(uri, chat, devId, devName);
+            linkUri(uri, chat, devId, devName, caption);
         } else {
-            uploadUri(uri, chat, devId, devName, false, base, authToken);
+            uploadUri(uri, chat, devId, devName, false, base, authToken, caption);
         }
     }
 
@@ -1841,7 +1879,8 @@ public class MainActivity extends Activity implements ServerHost {
      * остаётся content:// URI. Если провайдер не даёт persistable-доступ —
      * откатываемся на обычную копию, чтобы не потерять отправку.
      */
-    void linkUri(final Uri uri, final String chat, final String devId, final String devName) {
+    void linkUri(final Uri uri, final String chat, final String devId, final String devName,
+                 final String caption) {
         if (uri == null) {
             callJs("window.onNativeUploaded(false)");
             return;
@@ -1855,7 +1894,7 @@ public class MainActivity extends Activity implements ServerHost {
                                 uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     } catch (SecurityException se) {
                         Log.w(TAG, "persistable: " + se.getMessage());
-                        uploadUri(uri, chat, devId, devName, false);
+                        uploadUri(uri, chat, devId, devName, false, "", "", caption);
                         return;
                     }
                     String name = displayName(uri, "file");
@@ -1863,7 +1902,7 @@ public class MainActivity extends Activity implements ServerHost {
                     if (mime == null || mime.length() == 0) mime = mimeByName(name);
                     long size = fileSize(uri);
                     AppCtx.chat().addLinkedFile(chat, name, size, mime, uri.toString(),
-                            devName, devId, "Android " + Build.VERSION.RELEASE);
+                            devName, devId, "Android " + Build.VERSION.RELEASE, caption);
                     ok = true;
                 } catch (Exception e) {
                     Log.w(TAG, "link: " + e);
@@ -1908,7 +1947,7 @@ public class MainActivity extends Activity implements ServerHost {
         if (requestCode == REQ_CAMERA) {
             if (resultCode == RESULT_OK && cameraUri != null) {
                 // камера всегда копируется в files/, исходник удаляем после успеха
-                uploadUri(cameraUri, pickChat, pickDevId, pickDevName, true, pickBase, pickAuth);
+                uploadUri(cameraUri, pickChat, pickDevId, pickDevName, true, pickBase, pickAuth, "");
             }
             pickBase = "";
             pickAuth = "";
@@ -1931,8 +1970,8 @@ public class MainActivity extends Activity implements ServerHost {
             // в облаке всегда копируем байты; ссылка на оригинал — только локально
             boolean link = !cloud && linkOriginals();
             for (Uri u : uris) {
-                if (cloud) uploadUri(u, pickChat, pickDevId, pickDevName, false, base, auth);
-                else if (link) linkUri(u, pickChat, pickDevId, pickDevName);
+                if (cloud) uploadUri(u, pickChat, pickDevId, pickDevName, false, base, auth, "");
+                else if (link) linkUri(u, pickChat, pickDevId, pickDevName, "");
                 else uploadUri(u, pickChat, pickDevId, pickDevName, false);
             }
             pickBase = "";
@@ -2202,6 +2241,12 @@ public class MainActivity extends Activity implements ServerHost {
             MainActivity.this.startMediaThumbs(offset, limit);
         }
 
+        /** Превью конкретного элемента: JSON {uri,name,mime,id,date,video}, size. */
+        @JavascriptInterface
+        public void mediaThumbForUri(String json, int size) {
+            MainActivity.this.startMediaThumbForItem(json, size);
+        }
+
         /** Запросить доступ к медиа; ответ — window.onMediaPermission(true|false). */
         @JavascriptInterface
         public void requestMediaPermission() {
@@ -2211,8 +2256,8 @@ public class MainActivity extends Activity implements ServerHost {
         /** Загрузить выбранные media URI: пустой baseUrl — локально, иначе облако. */
         @JavascriptInterface
         public void uploadMediaTo(String urisJson, String chat, String devId, String devName,
-                                  String baseUrl, String authToken) {
-            MainActivity.this.uploadMediaTo(urisJson, chat, devId, devName, baseUrl, authToken);
+                                  String baseUrl, String authToken, String caption) {
+            MainActivity.this.uploadMediaTo(urisJson, chat, devId, devName, baseUrl, authToken, caption);
         }
 
         /** Хранить ссылки на оригиналы (true) или копировать файлы в files/. */

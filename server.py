@@ -2194,6 +2194,12 @@ class Handler(BaseHTTPRequestHandler):
             pass
         name = os.path.basename(name.replace("\\", "/")).strip() or "file"
         name = name[:180]
+        caption = (qs.get("caption") or [""])[0]
+        try:
+            caption = unquote(caption)
+        except Exception:  # noqa: BLE001
+            pass
+        caption = str(caption or "")[:MAX_TEXT]
         raw_limit_mb = int(CFG.get("max_upload_mb", 4096))
         cloud = bool(CFG.get("auth"))
         # в облаке жёсткий потолок 300 МБ; локальный сервер не ограничиваем им
@@ -2251,6 +2257,7 @@ class Handler(BaseHTTPRequestHandler):
                 "from": self._client_name(),
                 "fromId": self._client_id(),
                 "fromInfo": self._from_info(),
+                "text": caption,
                 "file": {
                     "name": name,
                     "size": length,
