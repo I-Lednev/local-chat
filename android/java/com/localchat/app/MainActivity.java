@@ -141,8 +141,18 @@ public class MainActivity extends Activity implements ServerHost {
         });
 
         try {
-            getWindow().setStatusBarColor(0xFF0B0F14);
-            getWindow().setNavigationBarColor(0xFF0D131A);
+            // edge-to-edge: фон страницы заполняет статус-бар и низ
+            android.view.Window w = getWindow();
+            w.setStatusBarColor(0x00000000);
+            w.setNavigationBarColor(0x00000000);
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+            } else {
+                w.getDecorView().setSystemUiVisibility(
+                        android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            }
         } catch (Throwable ignored) {
         }
 
