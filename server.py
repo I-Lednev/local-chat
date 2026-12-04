@@ -710,6 +710,7 @@ class Store:
         self.messages = []
         self.seq = 0
         self.epoch = 1
+        self.deleted = []
         os.makedirs(FILES_DIR, exist_ok=True)
         self._load()
         if not self.chats and not (CFG and CFG.get("auth")):
@@ -1020,8 +1021,17 @@ class Store:
                     self.messages.remove(m)
                     break
             if found:
+                try:
+                    self.deleted.append(int(found.get("id", 0)))
+                    self.deleted = self.deleted[-500:]
+                except Exception:
+                    pass
                 self._save_locked()
             return found
+
+    def deleted_ids(self, limit=500):
+        with self.cond:
+            return list(self.deleted[-limit:])
 
     def clear(self, chat=None):
         with self.cond:
@@ -1031,6 +1041,11 @@ class Store:
             else:
                 old = list(self.messages)
                 self.messages = []
+            try:
+                self.deleted.extend(int(m.get("id", 0)) for m in old)
+                self.deleted = self.deleted[-500:]
+            except Exception:
+                pass
             self.epoch += 1
             self._save_locked()
             self.cond.notify_all()
@@ -1613,7 +1628,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._err(404, "нет такого чата")
             epoch, msgs = STORE.poll(since, epoch, wait, chat, owner)
             last = max([int(m.get("id", 0)) for m in msgs], default=since)
-            return self._json({"epoch": epoch, "last": last, "messages": msgs})
+            return self._json({"epoch": epoch, "last": last, "messages": msgs,
+                               "deleted": STORE.deleted_ids()})
 
         if path == "/api/state":
             if not self._pin_ok():

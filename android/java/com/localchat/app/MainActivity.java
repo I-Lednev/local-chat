@@ -1315,7 +1315,7 @@ public class MainActivity extends Activity implements ServerHost {
     /** Быстрый список последних фото/видео без превью — сетка открывается сразу. */
     String mediaRecentMetaJson(int limit) {
         if (limit < 1) limit = 1;
-        if (limit > 120) limit = 120;
+        if (limit > 600) limit = 600;
         JSONObject root = new JSONObject();
         JSONArray media = new JSONArray();
         try {
@@ -1392,18 +1392,29 @@ public class MainActivity extends Activity implements ServerHost {
 
     /** Фоново генерирует превью и отдаёт их в JS по одному (window.onMediaThumb). */
     void startMediaThumbs(int limit) {
+        startMediaThumbs(0, limit);
+    }
+
+    /** Превью для страницы сетки: offset..offset+limit. */
+    void startMediaThumbs(int offset, int limit) {
         if (limit < 1) limit = 1;
-        if (limit > 120) limit = 120;
+        if (offset < 0) offset = 0;
         final List<MediaItem> items;
         try {
-            items = recentMediaItems(limit);
+            List<MediaItem> all = recentMediaItems(600);
+            int from = Math.min(offset, all.size());
+            int to = Math.min(all.size(), from + limit);
+            items = new ArrayList<MediaItem>(all.subList(from, to));
         } catch (Throwable t) {
             Log.w(TAG, "mediaThumbs: " + t);
             callJs("window.onMediaThumbsDone&&window.onMediaThumbsDone()");
             return;
         }
         final int gen;
-        synchronized (mediaThumbLock) { gen = ++mediaThumbGen; }
+        synchronized (mediaThumbLock) {
+            // новая страница не отменяет уже идущую; сброс — только с offset 0
+            gen = offset == 0 ? ++mediaThumbGen : mediaThumbGen;
+        }
         if (items.isEmpty()) {
             callJs("window.onMediaThumbsDone&&window.onMediaThumbsDone()");
             return;
@@ -2173,6 +2184,12 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public void mediaThumbsStart(int limit) {
             MainActivity.this.startMediaThumbs(limit);
+        }
+
+        /** Превью для следующей страницы сетки: offset, limit. */
+        @JavascriptInterface
+        public void mediaThumbsStartRange(int offset, int limit) {
+            MainActivity.this.startMediaThumbs(offset, limit);
         }
 
         /** Запросить доступ к медиа; ответ — window.onMediaPermission(true|false). */

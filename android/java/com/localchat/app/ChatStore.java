@@ -39,6 +39,8 @@ public class ChatStore {
     /** Прочитанное по ключу чата и закрепления; state.json рядом с messages.json. */
     private final JSONObject lastRead = new JSONObject();
     private final LinkedHashSet<String> pins = new LinkedHashSet<String>();
+    /** id удалённых сообщений — чтобы клиенты убирали их без перезапуска. */
+    private final LinkedHashSet<Integer> deletedIds = new LinkedHashSet<Integer>();
     private int seq = 0;
     private int epoch = 1;
 
@@ -638,7 +640,9 @@ public class ChatStore {
             List<JSONObject> removed = new ArrayList<JSONObject>();
             for (int i = list.size() - 1; i >= 0; i--) {
                 if (id.equals(list.get(i).optString("chat"))) {
-                    removed.add(list.remove(i));
+                    JSONObject mm = list.remove(i);
+                    try { deletedIds.add(mm.optInt("id", 0)); } catch (Exception ignored) {}
+                    removed.add(mm);
                 }
             }
             if (chats.isEmpty()) chats.add(makeChat("main", "Общий чат"));
@@ -809,6 +813,7 @@ public class ChatStore {
                 }
                 r.put("last", last);
                 r.put("messages", arr);
+                r.put("deleted", new JSONArray(new ArrayList<Integer>(deletedIds)));
             } catch (Exception ignored) {
             }
             return r;
@@ -829,6 +834,11 @@ public class ChatStore {
             for (int i = 0; i < list.size(); i++) {
                 if (list.get(i).optInt("id", 0) == id) {
                     list.remove(i);
+                    deletedIds.add(id);
+                    if (deletedIds.size() > 500) {
+                        Iterator<Integer> it = deletedIds.iterator();
+                        if (it.hasNext()) { it.next(); it.remove(); }
+                    }
                     writeLocked();
                     return true;
                 }
@@ -842,9 +852,15 @@ public class ChatStore {
         synchronized (lock) {
             if (chat != null && chat.length() > 0) {
                 for (int i = list.size() - 1; i >= 0; i--) {
-                    if (chat.equals(list.get(i).optString("chat"))) list.remove(i);
+                    if (chat.equals(list.get(i).optString("chat"))) {
+                        JSONObject mm = list.remove(i);
+                        try { deletedIds.add(mm.optInt("id", 0)); } catch (Exception ignored) {}
+                    }
                 }
             } else {
+                for (JSONObject mm : list) {
+                    try { deletedIds.add(mm.optInt("id", 0)); } catch (Exception ignored) {}
+                }
                 list.clear();
             }
             epoch += 1;

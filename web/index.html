@@ -269,6 +269,9 @@
   .mdl svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .mdl.mfull{right:auto;left:8px}
   .thumbwrap.vid .mdl{bottom:44px}
+  .vplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:50px;height:50px;
+         border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;
+         font-size:20px;pointer-events:none;z-index:2}
 
   /* инфо-панель в полноэкранном просмотре фото */
   #imgInfoPanel{position:absolute;left:0;right:0;bottom:0;z-index:3;background:var(--panel);color:var(--txt);
@@ -476,6 +479,10 @@
   .ms-cam,.ms-close{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#151d27;color:var(--txt);display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
   .ms-cam svg,.ms-close svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .ms-close{font-size:24px;line-height:1}
+  .ms-filters{display:flex;gap:6px;padding:6px 8px;flex:0 0 auto}
+  .ms-filter{border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:99px;
+             padding:5px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+  .ms-filter.on{background:rgba(76,154,255,.18);border-color:#2f5175;color:#bfe0ff}
   .ms-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;align-content:start}
   .ms-cell{position:relative;display:block;width:100%;height:0;padding-top:100%;background:#151d27;overflow:hidden;border:0;cursor:pointer}
   .ms-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b0f14;display:block}
@@ -503,6 +510,24 @@
   html.tv .ms-grid{grid-template-columns:repeat(5,1fr)}
   @media (min-width:900px){ .ms-grid{grid-template-columns:repeat(5,1fr)} }
   .msgmenu{max-width:420px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  /* контекстное меню сообщения — плавающий полупрозрачный пузырь */
+  #msgMenu.sheet-wrap{align-items:flex-end}
+  #msgMenu .sheet.msgmenu{
+    width:min(92vw,340px);max-width:340px;max-height:none;overflow:visible;
+    margin:0 0 calc(88px + env(safe-area-inset-bottom));
+    padding:8px;border-radius:20px;border:1px solid rgba(255,255,255,.08);
+    background:rgba(15,22,32,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    box-shadow:0 18px 50px rgba(0,0,0,.55);animation:mmUp .18s ease-out
+  }
+  #msgMenu .sheet.msgmenu:after{
+    content:"";position:absolute;left:50%;bottom:-8px;margin-left:-8px;width:16px;height:16px;
+    background:rgba(15,22,32,.72);border-right:1px solid rgba(255,255,255,.08);
+    border-bottom:1px solid rgba(255,255,255,.08);transform:rotate(45deg)
+  }
+  @keyframes mmUp{from{transform:translateY(12px);opacity:.5}to{transform:none;opacity:1}}
+  #msgMenu .sheet.msgmenu h3{margin:0 0 6px;font-size:14px;color:var(--mute)}
+  #msgMenu .mmi{background:transparent;border-radius:12px}
+  #msgMenu .mmi:hover{background:rgba(76,154,255,.10)}
   .mmi{
     display:flex;align-items:center;gap:11px;width:100%;padding:13px 10px;
     border:0;border-radius:11px;background:none;color:var(--txt);font:inherit;
@@ -1239,6 +1264,14 @@
   html.tv header#chatHeader, html.tv .homehead, html.tv .sethead{padding-right:60px}
   html.tv #editor .ebar:not(.bottom){padding-right:60px}
   html.tv .ps-badge{min-width:18px;height:18px;line-height:18px;font-size:11.5px}
+  /* ПК/веб: чат слева 30%, открытый чат справа */
+  @media (min-width:900px){
+    body.in-chat #app{flex-direction:row}
+    body.in-chat #homeView{width:30%;min-width:300px;max-width:460px;flex:0 0 auto;
+                           display:flex;flex-direction:column;border-right:1px solid var(--line)}
+    body.in-chat #chatScreen{flex:1 1 auto;min-width:0}
+    body.in-chat #tabBar{left:15%;width:calc(30% - 24px);min-width:280px;max-width:440px}
+  }
 </style>
 </head>
 <body>
@@ -1927,7 +1960,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.22 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.23 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2029,6 +2062,11 @@
     </button>
     <div class="ms-title" id="msTitle">Выберите фото и видео</div>
     <button class="ms-close" id="msClose" type="button" aria-label="Закрыть">×</button>
+  </div>
+  <div class="ms-filters" id="msFilters">
+    <button type="button" class="ms-filter on" data-msf="all">Все</button>
+    <button type="button" class="ms-filter" data-msf="image">Фото</button>
+    <button type="button" class="ms-filter" data-msf="video">Видео</button>
   </div>
   <div class="ms-grid" id="msGrid"></div>
   <div class="ms-empty" id="msEmpty" hidden></div>
@@ -4350,6 +4388,36 @@ $("#ocBarStop").addEventListener("click", async (ev) => {
   if (sent) pollNow();
 });
 
+/* кадр-постер для видео: без чёрного inline-видео в ленте */
+const videoPosterCache = new Map();
+function getVideoPoster(url){
+  if (videoPosterCache.has(url)) return Promise.resolve(videoPosterCache.get(url));
+  return new Promise(function(resolve){
+    let done = false;
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    function finish(){
+      if (done) return;
+      done = true;
+      try {
+        const c = document.createElement("canvas");
+        const w = v.videoWidth || 320, h = v.videoHeight || 180;
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(v, 0, 0, w, h);
+        const d = c.toDataURL("image/jpeg", 0.8);
+        if (d && d.length > 100) { videoPosterCache.set(url, d); resolve(d); return; }
+      } catch(e) {}
+      resolve("");
+      try { v.removeAttribute("src"); v.load(); } catch(e){}
+    }
+    v.addEventListener("loadeddata", function(){
+      try { v.currentTime = Math.min(0.1, (v.duration || 1) / 2); } catch(e){ finish(); }
+    });
+    v.addEventListener("seeked", finish);
+    v.addEventListener("error", function(){ resolve(""); });
+    setTimeout(function(){ if (!done) finish(); }, 4000);
+  });
+}
 function renderMessage(m){
   if (S.seen.has(m.id)) return null;
   S.seen.add(m.id);
@@ -4419,10 +4487,19 @@ function renderMessage(m){
       tw.className = "thumbwrap" + (isVid ? " vid" : "");
       let media;
       if (isVid) {
-        media = document.createElement("video");
-        media.className = "thumb"; media.controls = true; media.preload = "metadata";
-        media.playsInline = true;
-        media.src = viewUrl;
+        media = document.createElement("img");
+        media.className = "thumb"; media.alt = "";
+        media.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%230b0f14'/%3E%3C/svg%3E";
+        getVideoPoster(viewUrl).then(function(src){ if (src && media.isConnected) media.src = src; });
+        media.addEventListener("click", function(){
+          openVideo(viewUrl, dlUrl, f.name || "video", {
+            name: f.name || "video", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || ""
+          });
+        });
+        const play = document.createElement("span");
+        play.className = "vplay";
+        play.textContent = "▶";
+        tw.appendChild(play);
       } else {
         media = document.createElement("img");
         media.className = "thumb"; media.loading = "lazy"; media.alt = "";
@@ -4432,21 +4509,6 @@ function renderMessage(m){
         }));
       }
       tw.appendChild(media);
-      if (isVid) {
-        const full = document.createElement("button");
-        full.type = "button";
-        full.className = "mdl mfull";
-        full.title = "Открыть видео";
-        full.setAttribute("aria-label", "Открыть видео");
-        full.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><path d="M15 4h5v5"/><path d="M9 20H4v-5"/></svg>';
-        full.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          openVideo(viewUrl, dlUrl, f.name || "video", {
-            name: f.name || "video", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || ""
-          });
-        });
-        tw.appendChild(full);
-      }
       const size = document.createElement("div");
       size.className = "msize";
       size.textContent = fmtSize(f.size);
@@ -5478,6 +5540,17 @@ async function poll(){
     setOffline(false);
     S.fails = 0;
     if (!S.connected) { S.connected = true; hideConnectPanel(); }
+    // удалённые сообщения убираем сразу, без перезапуска
+    if (Array.isArray(r.deleted) && r.deleted.length) {
+      const del = new Set(r.deleted.map(Number));
+      S.msgs = (S.msgs || []).filter(function(m){ return !del.has(Number(m && m.id)); });
+      del.forEach(function(id){
+        try { S.seen.delete(id); } catch(e){}
+        const n = document.getElementById("m" + id);
+        if (n) n.remove();
+      });
+      saveHist();
+    }
     if (r.epoch !== S.epoch) {
       if (SEL.on) selExit();
       S.epoch = r.epoch; S.last = 0; S.seen.clear(); S.lastDay = ""; S.lastAuthor = "";
@@ -5981,7 +6054,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.22 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.23 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
@@ -6442,7 +6515,7 @@ function showChatView(animate){
     cs.style.transform = "";
     cs.style.opacity = "";
     if (VIEW === "chat") {
-      if (hv) hv.hidden = true;
+      if (hv) hv.hidden = window.innerWidth < 900;
       scrollBottom(true);
     }
   };
@@ -6457,7 +6530,7 @@ function showChatView(animate){
     cs.addEventListener("animationend", finish, { once: true });
     setTimeout(finish, 320);
   } else {
-    if (hv) hv.hidden = true;
+    if (hv) hv.hidden = window.innerWidth < 900;
     cs.hidden = false;
     cs.classList.remove("anim", "in", "out");
     finish();
@@ -7923,7 +7996,7 @@ function openAttach(){
   $("#attachSheet").hidden = false;
 }
 /* ---------- своя сетка медиа (Android) ---------- */
-const MEDIA = { items: [], selected: new Set(), permission: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0 };
+const MEDIA = { items: [], selected: new Set(), permission: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60 };
 /* черновик подписи на чат: не теряем текст, если закрыли/отменили/ошибка */
 function mediaDraftKey(){ return "lc.caption." + (C.id || "main"); }
 function mediaDraftGet(){ try { return LS.get(mediaDraftKey(), ""); } catch(e){ return ""; } }
@@ -7953,6 +8026,23 @@ function closeMediaSheet(restoreText){
   MEDIA.originalText = "";
   MEDIA.sent = false;
 }
+function mediaFiltered(){
+  const f = MEDIA.filter || "all";
+  return (MEDIA.items || []).filter(function(m){
+    const isV = !!(m && ((String(m.mime || "").indexOf("video/") === 0) || m.video));
+    if (f === "video") return isV;
+    if (f === "image") return !isV;
+    return true;
+  });
+}
+function mediaLoadMore(){
+  const all = mediaFiltered();
+  const from = MEDIA.shown || 60;
+  if (from >= all.length) return;
+  MEDIA.shown = Math.min(all.length, from + 60);
+  renderMediaSheet();
+  mediaThumbsStartRange(from, 60);
+}
 function renderMediaSheet(){
   const grid = $("#msGrid"), empty = $("#msEmpty"), title = $("#msTitle"), send = $("#msSend");
   if (!grid) return;
@@ -7978,7 +8068,8 @@ function renderMediaSheet(){
   cam.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>';
   cam.addEventListener("click", captureFromMediaSheet);
   grid.appendChild(cam);
-  MEDIA.items.forEach(function(m){
+  const visible = mediaFiltered().slice(0, MEDIA.shown || 60);
+  visible.forEach(function(m){
     const b = document.createElement("button");
     b.type = "button";
     b.className = "ms-cell" + (MEDIA.selected.has(m.uri) ? " sel" : "");
@@ -8008,11 +8099,15 @@ function renderMediaSheet(){
     grid.appendChild(b);
   });
 }
-function mediaThumbsStart(){
+function mediaThumbsStartRange(offset, limit){
+  if (typeof Native.mediaThumbsStartRange === "function") {
+    try { Native.mediaThumbsStartRange(offset, limit); return; } catch(e){}
+  }
   if (typeof Native.mediaThumbsStart === "function") {
-    try { Native.mediaThumbsStart(60); } catch(e){}
+    try { Native.mediaThumbsStart(offset + limit); } catch(e){}
   }
 }
+function mediaThumbsStart(){ mediaThumbsStartRange(0, 60); }
 function loadMediaRecent(force){
   if (!window.Native) { MEDIA.permission = false; renderMediaSheet(); return; }
   const hasMeta = typeof Native.mediaRecentMeta === "function";
@@ -8029,11 +8124,12 @@ function loadMediaRecent(force){
   MEDIA.loading = true;
   MEDIA.thumbsDone = false;
   try {
-    const raw = hasMeta ? Native.mediaRecentMeta(60) : Native.mediaRecent(60);
+    const raw = hasMeta ? Native.mediaRecentMeta(600) : Native.mediaRecent(60);
     const j = JSON.parse(raw || "{}");
     MEDIA.permission = !!j.permission;
     MEDIA.items = Array.isArray(j.media) ? j.media : [];
     MEDIA.metaMode = hasMeta;
+    MEDIA.shown = 60;
     MEDIA.loadedAt = Date.now();
   } catch(e) {
     MEDIA.permission = false;
@@ -8144,6 +8240,22 @@ if (msCaptionEl) msCaptionEl.addEventListener("input", function(){
   this.style.height = "44px";
   this.style.height = Math.min(110, this.scrollHeight) + "px";
   mediaDraftSet(this.value);
+});
+/* бесконечная сетка: 60 + 60 при прокрутке */
+const msGridEl = $("#msGrid");
+if (msGridEl) msGridEl.addEventListener("scroll", function(){
+  if (this.scrollTop + this.clientHeight > this.scrollHeight - 120) mediaLoadMore();
+});
+document.querySelectorAll("#msFilters .ms-filter").forEach(function(b){
+  b.addEventListener("click", function(){
+    MEDIA.filter = b.getAttribute("data-msf") || "all";
+    MEDIA.shown = 60;
+    document.querySelectorAll("#msFilters .ms-filter").forEach(function(x){
+      x.classList.toggle("on", x === b);
+    });
+    renderMediaSheet();
+    mediaThumbsStartRange(0, 60);
+  });
 });
 /* Облачный чат: фото выбираем через системный chooser и грузим из JS,
    иначе Native.pickGallery/pickCamera всегда отправляют на локальный сервер
