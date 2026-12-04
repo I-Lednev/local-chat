@@ -483,9 +483,19 @@
   .ms-filter{border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:99px;
              padding:5px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
   .ms-filter.on{background:rgba(76,154,255,.18);border-color:#2f5175;color:#bfe0ff}
-  #msPreview{display:none;flex:0 0 auto;height:min(52vh,520px);align-items:center;justify-content:center;background:#080c11;border-bottom:1px solid var(--line);overflow:hidden}
+  #msPreview{display:none;flex:0 0 auto;height:min(52vh,520px);align-items:center;justify-content:center;background:#080c11;border-bottom:1px solid var(--line);overflow:hidden;position:relative}
   #msPreview.on{display:flex}
   #msPreview img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+  #mediaSheet.preview{height:min(88dvh,820px);max-height:88dvh;min-height:320px}
+  #mediaSheet.preview #msGrid{display:none}
+  #mediaSheet.preview #msPreview{display:flex;flex:1 1 auto;min-height:0;height:auto}
+  #msPreviewBack{position:absolute;left:10px;top:10px;width:38px;height:38px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.45);color:#fff;
+    font-size:26px;line-height:1;display:grid;place-items:center;cursor:pointer;z-index:2}
+  .ms-video-hint{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:10px;
+    padding:22px 16px;text-align:center;color:var(--mute);font-size:13.5px;line-height:1.45}
+  .ms-video-hint b{color:var(--txt);font-size:16px}
+  .ms-video-hint .btn{max-width:260px}
   .ms-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px;align-content:start}
   .ms-cell{position:relative;display:block;width:100%;height:0;padding-top:100%;background:#151d27;overflow:hidden;border:0;cursor:pointer}
   .ms-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b0f14;display:block}
@@ -2192,7 +2202,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.27 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.28 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2300,7 +2310,7 @@
     <button type="button" class="ms-filter" data-msf="image">Фото</button>
     <button type="button" class="ms-filter" data-msf="video">Видео</button>
   </div>
-  <div id="msPreview"><img id="msPreviewImg" alt=""></div>
+  <div id="msPreview"><button id="msPreviewBack" type="button" aria-label="Назад">‹</button><img id="msPreviewImg" alt=""></div>
   <div class="ms-grid" id="msGrid"></div>
   <div class="ms-empty" id="msEmpty" hidden></div>
   <div class="ms-bottom">
@@ -6367,7 +6377,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.27 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.28 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -8356,7 +8366,9 @@ function mediaBaseAuth(){
 }
 function closeMediaSheet(restoreText){
   const el = $("#mediaSheet");
-  if (el) el.hidden = true;
+  if (el) { el.hidden = true; el.classList.remove("preview"); }
+  const pv = $("#msPreview");
+  if (pv) pv.classList.remove("on");
   const cap = $("#msCaption");
   const inp = $("#input");
   const capText = cap ? String(cap.value || "") : "";
@@ -8395,6 +8407,10 @@ function renderMediaSheet(){
   if (!grid) return;
   grid.innerHTML = "";
   if (!MEDIA.permission) {
+    const sheet0 = $("#mediaSheet");
+    if (sheet0) sheet0.classList.remove("preview");
+    const pv0 = $("#msPreview");
+    if (pv0) pv0.classList.remove("on");
     if (empty) {
       empty.hidden = false;
       empty.innerHTML = '<b>Нет доступа к галерее</b><div>Разрешите доступ к фото и видео — или выберите файлы.</div>' +
@@ -8410,7 +8426,8 @@ function renderMediaSheet(){
   if (send) send.disabled = MEDIA.selected.size === 0;
   const selItems = (MEDIA.items || []).filter(function(x){ return x && MEDIA.selected.has(x.uri); });
   const one = selItems.length === 1 ? selItems[0] : null;
-  const pv = $("#msPreview"), pvImg = $("#msPreviewImg");
+  const pv = $("#msPreview"), pvImg = $("#msPreviewImg"), sheet = $("#mediaSheet");
+  if (sheet) sheet.classList.toggle("preview", !!one);
   if (pv) pv.classList.toggle("on", !!one);
   if (pvImg && one) {
     pvImg.src = one.preview || one.thumb || "";
@@ -8432,17 +8449,21 @@ function renderMediaSheet(){
   grid.appendChild(cam);
   const visible = mediaFiltered().slice(0, MEDIA.shown || 60);
   if (MEDIA.filter === "video" && visible.length === 0) {
-    if (empty) {
-      empty.hidden = false;
-      if (!MEDIA.videos) {
-        empty.innerHTML = '<b>Нет доступа к видео</b><div>Разрешите доступ к видео: Настройки Android → Приложения → CleanLink → Разрешения → Фото и видео → Все.</div>' +
-          '<button class="btn pri" id="msPermVid" type="button">Разрешить доступ</button>';
-        const pvBtn = $("#msPermVid");
-        if (pvBtn) pvBtn.onclick = function(){ try { Native.requestMediaPermission(); } catch(e){} };
-      } else {
-        empty.innerHTML = '<b>Видео не найдено</b><div>В галерее нет видео или они старше загруженного списка.</div>';
-      }
+    const hint = document.createElement("div");
+    hint.className = "ms-video-hint";
+    if (!MEDIA.videos) {
+      hint.innerHTML = '<b>Нет доступа к видео</b><div>Разрешите «Фото и видео → Все» в настройках Android для CleanLink.</div>' +
+        '<button class="btn pri" id="msPermVid" type="button">Разрешить доступ</button>' +
+        '<button class="btn" id="msRefreshVid" type="button">Обновить</button>';
+    } else {
+      hint.innerHTML = '<b>Видео не найдено</b><div>В галерее нет видео или они старше загруженного списка.</div>' +
+        '<button class="btn" id="msRefreshVid" type="button">Обновить</button>';
     }
+    grid.appendChild(hint);
+    const pvBtn = $("#msPermVid");
+    if (pvBtn) pvBtn.onclick = function(){ try { Native.requestMediaPermission(); } catch(e){} };
+    const rfBtn = $("#msRefreshVid");
+    if (rfBtn) rfBtn.onclick = function(){ loadMediaRecent(true); };
   }
   visible.forEach(function(m){
     const b = document.createElement("button");
@@ -8576,6 +8597,7 @@ function openMediaSheet(){
     try { autosize(); updateSend(); } catch(e){}
   }
   el.hidden = false;
+  el.classList.remove("preview");
   loadMediaRecent();
 }
 function pickMediaFiles(){
@@ -8614,16 +8636,27 @@ function sendMediaSelection(){
     if (it) pendingMediaBubble(it, idx === 0 ? caption : "");
   });
   MEDIA.sent = true;
+  let sent = false;
   try {
     Native.uploadMediaTo(JSON.stringify(uris), C.id, S.id, S.name, base, auth, caption);
-    closeMediaSheet();
-    toast("Отправляю…", 1600);
-  } catch(e){
+    sent = true;
+  } catch(e7) {
+    // старый APK: метод без подписи — подпись применим после загрузки
+    try {
+      Native.uploadMediaTo(JSON.stringify(uris), C.id, S.id, S.name, base, auth);
+      nativeCaptionInline = false;
+      sent = true;
+    } catch(e6) {}
+  }
+  if (!sent) {
     nativePending.forEach(function(p){ try { p.wrap.remove(); } catch(err){} });
     nativePending = [];
     nativeCaption = ""; nativeCaptionInline = false;
     toast("Не удалось отправить");
+    return;
   }
+  closeMediaSheet();
+  toast("Отправляю…", 1600);
 }
 window.onMediaPermission = function(ok){
   MEDIA.permission = !!ok;
@@ -8633,6 +8666,11 @@ $("#btnAttach").addEventListener("click", openAttach);
 /* сетка медиа */
 const msCloseBtn = $("#msClose");
 if (msCloseBtn) msCloseBtn.addEventListener("click", closeMediaSheet);
+const msPreviewBackBtn = $("#msPreviewBack");
+if (msPreviewBackBtn) msPreviewBackBtn.addEventListener("click", function(){
+  MEDIA.selected.clear();
+  renderMediaSheet();
+});
 const msCameraBtn = $("#msCamera");
 if (msCameraBtn) msCameraBtn.addEventListener("click", captureFromMediaSheet);
 const msFilesBtn = $("#msFiles");
