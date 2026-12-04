@@ -1053,6 +1053,20 @@
   html.tv .homeavatar{width:56px;height:56px;font-size:21px}
   html.tv .homecard:focus{outline:3px solid var(--accent);outline-offset:2px}
   html.tv .homeempty{font-size:16px}
+  /* ТВ: крупнее шапка чата, пузыри и поле ввода */
+  html.tv header#chatHeader{padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+  html.tv #chatHeader h1{font-size:21px}
+  html.tv #chatHeader .sub{font-size:13.5px}
+  html.tv .titles{border-radius:20px;padding:7px 18px}
+  html.tv .ibtn{width:46px;height:46px;border-radius:14px}
+  html.tv .ibtn svg{width:24px;height:24px}
+  html.tv .bubble{padding:10px 14px;border-radius:18px;line-height:1.42}
+  html.tv .col{max-width:min(78%,760px)}
+  html.tv .who{font-size:12.5px}
+  html.tv .time{font-size:12px}
+  html.tv #feed{padding:calc(96px + env(safe-area-inset-top)) 24px calc(108px + env(safe-area-inset-bottom))}
+  html.tv #composer{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  html.tv #composer textarea{font-size:18px;padding:12px 14px;border-radius:16px}
   @media (min-width:760px){
     .homelist{padding:14px 18px calc(110px + env(safe-area-inset-bottom))}
     .homehead{padding-left:max(18px, calc((100vw - 744px) / 2)); padding-right:max(18px, calc((100vw - 744px) / 2))}
@@ -1272,6 +1286,37 @@
     body.in-chat #chatScreen{flex:1 1 auto;min-width:0}
     body.in-chat #tabBar{left:15%;width:calc(30% - 24px);min-width:280px;max-width:440px}
   }
+
+  /* ТВ-веб: чат на весь экран, без ПК-сплита */
+  @media (min-width:900px){
+    html.tv body.in-chat #app{flex-direction:column}
+    html.tv body.in-chat #homeView{display:none !important}
+    html.tv body.in-chat #chatScreen{width:100%;max-width:none;min-width:0}
+    html.tv body.in-chat #tabBar{left:50%;width:min(560px, 92vw);min-width:0;max-width:none;
+                                 transform:translateX(-50%)}
+  }
+
+  /* ТВ: навигация по ленте чата — пузыри справа */
+  #chatScroll{position:absolute;right:0;top:0;bottom:0;width:0;pointer-events:none;z-index:40;display:none}
+  html.tv #chatScroll{display:block}
+  .cscroll{
+    position:absolute;right:16px;width:56px;height:56px;border-radius:50%;
+    pointer-events:auto;cursor:pointer;display:grid;place-items:center;
+    border:1px solid rgba(255,255,255,.10);color:#cfe2f7;
+    background:rgba(15,22,32,.62);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    box-shadow:0 12px 30px rgba(0,0,0,.48);
+    transition:opacity .16s ease, transform .1s ease, background .16s ease, color .16s ease;
+  }
+  .cscroll svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2.2;
+               stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .cscroll.up{top:calc(82px + env(safe-area-inset-top))}
+  .cscroll.down{bottom:calc(96px + env(safe-area-inset-bottom))}
+  .cscroll:hover,.cscroll:focus{background:rgba(76,154,255,.26);color:#fff;
+                                transform:scale(1.05)}
+  .cscroll:focus{outline:3px solid var(--accent);outline-offset:2px}
+  .cscroll:active{transform:scale(.96)}
+  .cscroll[disabled]{opacity:.32;pointer-events:none}
 </style>
 </head>
 <body>
@@ -1405,6 +1450,14 @@
       </button>
     </div>
   </header>
+    <div id="chatScroll">
+      <button type="button" class="cscroll up" data-scroll="up" aria-label="Вверх" title="Вверх">
+        <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
+      <button type="button" class="cscroll down" data-scroll="down" aria-label="Вниз" title="Вниз">
+        <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </div>
     <main id="chatView" class="view">
       <div id="connectPanel" class="connect" hidden>
         <h2>Подключение к ПК</h2>
@@ -1960,7 +2013,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.24 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.25 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2228,7 +2281,9 @@ const CLIENT_MODE = (function(){
 // телевизор: либо нативное приложение на ТВ, либо WebView клиента (в UA нет "Mobile")
 const TV = NATIVE
   ? (() => { try { return !!Native.isTv(); } catch(e){ return false; } })()
-  : (/Android/i.test(navigator.userAgent) && !/Mobile/i.test(navigator.userAgent));
+  : ((/Android/i.test(navigator.userAgent) && !/Mobile/i.test(navigator.userAgent))
+      || /SmartTV|Smart-TV|GoogleTV|Google TV|Android TV|Tizen|WebOS|webOS|BRAVIA|HbbTV|NetCast|Viera|AQUOS|Roku|AppleTV|CrKey/i.test(navigator.userAgent)
+      || CLIENT_MODE === "tv");
 if (TV) document.documentElement.classList.add("tv");
 const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
@@ -3586,7 +3641,39 @@ async function prefetchHistories(src){
 }
 
 function nearBottom(){ return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140; }
-function scrollBottom(force){ if (force || nearBottom()) feed.scrollTop = feed.scrollHeight; }
+function scrollBottom(force){ if (force || nearBottom()) feed.scrollTop = feed.scrollHeight; setTimeout(updateChatScroll, 0); }
+
+/* ТВ-веб: пузыри прокрутки ленты справа */
+function updateChatScroll(){
+  const box = $("#chatScroll");
+  if (!box) return;
+  const up = box.querySelector(".cscroll.up");
+  const down = box.querySelector(".cscroll.down");
+  const max = Math.max(0, feed.scrollHeight - feed.clientHeight);
+  const top = feed.scrollTop;
+  if (up) up.disabled = top <= 4;
+  if (down) down.disabled = top >= max - 4;
+}
+function chatScrollBy(dir){
+  const step = Math.max(160, Math.round(feed.clientHeight * 0.8));
+  const max = Math.max(0, feed.scrollHeight - feed.clientHeight);
+  const to = Math.min(max, Math.max(0, feed.scrollTop + (dir === "up" ? -step : step)));
+  feed.scrollTop = to;
+  setTimeout(updateChatScroll, 60);
+}
+(function initChatScroll(){
+  const box = $("#chatScroll");
+  if (!box) return;
+  box.querySelectorAll(".cscroll").forEach(function(b){
+    b.addEventListener("click", function(ev){
+      ev.preventDefault();
+      chatScrollBy(b.getAttribute("data-scroll"));
+    });
+  });
+  feed.addEventListener("scroll", updateChatScroll, { passive: true });
+  window.addEventListener("resize", updateChatScroll);
+  updateChatScroll();
+})();
 function showEmpty(show){ $("#empty").style.display = show ? "" : "none"; }
 function vpnActive(){
   try { return !!(NATIVE && window.Native && Native.isVpnActive && Native.isVpnActive()); } catch(e){ return false; }
@@ -6054,7 +6141,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.24 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.25 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
