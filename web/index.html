@@ -21,7 +21,7 @@
   [hidden]{display:none !important}
   html,body{height:100%}
   body{
-    margin:0; background:var(--bg); color:var(--txt);
+    margin:0; background:#0f1620; color:var(--txt);
     font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
     overscroll-behavior:none;
   }
@@ -73,12 +73,12 @@
     --chatbg-clouds:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 160'><g fill='%234c9aff' opacity='0.05'><path d='M38 112c0-14 11-25 25-25 5 0 9 1 13 4 4-12 15-21 29-21 17 0 30 13 30 30 10 1 18 10 18 21 0 12-10 21-22 21H56c-10 0-18-8-18-18z'/></g></svg>");
     --chatbg-wavescleanlink:url("./bg/wavesCleanLink.png");
   }
-  body[data-chatbg="cleanlink"] #app{background-image:var(--chatbg-cleanlink);background-repeat:repeat;background-position:0 0;background-size:320px 140px}
-  body[data-chatbg="waves"] #app{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.12),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.09),transparent 60%);background-repeat:no-repeat}
-  body[data-chatbg="dots"] #app{background-image:radial-gradient(circle,rgba(76,154,255,.13) 1px,transparent 1.4px);background-size:22px 22px}
-  body[data-chatbg="grid"] #app{background-image:linear-gradient(rgba(76,154,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(76,154,255,.08) 1px,transparent 1px);background-size:36px 36px}
-  body[data-chatbg="clouds"] #app{background-image:var(--chatbg-clouds);background-repeat:repeat;background-size:240px 160px}
-  body[data-chatbg="wavescleanlink"] #app{background-image:var(--chatbg-wavescleanlink);background-repeat:no-repeat;background-size:cover;background-position:center}
+  body[data-chatbg="cleanlink"] #chatScreen{background-image:var(--chatbg-cleanlink);background-repeat:repeat;background-position:0 0;background-size:320px 140px}
+  body[data-chatbg="waves"] #chatScreen{background-image:radial-gradient(120% 80% at 10% 0%,rgba(76,154,255,.12),transparent 60%),radial-gradient(100% 70% at 90% 100%,rgba(76,154,255,.09),transparent 60%);background-repeat:no-repeat}
+  body[data-chatbg="dots"] #chatScreen{background-image:radial-gradient(circle,rgba(76,154,255,.13) 1px,transparent 1.4px);background-size:22px 22px}
+  body[data-chatbg="grid"] #chatScreen{background-image:linear-gradient(rgba(76,154,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(76,154,255,.08) 1px,transparent 1px);background-size:36px 36px}
+  body[data-chatbg="clouds"] #chatScreen{background-image:var(--chatbg-clouds);background-repeat:repeat;background-size:240px 160px}
+  body[data-chatbg="wavescleanlink"] #chatScreen{background-image:var(--chatbg-wavescleanlink);background-repeat:no-repeat;background-size:cover;background-position:center}
   .bgpicker{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding:4px 0 12px}
   .bgthumb{position:relative;height:74px;border-radius:12px;border:1px solid var(--line);background-color:#0e151e;background-size:cover;background-position:center;cursor:pointer;overflow:hidden;padding:0}
   .bgthumb span{position:absolute;left:6px;bottom:5px;font-size:10.5px;color:#cfe2ff;background:rgba(0,0,0,.5);border-radius:6px;padding:2px 5px}
@@ -969,7 +969,6 @@
   }
 
   /* шапка чата скрыта на главной; кнопки шторки/подключения убраны */
-  body:not(.in-chat) #chatHeader{display:none}
   #btnDrawer, #btnConn{display:none !important}
   #drawer{display:none !important}
 
@@ -1271,42 +1270,7 @@
   </div>
 </div>
 <div id="app">
-  <header id="chatHeader">
-    <button class="ibtn" id="btnDrawer" aria-label="Меню" title="Чаты и заметки" hidden>
-      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    </button>
-    <button class="ibtn" id="btnChatBack" aria-label="Назад к списку" title="К списку">
-      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
-    </button>
-    <div class="titles">
-      <h1><span id="titleText">Чат</span> <span class="dot" id="dot"></span> <span class="gchip" id="guestCount" hidden></span></h1>
-      <div class="sub" id="sub">подключение…</div>
-    </div>
-    <div class="hbtns" id="chatBtns">
-      <button class="ibtn" id="btnShare" title="Доступ к чату по QR" aria-label="Поделиться доступом">
-        <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.4 10.8l7.2-4.2M8.4 13.2l7.2 4.2"/></svg>
-      </button>
-      <button class="ibtn" id="btnQr" title="QR-код для телефона" aria-label="QR-код">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3"/></svg>
-      </button>
-    </div>
-    <div class="hbtns" id="notesBtns" hidden>
-      <button class="ibtn" id="btnSync" title="Синхронизация" aria-label="Синхронизация">
-        <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 13.5-3.5L20 8"/><path d="M20 15A8 8 0 0 1 6.5 19L4 16"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
-      </button>
-      <button class="ibtn primary" id="btnNewNote" title="Новая заметка" aria-label="Новая заметка">
-        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-      </button>
-    </div>
-    <div class="hbtns">
-      <button class="ibtn" id="btnConn" title="Подключение с компьютера" aria-label="Подключение" hidden>
-        <svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.4" fill="currentColor" stroke="none"/></svg>
-      </button>
-      <button class="ibtn" id="btnMenu" title="Настройки" aria-label="Настройки" hidden>
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
-    </div>
-  </header>
+  
 
   <!-- панель массового выделения сообщений -->
   <div id="selBar" class="selbar" role="toolbar" aria-label="Выбранные сообщения" hidden>
@@ -1372,6 +1336,42 @@
 
   <!-- ================= ЧАТ ================= -->
   <div id="chatScreen" hidden>
+<header id="chatHeader">
+    <button class="ibtn" id="btnDrawer" aria-label="Меню" title="Чаты и заметки" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <button class="ibtn" id="btnChatBack" aria-label="Назад к списку" title="К списку">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="titles">
+      <h1><span id="titleText">Чат</span> <span class="dot" id="dot"></span> <span class="gchip" id="guestCount" hidden></span></h1>
+      <div class="sub" id="sub">подключение…</div>
+    </div>
+    <div class="hbtns" id="chatBtns">
+      <button class="ibtn" id="btnShare" title="Доступ к чату по QR" aria-label="Поделиться доступом">
+        <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.4 10.8l7.2-4.2M8.4 13.2l7.2 4.2"/></svg>
+      </button>
+      <button class="ibtn" id="btnQr" title="QR-код для телефона" aria-label="QR-код">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3"/></svg>
+      </button>
+    </div>
+    <div class="hbtns" id="notesBtns" hidden>
+      <button class="ibtn" id="btnSync" title="Синхронизация" aria-label="Синхронизация">
+        <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 13.5-3.5L20 8"/><path d="M20 15A8 8 0 0 1 6.5 19L4 16"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
+      </button>
+      <button class="ibtn primary" id="btnNewNote" title="Новая заметка" aria-label="Новая заметка">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div class="hbtns">
+      <button class="ibtn" id="btnConn" title="Подключение с компьютера" aria-label="Подключение" hidden>
+        <svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.4" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="ibtn" id="btnMenu" title="Настройки" aria-label="Настройки" hidden>
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </header>
     <main id="chatView" class="view">
       <div id="connectPanel" class="connect" hidden>
         <h2>Подключение к ПК</h2>
@@ -1927,7 +1927,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.21 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.22 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5981,7 +5981,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  if ($("#profVersion")) $("#profVersion").textContent = "5.21 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  if ($("#profVersion")) $("#profVersion").textContent = "5.22 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
 }
 function openProfile(){
   const sc = $("#profileScreen");
