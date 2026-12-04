@@ -159,6 +159,20 @@ public class NotesServer extends NanoHTTPD {
                         : "application/octet-stream";
                 return asset(path, mime);
             }
+            // статические файлы веб-приложения: фоны, иконки и т.п.
+            if (uri.startsWith("/bg/") || uri.startsWith("/img/") || uri.equals("/icon.svg")) {
+                String path = uri.substring(1);
+                int q = path.indexOf('?');
+                if (q >= 0) path = path.substring(0, q);
+                String low = path.toLowerCase();
+                String mime = low.endsWith(".png") ? "image/png"
+                        : (low.endsWith(".jpg") || low.endsWith(".jpeg")) ? "image/jpeg"
+                        : low.endsWith(".webp") ? "image/webp"
+                        : low.endsWith(".gif") ? "image/gif"
+                        : low.endsWith(".svg") ? "image/svg+xml"
+                        : "application/octet-stream";
+                return asset(path, mime);
+            }
             if (uri.equals("/api/info")) {
                 JSONObject o = new JSONObject(app.phoneServerInfoJson());
                 try {
