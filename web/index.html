@@ -505,6 +505,10 @@
   .ms-cell .ms-kind{position:absolute;left:6px;bottom:6px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 5px;font-size:10px}
   .ms-cell.sel{outline:3px solid var(--accent);outline-offset:-3px}
   .ms-num{position:absolute;top:6px;right:6px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid #0b0f14}
+  .ms-check{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.8);background:rgba(0,0,0,.28);color:transparent;
+    display:grid;place-items:center;font-size:12px;font-weight:700;z-index:3;line-height:1}
+  .ms-cell.sel .ms-check{background:var(--accent);border-color:var(--accent);color:#fff}
   .ms-camcell{display:block;color:#8ec2ff;background:#101821}
   .ms-camcell svg{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .ms-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:30px;text-align:center;color:var(--mute);font-size:14px}
@@ -1478,6 +1482,9 @@
   .bubble .caption { margin-top: 7px; padding: 0 2px; text-align: left; }
   html.pc-web .thumbwrap { max-width: min(100%, 720px); }
   html.pc-web .thumb { max-height: min(78vh, 1000px); }
+  @media (max-width: 899px){
+    .thumb, .thumbwrap .thumb { max-height: 38vh; }
+  }
 </style>
 </head>
 <body>
@@ -2202,7 +2209,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.28 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.29 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6377,7 +6384,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.28 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.29 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -8353,7 +8360,7 @@ function openAttach(){
   $("#attachSheet").hidden = false;
 }
 /* ---------- своя сетка медиа (Android) ---------- */
-const MEDIA = { items: [], selected: new Set(), permission: true, images: true, videos: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60 };
+const MEDIA = { items: [], selected: new Set(), permission: true, images: true, videos: true, imagesFull: true, videosFull: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60, previewUri: "" };
 /* черновик подписи на чат: не теряем текст, если закрыли/отменили/ошибка */
 function mediaDraftKey(){ return "lc.caption." + (C.id || "main"); }
 function mediaDraftGet(){ try { return LS.get(mediaDraftKey(), ""); } catch(e){ return ""; } }
@@ -8382,6 +8389,7 @@ function closeMediaSheet(restoreText){
   }
   if (cap) cap.value = "";
   MEDIA.selected.clear();
+  MEDIA.previewUri = "";
   MEDIA.originalText = "";
   MEDIA.sent = false;
 }
@@ -8424,18 +8432,19 @@ function renderMediaSheet(){
   if (empty) empty.hidden = true;
   if (title) title.textContent = MEDIA.selected.size ? ("Выбрано: " + MEDIA.selected.size) : "Выберите фото и видео";
   if (send) send.disabled = MEDIA.selected.size === 0;
-  const selItems = (MEDIA.items || []).filter(function(x){ return x && MEDIA.selected.has(x.uri); });
-  const one = selItems.length === 1 ? selItems[0] : null;
+  const previewItem = MEDIA.previewUri
+    ? (MEDIA.items || []).find(function(x){ return x && x.uri === MEDIA.previewUri; })
+    : null;
   const pv = $("#msPreview"), pvImg = $("#msPreviewImg"), sheet = $("#mediaSheet");
-  if (sheet) sheet.classList.toggle("preview", !!one);
-  if (pv) pv.classList.toggle("on", !!one);
-  if (pvImg && one) {
-    pvImg.src = one.preview || one.thumb || "";
-    if (!one.preview && typeof Native.mediaThumbForUri === "function") {
+  if (sheet) sheet.classList.toggle("preview", !!previewItem);
+  if (pv) pv.classList.toggle("on", !!previewItem);
+  if (pvImg && previewItem) {
+    pvImg.src = previewItem.preview || previewItem.thumb || "";
+    if (!previewItem.preview && typeof Native.mediaThumbForUri === "function") {
       try {
         Native.mediaThumbForUri(JSON.stringify({
-          uri: one.uri, name: one.name, mime: one.mime, id: one.id, date: one.date,
-          video: !!(one.video || (one.mime && one.mime.indexOf("video/") === 0))
+          uri: previewItem.uri, name: previewItem.name, mime: previewItem.mime, id: previewItem.id, date: previewItem.date,
+          video: !!(previewItem.video || (previewItem.mime && previewItem.mime.indexOf("video/") === 0))
         }), 1080);
       } catch(e){}
     }
@@ -8451,19 +8460,23 @@ function renderMediaSheet(){
   if (MEDIA.filter === "video" && visible.length === 0) {
     const hint = document.createElement("div");
     hint.className = "ms-video-hint";
-    if (!MEDIA.videos) {
-      hint.innerHTML = '<b>Нет доступа к видео</b><div>Разрешите «Фото и видео → Все» в настройках Android для CleanLink.</div>' +
+    if (!MEDIA.videosFull || !MEDIA.videos) {
+      hint.innerHTML = '<b>Доступ только к выбранным фото</b><div>Нажми «Разрешить доступ» и выбери «Фото и видео → Все».</div>' +
         '<button class="btn pri" id="msPermVid" type="button">Разрешить доступ</button>' +
-        '<button class="btn" id="msRefreshVid" type="button">Обновить</button>';
+        '<button class="btn" id="msRefreshVid" type="button">Обновить</button>' +
+        '<button class="btn" id="msPickVideo" type="button">Выбрать видео</button>';
     } else {
       hint.innerHTML = '<b>Видео не найдено</b><div>В галерее нет видео или они старше загруженного списка.</div>' +
-        '<button class="btn" id="msRefreshVid" type="button">Обновить</button>';
+        '<button class="btn" id="msRefreshVid" type="button">Обновить</button>' +
+        '<button class="btn" id="msPickVideo" type="button">Выбрать видео</button>';
     }
     grid.appendChild(hint);
     const pvBtn = $("#msPermVid");
     if (pvBtn) pvBtn.onclick = function(){ try { Native.requestMediaPermission(); } catch(e){} };
     const rfBtn = $("#msRefreshVid");
     if (rfBtn) rfBtn.onclick = function(){ loadMediaRecent(true); };
+    const pickVid = $("#msPickVideo");
+    if (pickVid) pickVid.onclick = function(){ pickMediaFiles(); };
   }
   visible.forEach(function(m){
     const b = document.createElement("button");
@@ -8484,12 +8497,19 @@ function renderMediaSheet(){
     if (m.mime && m.mime.indexOf("video/") === 0) {
       const k = document.createElement("span"); k.className = "ms-kind"; k.textContent = "▶"; b.appendChild(k);
     }
-    if (MEDIA.selected.has(m.uri)) {
-      const n = document.createElement("span"); n.className = "ms-num"; n.textContent = String(Array.from(MEDIA.selected).indexOf(m.uri) + 1); b.appendChild(n);
-    }
-    b.addEventListener("click", function(){
-      if (MEDIA.selected.has(m.uri)) MEDIA.selected.delete(m.uri);
-      else MEDIA.selected.add(m.uri);
+    const chk = document.createElement("span");
+    chk.className = "ms-check";
+    if (MEDIA.selected.has(m.uri)) chk.textContent = String(Array.from(MEDIA.selected).indexOf(m.uri) + 1);
+    b.appendChild(chk);
+    b.addEventListener("click", function(ev){
+      if (ev.target && ev.target.closest && ev.target.closest(".ms-check")) {
+        if (MEDIA.selected.has(m.uri)) MEDIA.selected.delete(m.uri);
+        else MEDIA.selected.add(m.uri);
+        renderMediaSheet();
+        return;
+      }
+      if (!MEDIA.selected.has(m.uri)) MEDIA.selected.add(m.uri);
+      MEDIA.previewUri = m.uri;
       renderMediaSheet();
     });
     grid.appendChild(b);
@@ -8533,6 +8553,8 @@ function loadMediaRecent(force){
     MEDIA.permission = !!j.permission;
     MEDIA.videos = j.videos !== false;
     MEDIA.images = j.images !== false;
+    MEDIA.videosFull = j.videosFull !== false;
+    MEDIA.imagesFull = j.imagesFull !== false;
     MEDIA.items = Array.isArray(j.media) ? j.media : [];
     MEDIA.metaMode = hasMeta;
     MEDIA.shown = 60;
@@ -8583,6 +8605,7 @@ function openMediaSheet(){
   const el = $("#mediaSheet");
   if (!el) return;
   MEDIA.selected.clear();
+  MEDIA.previewUri = "";
   MEDIA.sent = false;
   const inp = $("#input");
   MEDIA.originalText = inp ? String(inp.value || "") : "";
@@ -8668,7 +8691,7 @@ const msCloseBtn = $("#msClose");
 if (msCloseBtn) msCloseBtn.addEventListener("click", closeMediaSheet);
 const msPreviewBackBtn = $("#msPreviewBack");
 if (msPreviewBackBtn) msPreviewBackBtn.addEventListener("click", function(){
-  MEDIA.selected.clear();
+  MEDIA.previewUri = "";
   renderMediaSheet();
 });
 const msCameraBtn = $("#msCamera");

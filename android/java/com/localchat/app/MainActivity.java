@@ -1337,6 +1337,8 @@ public class MainActivity extends Activity implements ServerHost {
             root.put("permission", permitted);
             root.put("images", canReadImages());
             root.put("videos", canReadVideos());
+            root.put("imagesFull", canReadImagesFull());
+            root.put("videosFull", canReadVideosFull());
             if (permitted) {
                 List<MediaItem> items = recentMediaItems(limit);
                 for (int i = 0; i < items.size(); i++) {
@@ -1608,6 +1610,26 @@ public class MainActivity extends Activity implements ServerHost {
                     == android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
             return Build.VERSION.SDK_INT >= 34
                     && checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Полный доступ к фото (не только «выбранные»). */
+    boolean canReadImagesFull() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return checkSelfPermission("android.permission.READ_MEDIA_IMAGES")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Полный доступ к видео (не только «выбранные»). */
+    boolean canReadVideosFull() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return checkSelfPermission("android.permission.READ_MEDIA_VIDEO")
                     == android.content.pm.PackageManager.PERMISSION_GRANTED;
         }
         return checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE")
