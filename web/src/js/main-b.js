@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.53 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.54 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -3333,6 +3333,25 @@ async function startApp(){
   loadNotes();
   refreshAppVer();
   loadGuests();
+
+  /* веб: вернуть последний открытый чат после обновления */
+  if (PC_WEB) {
+    const lastLocal = LS.get("lc.chat", "");
+    const lastCloud = CLOUD.lastChat || LS.get("lc.cloud.chat", "");
+    const hasLocal = !!lastLocal && (C.list || []).some(function(c){ return c && c.id === lastLocal; });
+    const hasCloud = !!lastCloud && (CLOUD.chats || []).some(function(c){ return c && c.id === lastCloud; });
+    try {
+      if (MODE === "cloud" && hasCloud) {
+        await openChat(lastCloud);
+      } else if (hasLocal) {
+        await openChat(lastLocal);
+      } else if (hasCloud) {
+        MODE = "cloud";
+        document.body.classList.add("cloudmode");
+        await openChat(lastCloud);
+      }
+    } catch(e){}
+  }
 
   // телевизор: если сервер телефона ещё не известен — ищем его в сети
   if (TV && !LS.get("lc.server", "")) {
