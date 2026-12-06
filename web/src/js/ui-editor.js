@@ -150,20 +150,17 @@ function uiSanitizeValues(v){
     const t = tx[sel];
     if (typeof t === "string" && t.trim()) o.texts[sel] = t.slice(0, 80);
   });
-  let gFs = 0, gFam = "", gWeight = "", gStyle = "";
+  let gFam = "", gWeight = "", gStyle = "";
   UI_CHAT_TEXT.forEach(function(sel){
     const st = o.elements[sel];
     if (!st) return;
-    gFs = Math.max(gFs, uiPxNum(st["font-size"]));
     if (!gFam && st["font-family"]) gFam = st["font-family"];
     if (!gWeight && st["font-weight"]) gWeight = st["font-weight"];
     if (!gStyle && st["font-style"]) gStyle = st["font-style"];
   });
-  if (!gFs && !gFam && !gWeight && !gStyle) gFs = Math.max(6, Math.min(48, Number(o.fontSize) || 15));
-  if (gFs || gFam || gWeight || gStyle) {
+  if (gFam || gWeight || gStyle) {
     UI_CHAT_TEXT.forEach(function(sel){
       const st = o.elements[sel] || (o.elements[sel] = {});
-      if (gFs) st["font-size"] = Math.max(6, Math.min(48, Math.round(gFs))) + "px";
       if (gFam) st["font-family"] = gFam;
       if (gWeight) st["font-weight"] = gWeight;
       if (gStyle) st["font-style"] = gStyle;
@@ -195,6 +192,8 @@ const UI_ELEMENTS = [
   { sel: "#feed .bubble .ocmeta", name: "Метаданные" },
   { sel: "#feed .time", name: "Время сообщения" },
   { sel: "#feed .who", name: "Имя отправителя" },
+  { sel: "#feed .msg .ava", name: "Кружок отправителя" },
+  { sel: "#feed .bubble .msize", name: "Размер вложения" },
   { sel: "#composer", name: "Панель ввода" },
   { sel: "#input", name: "Поле ввода" },
   { sel: "#btnSend", name: "Кнопка отправки" },
@@ -586,11 +585,11 @@ function uiSetElStyle(sel, key, val, nosync){
   }
   if (key === "height" && val) st["max-height"] = "none";
   if (!nosync) {
-    if (key === "width") {
+    if (key === "width" || key === "font-size") {
       const peer = uiBubblePeer(sel);
       if (peer) uiSetElStyle(peer, key, val, true);
     }
-    if (/^(font-family|font-size|font-weight|font-style)$/.test(key) && UI_CHAT_TEXT.indexOf(sel) >= 0) {
+    if (/^(font-family|font-weight|font-style)$/.test(key) && UI_CHAT_TEXT.indexOf(sel) >= 0) {
       UI_CHAT_TEXT.forEach(function(s){
         if (s !== sel) uiSetElStyle(s, key, val, true);
       });
