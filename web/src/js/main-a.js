@@ -2396,7 +2396,7 @@ function renderMessage(m){
 
   const col = document.createElement("div");
   col.className = "col";
-  if (!own && m.from && isGrp) {
+  if (!own && m.from) {
     const who = document.createElement("div");
     who.className = "who";
     who.textContent = m.from;
