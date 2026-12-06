@@ -2465,7 +2465,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.36 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.37 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2731,6 +2731,7 @@
   <div id="uiInspectorBody"></div>
   <div class="uib-actions">
     <button class="btn" id="uiInspReset" type="button">Сбросить элемент</button>
+    <button class="btn" id="uiInspResetSize" type="button">Сбросить размер</button>
     <button class="btn pri" id="uiInspClose" type="button">Готово</button>
   </div>
 </div>
@@ -6843,6 +6844,8 @@ const UI_ELEMENTS = [
   { sel: "#chatHeader .sub", name: "Статус чата" },
   { sel: "#feed .msg:not(.own) .bubble", name: "Входящий пузырь" },
   { sel: "#feed .msg.own .bubble", name: "Исходящий пузырь" },
+  { sel: "#feed .msg", name: "Сообщение" },
+  { sel: "#feed .msg .col", name: "Колонка сообщения" },
   { sel: "#feed .time", name: "Время сообщения" },
   { sel: "#feed .who", name: "Имя отправителя" },
   { sel: "#composer", name: "Панель ввода" },
@@ -6864,15 +6867,23 @@ function uiApplyElementStyles(elements){
   const tag = $("#uiElements");
   if (!tag) return;
   const allowed = new Set(UI_ELEMENTS.map(function(x){ return x.sel; }));
+  const bubbleSel = {
+    "#feed .msg:not(.own) .bubble": 1,
+    "#feed .msg.own .bubble": 1
+  };
   let css = "";
+  let bubbleWide = false;
   Object.keys(elements || {}).forEach(function(sel){
     if (!allowed.has(sel)) return;
     const st = elements[sel] || {};
+    if (bubbleSel[sel] && st.width) bubbleWide = true;
     const props = Object.keys(st).map(function(k){
       return k + ":" + String(st[k]) + "!important";
     }).join(";");
     if (props) css += sel + "{" + props + "}";
   });
+  /* чтобы пузырь мог расти шире 78%, снимаем лимит у колонки сообщения */
+  if (bubbleWide) css += "#feed .msg .col{max-width:none!important}";
   tag.textContent = css;
 }
 function uiApply(values){
@@ -7082,6 +7093,8 @@ function uiStylesOf(sel){
 function uiSetElStyle(sel, key, val){
   const st = uiStylesOf(sel);
   if (val === null || val === "") delete st[key]; else st[key] = val;
+  if (key === "width" && val) st["max-width"] = "none";
+  if (key === "height" && val) st["max-height"] = "none";
 }
 function uiSyncElements(){
   uiApplyElementStyles(uiValues.elements || {});
@@ -7178,6 +7191,20 @@ function uiTouchDist(t){
   if (!t || t.length < 2) return 0;
   return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 }
+function uiSizeCap(el){
+  let w = window.innerWidth - 8;
+  try {
+    const row = el && el.closest ? el.closest(".msg") : null;
+    if (row) {
+      const own = row.classList.contains("own");
+      w = Math.min(w, row.getBoundingClientRect().width - (own ? 8 : 44));
+    }
+  } catch(e){}
+  return {
+    w: Math.max(120, Math.round(w)),
+    h: Math.max(80, window.innerHeight - 8)
+  };
+}
 function uiRgbHex(v){
   if (!v) return "#000000";
   if (v[0] === "#") return v.slice(0, 7);
@@ -7245,19 +7272,21 @@ function uiSelectElement(info){
   if (insp) { insp.hidden = false; insp.classList.add("on"); }
   uiUpdateResize();
 }
-function uiInspectorRead(){
+function uiInspectorRead(e){
   if (!UI_EDIT.sel) return;
-  const st = {};
-  document.querySelectorAll("#uiInspectorBody [data-insp]").forEach(function(el){
-    const key = el.getAttribute("data-insp");
-    let v = el.type === "checkbox" ? (el.checked ? "italic" : "normal") : el.value;
-    if (!v) return;
-    if (key === "font-family") v = UI_FONTS[v] || v;
-    st[key] = v;
-  });
-  if (!uiValues.elements) uiValues.elements = {};
-  uiValues.elements[UI_EDIT.sel] = st;
-  uiApplyElementStyles(uiValues.elements);
+  const el = e && e.target;
+  if (!el || !el.getAttribute) return;
+  const key = el.getAttribute("data-insp");
+  if (!key) return;
+  let v = el.type === "checkbox" ? (el.checked ? "italic" : "normal") : el.value;
+  if (key === "font-family") v = UI_FONTS[v] || v;
+  if (!v || v === "none") {
+    const st = uiValues.elements && uiValues.elements[UI_EDIT.sel];
+    if (st) delete st[key];
+  } else {
+    uiSetElStyle(UI_EDIT.sel, key, v);
+  }
+  uiSyncElements();
 }
 document.addEventListener("mousemove", function(e){
   if (!UI_EDIT.on || !UI_EDIT.editing || UI_EDIT.drag || UI_EDIT.pinch) return;
@@ -7300,8 +7329,9 @@ document.addEventListener("pointermove", function(e){
   if (!UI_EDIT.on || !UI_EDIT.editing) return;
   const rz = UI_EDIT.resize;
   if (rz && e.pointerId === rz.pointerId) {
-    const w = Math.max(24, Math.round(rz.w + e.clientX - rz.sx));
-    const h = Math.max(16, Math.round(rz.h + e.clientY - rz.sy));
+    const cap = uiSizeCap(UI_EDIT.el);
+    const w = Math.max(24, Math.min(cap.w, Math.round(rz.w + e.clientX - rz.sx)));
+    const h = Math.max(16, Math.min(cap.h, Math.round(rz.h + e.clientY - rz.sy)));
     uiSetElStyle(rz.sel, "width", w + "px");
     uiSetElStyle(rz.sel, "height", h + "px");
     uiSyncElements();
@@ -7348,11 +7378,6 @@ document.addEventListener("touchstart", function(e){
   if (!UI_EDIT.on || !UI_EDIT.editing || !UI_EDIT.sel || !UI_EDIT.el) return;
   if (e.target.closest && e.target.closest("#uiEditBar,#uiInspector,#uiResize,#pcSplitter")) return;
   if (e.touches.length !== 2) return;
-  const r = UI_EDIT.el.getBoundingClientRect();
-  const hit = Array.prototype.some.call(e.touches, function(t){
-    return t.clientX >= r.left - 12 && t.clientX <= r.right + 12 && t.clientY >= r.top - 12 && t.clientY <= r.bottom + 12;
-  });
-  if (!hit) return;
   e.preventDefault();
   UI_EDIT.drag = null;
   UI_EDIT.suppressClick = true;
@@ -7372,9 +7397,10 @@ document.addEventListener("touchmove", function(e){
   const p = UI_EDIT.pinch;
   if (!p || e.touches.length !== 2) return;
   e.preventDefault();
-  const ratio = Math.max(0.25, Math.min(4, uiTouchDist(e.touches) / p.dist));
-  uiSetElStyle(UI_EDIT.sel, "width", Math.max(24, Math.round(p.w * ratio)) + "px");
-  uiSetElStyle(UI_EDIT.sel, "height", Math.max(16, Math.round(p.h * ratio)) + "px");
+  const ratio = Math.max(0.3, Math.min(8, uiTouchDist(e.touches) / p.dist));
+  const cap = uiSizeCap(UI_EDIT.el);
+  uiSetElStyle(UI_EDIT.sel, "width", Math.min(cap.w, Math.max(24, Math.round(p.w * ratio))) + "px");
+  uiSetElStyle(UI_EDIT.sel, "height", Math.min(cap.h, Math.max(16, Math.round(p.h * ratio))) + "px");
   if ($("#uiPinchText") && $("#uiPinchText").checked) {
     uiSetElStyle(UI_EDIT.sel, "font-size", Math.max(6, Math.round(p.fs * ratio)) + "px");
   }
@@ -7422,6 +7448,17 @@ $("#uiInspectorBody").addEventListener("change", uiInspectorRead);
 $("#uiInspReset").addEventListener("click", function(){
   if (!UI_EDIT.sel) return;
   if (uiValues.elements) delete uiValues.elements[UI_EDIT.sel];
+  uiSyncElements();
+  uiSelectElement({ sel: UI_EDIT.sel, name: UI_EDIT.name, el: UI_EDIT.el });
+});
+$("#uiInspResetSize").addEventListener("click", function(){
+  if (!UI_EDIT.sel) return;
+  const st = uiValues.elements && uiValues.elements[UI_EDIT.sel];
+  if (st) {
+    ["width", "height", "min-width", "min-height", "max-width", "max-height", "transform", "align-self", "flex"].forEach(function(k){
+      delete st[k];
+    });
+  }
   uiSyncElements();
   uiSelectElement({ sel: UI_EDIT.sel, name: UI_EDIT.name, el: UI_EDIT.el });
 });
@@ -7513,7 +7550,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.36 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.37 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
