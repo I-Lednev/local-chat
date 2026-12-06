@@ -59,7 +59,7 @@ let uiTemplates = [];
 let uiSelectedId = 0;
 let uiScope = "web";
 function uiDeviceScope(){
-  if (NATIVE) return TV ? "tv" : "phone";
+  // 5.68: телефон использует веб-шаблон (отдельного профиля «Телефон» больше нет).
   return TV ? "tv" : "web";
 }
 function uiCacheKey(scope){ return "lc.ui.template." + scope; }
@@ -523,6 +523,11 @@ function uiInitBoot(){
     return;
   }
   const scope = uiDeviceScope();
+  // 5.68: разовая миграция старых правок телефонного профиля в веб.
+  if (NATIVE && !TV && !uiLocalGet("web")) {
+    const phoneLocal = uiLocalGet("phone");
+    if (phoneLocal) uiLocalSet("web", phoneLocal);
+  }
   const local = uiLocalGet(scope);
   if (local) uiApply(local);
   setTimeout(async function(){
