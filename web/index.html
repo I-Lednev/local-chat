@@ -1424,8 +1424,6 @@
   .cscroll[disabled]{opacity:.32;pointer-events:none}
 
 /* 5.51: веб — отправленные слева, входящие справа; крупнее для 2К */
-html.pc-web #feed .msg.own .col{margin-left:0;margin-right:auto;align-items:flex-start}
-html.pc-web #feed .msg:not(.own) .col{margin-left:auto;margin-right:0;align-items:flex-end}
 @media (min-width:1700px){
   html.pc-web #feed .bubble{font-size:17px}
   html.pc-web #feed .time{font-size:12.5px}
@@ -2550,7 +2548,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.52 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.53 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -8293,7 +8291,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.52 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.53 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),

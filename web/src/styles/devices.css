@@ -129,8 +129,6 @@
   .cscroll[disabled]{opacity:.32;pointer-events:none}
 
 /* 5.51: веб — отправленные слева, входящие справа; крупнее для 2К */
-html.pc-web #feed .msg.own .col{margin-left:0;margin-right:auto;align-items:flex-start}
-html.pc-web #feed .msg:not(.own) .col{margin-left:auto;margin-right:0;align-items:flex-end}
 @media (min-width:1700px){
   html.pc-web #feed .bubble{font-size:17px}
   html.pc-web #feed .time{font-size:12.5px}
