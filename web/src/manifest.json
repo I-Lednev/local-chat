@@ -1,21 +1,22 @@
 {
-  "styles": [
-    "styles/base.css",
-    "styles/layout.css",
-    "styles/views.css",
-    "styles/chat.css",
-    "styles/composer.css",
-    "styles/notes.css",
-    "styles/overlays.css",
-    "styles/settings.css",
-    "styles/admin.css",
-    "styles/devices.css",
-    "styles/tv.css",
-    "styles/ui-editor.css"
-  ],
-  "scripts": [
-    "js/main-a.js",
-    "js/ui-editor.js",
-    "js/main-b.js"
-  ]
+    "styles":  [
+                   "styles/base.css",
+                   "styles/layout.css",
+                   "styles/views.css",
+                   "styles/chat.css",
+                   "styles/composer.css",
+                   "styles/notes.css",
+                   "styles/overlays.css",
+                   "styles/settings.css",
+                   "styles/admin.css",
+                   "styles/devices.css",
+                   "styles/tv.css",
+                   "styles/ui-editor.css"
+               ],
+    "scripts":  [
+                    "js/main-a.js",
+                    "js/net.js",
+                    "js/ui-editor.js",
+                    "js/main-b.js"
+                ]
 }
