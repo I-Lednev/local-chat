@@ -553,6 +553,7 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   @keyframes msIn{from{opacity:0}to{opacity:1}}
   .ms-cell .ms-ph{position:absolute;inset:0;display:grid;place-items:center;color:#3f5165;font-size:16px}
   .ms-cell .ms-kind{position:absolute;left:6px;bottom:6px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 5px;font-size:10px}
+  .ms-dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.66);color:#fff;border-radius:6px;padding:2px 5px;font-size:10px;font-weight:600;line-height:1.2;pointer-events:none;z-index:2}
   .ms-cell.sel{outline:3px solid var(--accent);outline-offset:-3px}
   .ms-num{position:absolute;top:6px;right:6px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid #0b0f14}
   .ms-check{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;
@@ -2582,7 +2583,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.73 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.74 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2691,7 +2692,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
     <button type="button" class="ms-filter" data-msf="image">Фото</button>
     <button type="button" class="ms-filter" data-msf="video">Видео</button>
   </div>
-  <div id="msPreview"><button id="msPreviewBack" type="button" aria-label="Назад">‹</button><img id="msPreviewImg" alt=""></div>
+  <div id="msPreview"><button id="msPreviewBack" type="button" aria-label="Назад">‹</button><img id="msPreviewImg" alt=""><span id="msPreviewDur" class="ms-dur" hidden></span></div>
   <div class="ms-grid" id="msGrid"></div>
   <div class="ms-empty" id="msEmpty" hidden></div>
   <div class="ms-bottom">
@@ -8493,7 +8494,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.73 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.74 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10628,6 +10629,15 @@ function mediaFiltered(){
     return true;
   });
 }
+/* 5.74: длительность видео — 1:23 или 1:02:03 */
+function fmtDur(ms){
+  const total = Math.max(0, Math.round(Number(ms || 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  return m + ":" + String(s).padStart(2, "0");
+}
 function mediaLoadMore(){
   const all = mediaFiltered();
   const from = MEDIA.shown || 60;
@@ -10665,6 +10675,13 @@ function renderMediaSheet(){
   if (sheet && previewItem) sheet.classList.remove("expanded");
   if (sheet) sheet.classList.toggle("preview", !!previewItem);
   if (pv) pv.classList.toggle("on", !!previewItem);
+  const pvDur = $("#msPreviewDur");
+  if (pvDur) {
+    const isV = !!(previewItem && (previewItem.video || String(previewItem.mime || "").indexOf("video/") === 0));
+    const dv = isV ? Number(previewItem.duration || 0) : 0;
+    pvDur.hidden = !dv;
+    pvDur.textContent = dv ? fmtDur(dv) : "";
+  }
   if (pvImg && previewItem) {
     pvImg.src = previewItem.preview || previewItem.thumb || "";
     if (!previewItem.preview && typeof Native.mediaThumbForUri === "function") {
@@ -10727,6 +10744,13 @@ function renderMediaSheet(){
     }
     if (m.mime && m.mime.indexOf("video/") === 0) {
       const k = document.createElement("span"); k.className = "ms-kind"; k.textContent = "▶"; b.appendChild(k);
+    }
+    const isVideo = !!(m && (m.video || String(m.mime || "").indexOf("video/") === 0));
+    if (isVideo && Number(m.duration) > 0) {
+      const d = document.createElement("span");
+      d.className = "ms-dur";
+      d.textContent = fmtDur(m.duration);
+      b.appendChild(d);
     }
     const chk = document.createElement("span");
     chk.className = "ms-check";

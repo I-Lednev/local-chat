@@ -64,6 +64,7 @@
   @keyframes msIn{from{opacity:0}to{opacity:1}}
   .ms-cell .ms-ph{position:absolute;inset:0;display:grid;place-items:center;color:#3f5165;font-size:16px}
   .ms-cell .ms-kind{position:absolute;left:6px;bottom:6px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:2px 5px;font-size:10px}
+  .ms-dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.66);color:#fff;border-radius:6px;padding:2px 5px;font-size:10px;font-weight:600;line-height:1.2;pointer-events:none;z-index:2}
   .ms-cell.sel{outline:3px solid var(--accent);outline-offset:-3px}
   .ms-num{position:absolute;top:6px;right:6px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;border:2px solid #0b0f14}
   .ms-check{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;

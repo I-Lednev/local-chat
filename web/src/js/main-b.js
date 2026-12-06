@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.73 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.74 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2206,6 +2206,15 @@ function mediaFiltered(){
     return true;
   });
 }
+/* 5.74: длительность видео — 1:23 или 1:02:03 */
+function fmtDur(ms){
+  const total = Math.max(0, Math.round(Number(ms || 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  return m + ":" + String(s).padStart(2, "0");
+}
 function mediaLoadMore(){
   const all = mediaFiltered();
   const from = MEDIA.shown || 60;
@@ -2243,6 +2252,13 @@ function renderMediaSheet(){
   if (sheet && previewItem) sheet.classList.remove("expanded");
   if (sheet) sheet.classList.toggle("preview", !!previewItem);
   if (pv) pv.classList.toggle("on", !!previewItem);
+  const pvDur = $("#msPreviewDur");
+  if (pvDur) {
+    const isV = !!(previewItem && (previewItem.video || String(previewItem.mime || "").indexOf("video/") === 0));
+    const dv = isV ? Number(previewItem.duration || 0) : 0;
+    pvDur.hidden = !dv;
+    pvDur.textContent = dv ? fmtDur(dv) : "";
+  }
   if (pvImg && previewItem) {
     pvImg.src = previewItem.preview || previewItem.thumb || "";
     if (!previewItem.preview && typeof Native.mediaThumbForUri === "function") {
@@ -2305,6 +2321,13 @@ function renderMediaSheet(){
     }
     if (m.mime && m.mime.indexOf("video/") === 0) {
       const k = document.createElement("span"); k.className = "ms-kind"; k.textContent = "▶"; b.appendChild(k);
+    }
+    const isVideo = !!(m && (m.video || String(m.mime || "").indexOf("video/") === 0));
+    if (isVideo && Number(m.duration) > 0) {
+      const d = document.createElement("span");
+      d.className = "ms-dur";
+      d.textContent = fmtDur(m.duration);
+      b.appendChild(d);
     }
     const chk = document.createElement("span");
     chk.className = "ms-check";

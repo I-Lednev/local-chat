@@ -1380,6 +1380,7 @@ public class MainActivity extends Activity implements ServerHost {
                     o.put("date", it.date);
                     o.put("id", it.id);
                     o.put("video", it.video);
+                    o.put("duration", it.duration);
                     media.put(o);
                 }
             }
@@ -1409,6 +1410,8 @@ public class MainActivity extends Activity implements ServerHost {
                     o.put("name", it.name == null ? "" : it.name);
                     o.put("mime", it.mime == null ? "" : it.mime);
                     o.put("date", it.date);
+                    o.put("video", it.video);
+                    o.put("duration", it.duration);
                     o.put("thumb", thumbFor(it));
                     media.put(o);
                 }
@@ -1614,7 +1617,7 @@ public class MainActivity extends Activity implements ServerHost {
 
     static class MediaItem {
         String uri, name, mime;
-        long date, id;
+        long date, id, duration;
         boolean video;
     }
 
@@ -1710,21 +1713,20 @@ public class MainActivity extends Activity implements ServerHost {
     void collectMedia(java.util.List<MediaItem> out, Uri table, boolean video, int limit) {
         Cursor c = null;
         try {
-            String[] proj = new String[]{
-                    MediaStore.MediaColumns._ID,
-                    MediaStore.MediaColumns.DISPLAY_NAME,
-                    MediaStore.MediaColumns.DATE_ADDED,
-                    MediaStore.MediaColumns.MIME_TYPE,
-                    "datetaken"};
+            java.util.List<String> cols = new java.util.ArrayList<String>();
+            cols.add(MediaStore.MediaColumns._ID);
+            cols.add(MediaStore.MediaColumns.DISPLAY_NAME);
+            cols.add(MediaStore.MediaColumns.DATE_ADDED);
+            cols.add(MediaStore.MediaColumns.MIME_TYPE);
+            cols.add("datetaken");
+            if (video) cols.add("duration");
+            String[] proj = cols.toArray(new String[0]);
             try {
                 c = getContentResolver().query(table, proj, null, null,
                         MediaStore.MediaColumns.DATE_ADDED + " DESC");
             } catch (Throwable t) {
-                String[] proj2 = new String[]{
-                        MediaStore.MediaColumns._ID,
-                        MediaStore.MediaColumns.DISPLAY_NAME,
-                        MediaStore.MediaColumns.DATE_ADDED,
-                        MediaStore.MediaColumns.MIME_TYPE};
+                if (video) cols.remove("duration");
+                String[] proj2 = cols.toArray(new String[0]);
                 c = getContentResolver().query(table, proj2, null, null,
                         MediaStore.MediaColumns.DATE_ADDED + " DESC");
                 proj = proj2;
@@ -1735,6 +1737,7 @@ public class MainActivity extends Activity implements ServerHost {
             int addedCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED);
             int mimeCol = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
             int takenCol = c.getColumnIndex("datetaken");
+            int durCol = video ? c.getColumnIndex("duration") : -1;
             int added = 0;
             while (c.moveToNext() && added < limit) {
                 long id = idCol >= 0 ? c.getLong(idCol) : 0;
@@ -1742,6 +1745,7 @@ public class MainActivity extends Activity implements ServerHost {
                 long addedTs = addedCol >= 0 && !c.isNull(addedCol) ? c.getLong(addedCol) : 0;
                 String mime = mimeCol >= 0 && !c.isNull(mimeCol) ? c.getString(mimeCol) : null;
                 long taken = takenCol >= 0 && !c.isNull(takenCol) ? c.getLong(takenCol) : 0;
+                long dur = durCol >= 0 && !c.isNull(durCol) ? c.getLong(durCol) : 0;
                 long date = taken > 0 ? taken : addedTs * 1000L;
                 Uri uri = android.content.ContentUris.withAppendedId(table, id);
                 MediaItem it = new MediaItem();
@@ -1750,6 +1754,7 @@ public class MainActivity extends Activity implements ServerHost {
                 it.name = name;
                 it.mime = mime;
                 it.date = date;
+                it.duration = dur;
                 it.video = video;
                 out.add(it);
                 added++;
