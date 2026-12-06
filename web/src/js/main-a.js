@@ -3432,16 +3432,43 @@ function pendingMediaBubble(m, caption){
   nativePending.push(item);
   return item;
 }
+async function decodeImageFile(file){
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    return { src: bmp, w: bmp.width, h: bmp.height, close: function(){ try { bmp.close(); } catch(e){} } };
+  } catch(e){}
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise(function(resolve, reject){
+      const im = new Image();
+      im.onload = function(){ resolve(im); };
+      im.onerror = function(){ reject(new Error("decode")); };
+      im.src = url;
+    });
+    return { src: img, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height, close: function(){ try { URL.revokeObjectURL(url); } catch(e){} } };
+  } catch(e) {
+    try { URL.revokeObjectURL(url); } catch(err){}
+    throw e;
+  }
+}
+async function canvasBlob(c, quality){
+  const blob = await new Promise(function(res){ c.toBlob(res, "image/jpeg", quality); });
+  if (blob) return blob;
+  const data = c.toDataURL("image/jpeg", quality);
+  const bin = atob(data.split(",")[1] || "");
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: "image/jpeg" });
+}
 async function maybeCompressImage(file){
   try {
     if (!file || !/^image\//.test(file.type || "")) return file;
     if (/gif|svg/i.test(file.type || "")) return file;
     if (file.size < 200 * 1024) return file;
-    let bmp = null;
-    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
-    catch(e) { try { bmp = await createImageBitmap(file); } catch(e2) { return file; } }
-    const w0 = bmp.width, h0 = bmp.height;
+    const decoded = await decodeImageFile(file);
+    const w0 = decoded.w, h0 = decoded.h;
     const mx = Math.max(w0, h0);
+    if (!w0 || !h0) { decoded.close(); return file; }
     async function encode(maxSide, quality){
       const scale = Math.min(1, maxSide / mx);
       const w = Math.max(1, Math.round(w0 * scale));
@@ -3450,19 +3477,22 @@ async function maybeCompressImage(file){
       c.width = w; c.height = h;
       const g = c.getContext("2d");
       g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
-      g.drawImage(bmp, 0, 0, w, h);
-      return await new Promise(function(res){ c.toBlob(res, "image/jpeg", quality); });
+      g.drawImage(decoded.src, 0, 0, w, h);
+      return await canvasBlob(c, quality);
     }
     let blob = await encode(1600, 0.78);
-    if (!blob) { try { bmp.close(); } catch(e){} return file; }
-    if (blob.size > file.size * 0.6) blob = await encode(1280, 0.72);
-    try { bmp.close(); } catch(e){}
+    if (blob && blob.size > file.size * 0.6) blob = await encode(1280, 0.72);
+    decoded.close();
     if (!blob || blob.size >= file.size * 0.9) return file;
     const base = (file.name || "photo").replace(/\.[^.]+$/, "");
     const out = new File([blob], base + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
     try { toast("Фото сжато: " + fmtSize(file.size) + " → " + fmtSize(out.size)); } catch(e){}
     return out;
-  } catch(e) { return file; }
+  } catch(e) {
+    try { console.warn("compress", e); } catch(err){}
+    try { toast("Не удалось сжать фото — отправляю оригинал"); } catch(err){}
+    return file;
+  }
 }
 function upload(file, caption){
   if (/^video\//.test(file.type || "")) {
