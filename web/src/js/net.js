@@ -1,18 +1,22 @@
 /* ---------- сетевой слой: таймауты, повторы, восстановление ---------- */
-const NET = { lastOk: 0, failing: false, offline: false, retryTimer: 0 };
+const NET = { lastOk: 0, failing: false, offline: false, retryTimer: 0, fails: 0, oks: 0 };
 
 function netSleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 function netOnline(){ return navigator.onLine !== false; }
 function netMarkOk(){
   NET.lastOk = Date.now();
+  NET.fails = 0;
+  NET.oks = (NET.oks || 0) + 1;
   if (NET.retryTimer) { clearTimeout(NET.retryTimer); NET.retryTimer = 0; }
-  if (NET.failing) {
+  if (NET.failing && NET.oks >= 2) {
     NET.failing = false;
     try { toast("Соединение восстановлено"); } catch(e){}
   }
 }
 function netMarkFail(){
-  if (!NET.failing && netOnline()) {
+  NET.fails = (NET.fails || 0) + 1;
+  NET.oks = 0;
+  if (!NET.failing && NET.fails >= 3 && netOnline()) {
     NET.failing = true;
     try { toast("Сервер не отвечает — переподключаюсь…"); } catch(e){}
   }
@@ -42,7 +46,7 @@ function netWrap(fn){
       let timer = 0;
       try {
         const timeout = new Promise(function(_, reject){
-          timer = setTimeout(function(){ reject(new Error("Сервер не отвечает")); }, 9000);
+          timer = setTimeout(function(){ reject(new Error("Сервер не отвечает")); }, 15000);
         });
         const r = await Promise.race([fn(path, opts, signal), timeout]);
         clearTimeout(timer);
