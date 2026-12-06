@@ -1395,7 +1395,7 @@
   @media (min-width:900px){
     html.pc-web #app{flex-direction:row}
     html.pc-web #homeView{
-      width:384px;min-width:384px;max-width:384px;flex:0 0 384px;
+      width:var(--pc-side,384px);min-width:var(--pc-side,384px);max-width:var(--pc-side,384px);flex:0 0 var(--pc-side,384px);
       display:flex;flex-direction:column;border-right:1px solid var(--line);
       background:#0f1620;z-index:2
     }
@@ -1413,7 +1413,7 @@
     html.pc-web #chatScreen{flex:1 1 auto;min-width:0}
     html.pc-web #feed{max-width:min(100%,820px);margin-left:auto;margin-right:auto;width:100%}
     html.pc-web #tabBar{
-      display:flex!important;left:12px;width:calc(384px - 24px);max-width:none;
+      display:flex!important;left:12px;width:calc(var(--pc-side,384px) - 24px);max-width:none;
       transform:none;bottom:calc(8px + env(safe-area-inset-bottom))
     }
     html.pc-web body.in-chat #tabBar{display:flex!important}
@@ -1450,7 +1450,7 @@
     /* настройки и профиль: список слева, содержимое справа */
     html.pc-web #settingsScreen,
     html.pc-web #profileScreen{
-      left:0;right:auto;width:384px;min-width:384px;max-width:384px;
+      left:0;right:auto;width:var(--pc-side,384px);min-width:var(--pc-side,384px);max-width:var(--pc-side,384px);
       border-right:1px solid var(--line);z-index:96;background:var(--bg)
     }
     html.pc-web #settingsScreen:not([hidden]),
@@ -1478,11 +1478,11 @@
     html.pc-web #serverScreen,
     html.pc-web #deviceDetail,
     html.pc-web #cloudInfo,
-    html.pc-web #connInfo{left:384px;right:0;z-index:97;border-left:1px solid var(--line)}
+    html.pc-web #connInfo{left:var(--pc-side,384px);right:0;z-index:97;border-left:1px solid var(--line)}
     html.pc-web #sheet.set-full,
     html.pc-web #devicesSheet.set-full,
     html.pc-web #tvModal.set-full{
-      left:384px;right:0;top:0;bottom:0;z-index:97;
+      left:var(--pc-side,384px);right:0;top:0;bottom:0;z-index:97;
       align-items:stretch;justify-content:stretch
     }
     html.pc-web #sheet.set-full .scrim,
@@ -1496,7 +1496,7 @@
       padding:16px 20px calc(20px + env(safe-area-inset-bottom));animation:none
     }
     /* редактор заметок — справа от списка */
-    html.pc-web #editor{left:384px;right:0;top:0;bottom:0;z-index:70}
+    html.pc-web #editor{left:var(--pc-side,384px);right:0;top:0;bottom:0;z-index:70}
     /* правая панель: заглушка и профиль */
     .pc-empty{max-width:420px;text-align:center;padding:24px}
     .pc-empty-icon{
@@ -1585,18 +1585,32 @@
   .uib-actions .btn{flex:1 1 120px}
   .uib-hint{font-size:12px;color:var(--mute);line-height:1.45;margin:8px 0 20px}
   @media (min-width:900px){
-    html.pc-web #uiBuilderScreen{left:384px;right:0;z-index:97;border-left:1px solid var(--line)}
+    html.pc-web #uiBuilderScreen{left:var(--pc-side,384px);right:0;z-index:97;border-left:1px solid var(--line)}
   }
   /* визуальный редактор */
   #uiEditBar{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
     z-index:400;display:none;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;
     background:rgba(15,22,32,.94);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.5);
+    flex-wrap:wrap;justify-content:center;
     max-width:calc(100vw - 24px)}
   #uiEditBar.on{display:flex}
   #uiEditBar .uib-sel{font-size:12px;color:var(--mute);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #uiEditBar button{border:0;border-radius:9px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
   #uiEditBar #uiEditSave{background:var(--accent);color:#fff}
   #uiEditBar #uiEditExit{background:#1a2533;color:var(--mute);border:1px solid var(--line)}
+  #uiEditBar #uiEditToggle.on{background:var(--accent);color:#fff;box-shadow:0 0 0 2px rgba(76,154,255,.35)}
+  #uiEditBar .uib-pinch{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mute)}
+  #uiResize{position:fixed;display:none;width:18px;height:18px;z-index:402;border-radius:5px;
+    background:var(--accent);border:2px solid #fff;cursor:nwse-resize;touch-action:none;
+    box-shadow:0 2px 8px rgba(0,0,0,.5)}
+  #uiResize.on{display:block}
+  #pcSplitter{position:fixed;top:0;bottom:0;left:var(--pc-side,384px);width:10px;margin-left:-5px;
+    z-index:402;display:none;cursor:col-resize;touch-action:none}
+  html.pc-web body.ui-editing #pcSplitter{display:block}
+  #pcSplitter:after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;
+    background:rgba(76,154,255,.45)}
+  body.ui-editing{-webkit-user-select:none;user-select:none;touch-action:none}
+  #uiInspector,#uiEditBar{touch-action:auto}
   body.ui-edit .ui-hover{outline:2px solid var(--accent)!important;outline-offset:2px}
   body.ui-edit .ui-sel{outline:3px solid #3ddc84!important;outline-offset:2px}
   #uiInspector{position:fixed;right:12px;bottom:12px;z-index:401;display:none;
@@ -1612,6 +1626,7 @@
   @media (max-width:600px){
     #uiInspector{left:8px;right:8px;bottom:8px;width:auto;max-height:62vh}
     #uiEditBar{left:8px;right:8px;transform:none;width:auto}
+    #uiEditBar .uib-sel{display:none}
   }
 </style>
 <style id="uiElements"></style>
@@ -2450,7 +2465,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.35 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.36 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2704,9 +2719,13 @@
 <!-- визуальный редактор: панель и инспектор -->
 <div id="uiEditBar">
   <span class="uib-sel" id="uiEditSel">Выбери элемент</span>
+  <button id="uiEditToggle" type="button">Редактировать</button>
   <button id="uiEditSave" type="button">Сохранить</button>
   <button id="uiEditExit" type="button">Выход</button>
+  <label class="uib-pinch"><input type="checkbox" id="uiPinchText" checked> Шрифт</label>
 </div>
+<div id="uiResize"></div>
+<div id="pcSplitter"></div>
 <div id="uiInspector">
   <h3 id="uiInspTitle">Элемент</h3>
   <div id="uiInspectorBody"></div>
@@ -6795,7 +6814,7 @@ const UI_DEFAULTS = {
   text: "#e7edf4", muted: "#8b98a8", bgApp: "#0f1620", bg: "#0b0f14",
   panel: "#141c26", line: "#1e2836", accent: "#4c9aff", accent2: "#2f7cf6",
   bubble: "#1a232f", own: "#1f5dbb", radius: 16, bubblePadX: 12, bubblePadY: 8,
-  feedPad: 22, elements: {}
+  feedPad: 22, elements: {}, pcSide: 384
 };
 let uiValues = uiMerge(null);
 let uiTemplates = [];
@@ -6879,6 +6898,7 @@ function uiApply(values){
   r.setProperty("--bubble", v.bubble);
   r.setProperty("--ui-own", v.own);
   r.setProperty("--ui-bg-app", v.bgApp);
+  r.setProperty("--pc-side", Number(v.pcSide || 384) + "px");
   uiApplyElementStyles(v.elements || {});
 }
 function uiControlRows(){
@@ -7052,11 +7072,25 @@ function uiInitBoot(){
   }, 700);
 }
 
-const UI_EDIT = { on: false, sel: "", name: "", hover: null, el: null };
+const UI_EDIT = { on: false, editing: false, sel: "", name: "", hover: null, el: null,
+  drag: null, resize: null, split: null, pinch: null, suppressClick: false, pointers: new Set() };
+function uiStylesOf(sel){
+  if (!uiValues.elements) uiValues.elements = {};
+  if (!uiValues.elements[sel]) uiValues.elements[sel] = {};
+  return uiValues.elements[sel];
+}
+function uiSetElStyle(sel, key, val){
+  const st = uiStylesOf(sel);
+  if (val === null || val === "") delete st[key]; else st[key] = val;
+}
+function uiSyncElements(){
+  uiApplyElementStyles(uiValues.elements || {});
+  uiUpdateResize();
+}
 function uiDepth(el){ let d = 0; while (el && el !== document.body){ d++; el = el.parentElement; } return d; }
 function uiFindElement(target){
   if (!target || !target.closest) return null;
-  if (target.closest("#uiEditBar,#uiInspector")) return null;
+  if (target.closest("#uiEditBar,#uiInspector,#uiResize,#pcSplitter")) return null;
   let best = null;
   UI_ELEMENTS.forEach(function(item){
     let el = null;
@@ -7077,23 +7111,72 @@ function uiStartVisual(){
   }
   UI_EDIT.on = true;
   UI_EDIT.sel = ""; UI_EDIT.name = ""; UI_EDIT.el = null;
+  UI_EDIT.hover = null;
+  uiedCancel();
   document.body.classList.add("ui-edit");
   const bar = $("#uiEditBar");
   if (bar) { bar.hidden = false; bar.classList.add("on"); }
-  if ($("#uiEditSel")) $("#uiEditSel").textContent = "Выбери элемент";
+  if ($("#uiEditSel")) $("#uiEditSel").textContent = "Редактор";
   const insp = $("#uiInspector");
   if (insp) { insp.hidden = true; insp.classList.remove("on"); }
-  if ($("#uiHint")) $("#uiHint").textContent = "Режим редактирования: нажми на элемент.";
+  uiSetEditing(false);
+  if ($("#uiHint")) $("#uiHint").textContent = "Редактор открыт. Нажми «Редактировать», чтобы менять интерфейс.";
 }
 function uiStopVisual(){
   UI_EDIT.on = false;
+  uiSetEditing(false);
   document.body.classList.remove("ui-edit");
   document.querySelectorAll(".ui-hover,.ui-sel").forEach(function(el){ el.classList.remove("ui-hover", "ui-sel"); });
   const bar = $("#uiEditBar");
   if (bar) { bar.hidden = true; bar.classList.remove("on"); }
   const insp = $("#uiInspector");
   if (insp) { insp.hidden = true; insp.classList.remove("on"); }
+  uiedCancel();
   UI_EDIT.el = null; UI_EDIT.sel = "";
+}
+function uiSetEditing(on){
+  UI_EDIT.editing = !!on;
+  document.body.classList.toggle("ui-editing", UI_EDIT.editing);
+  const btn = $("#uiEditToggle");
+  if (btn){
+    btn.classList.toggle("on", UI_EDIT.editing);
+    btn.textContent = "Редактировать";
+  }
+  if (!UI_EDIT.editing){
+    uiedCancel();
+    document.querySelectorAll(".ui-hover").forEach(function(el){ el.classList.remove("ui-hover"); });
+    const insp = $("#uiInspector");
+    if (insp) { insp.hidden = true; insp.classList.remove("on"); }
+    const rh = $("#uiResize");
+    if (rh) rh.classList.remove("on");
+    if ($("#uiEditSel")) $("#uiEditSel").textContent = UI_EDIT.sel ? UI_EDIT.name : "Редактор";
+    if ($("#uiHint")) $("#uiHint").textContent = "Редактирование выключено. Интерфейс работает как обычно.";
+  } else {
+    if ($("#uiHint")) $("#uiHint").textContent = "Редактирование: тащи элемент мышью/пальцем, тяни угол для размера, два пальца — масштаб.";
+    uiUpdateResize();
+  }
+}
+function uiedCancel(){
+  UI_EDIT.drag = null;
+  UI_EDIT.resize = null;
+  UI_EDIT.split = null;
+  UI_EDIT.pinch = null;
+}
+function uiUpdateResize(){
+  const h = $("#uiResize");
+  if (!h) return;
+  if (!UI_EDIT.on || !UI_EDIT.editing || !UI_EDIT.el || !document.body.contains(UI_EDIT.el)) {
+    h.classList.remove("on");
+    return;
+  }
+  const r = UI_EDIT.el.getBoundingClientRect();
+  h.style.left = Math.round(r.right - 7) + "px";
+  h.style.top = Math.round(r.bottom - 7) + "px";
+  h.classList.add("on");
+}
+function uiTouchDist(t){
+  if (!t || t.length < 2) return 0;
+  return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 }
 function uiRgbHex(v){
   if (!v) return "#000000";
@@ -7160,6 +7243,7 @@ function uiSelectElement(info){
   if ($("#uiInspTitle")) $("#uiInspTitle").textContent = info.name;
   const insp = $("#uiInspector");
   if (insp) { insp.hidden = false; insp.classList.add("on"); }
+  uiUpdateResize();
 }
 function uiInspectorRead(){
   if (!UI_EDIT.sel) return;
@@ -7176,7 +7260,7 @@ function uiInspectorRead(){
   uiApplyElementStyles(uiValues.elements);
 }
 document.addEventListener("mousemove", function(e){
-  if (!UI_EDIT.on) return;
+  if (!UI_EDIT.on || !UI_EDIT.editing || UI_EDIT.drag || UI_EDIT.pinch) return;
   const info = uiFindElement(e.target);
   if (UI_EDIT.hover && UI_EDIT.hover !== (info && info.el)) {
     UI_EDIT.hover.classList.remove("ui-hover");
@@ -7187,31 +7271,172 @@ document.addEventListener("mousemove", function(e){
     UI_EDIT.hover = info.el;
   }
 }, true);
+document.addEventListener("pointerdown", function(e){
+  if (!UI_EDIT.on || !UI_EDIT.editing) return;
+  if (e.target.closest && e.target.closest("#uiEditBar,#uiInspector,#uiResize,#pcSplitter")) return;
+  if (e.button !== undefined && e.button !== 0) return;
+  UI_EDIT.pointers.add(e.pointerId);
+  if (e.pointerType === "touch" && UI_EDIT.pointers.size > 1) {
+    UI_EDIT.drag = null;
+    return;
+  }
+  const info = uiFindElement(e.target);
+  if (!info) return;
+  const st = (uiValues.elements && uiValues.elements[info.sel]) || {};
+  const tr = String(st.transform || "");
+  const m = tr.match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/);
+  uiSelectElement(info);
+  UI_EDIT.drag = {
+    el: info.el, sel: info.sel, pointerId: e.pointerId,
+    sx: e.clientX, sy: e.clientY,
+    tx: m ? Number(m[1]) : 0, ty: m ? Number(m[2]) : 0,
+    moved: false
+  };
+  UI_EDIT.suppressClick = true;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+document.addEventListener("pointermove", function(e){
+  if (!UI_EDIT.on || !UI_EDIT.editing) return;
+  const rz = UI_EDIT.resize;
+  if (rz && e.pointerId === rz.pointerId) {
+    const w = Math.max(24, Math.round(rz.w + e.clientX - rz.sx));
+    const h = Math.max(16, Math.round(rz.h + e.clientY - rz.sy));
+    uiSetElStyle(rz.sel, "width", w + "px");
+    uiSetElStyle(rz.sel, "height", h + "px");
+    uiSyncElements();
+    e.preventDefault();
+    return;
+  }
+  const sp = UI_EDIT.split;
+  if (sp && e.pointerId === sp.pointerId) {
+    const w = Math.min(520, Math.max(280, Math.round(sp.w + e.clientX - sp.sx)));
+    uiValues.pcSide = w;
+    document.documentElement.style.setProperty("--pc-side", w + "px");
+    uiUpdateResize();
+    e.preventDefault();
+    return;
+  }
+  const d = UI_EDIT.drag;
+  if (!d || e.pointerId !== d.pointerId) return;
+  const dx = e.clientX - d.sx;
+  const dy = e.clientY - d.sy;
+  if (!d.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+  d.moved = true;
+  uiSetElStyle(d.sel, "transform", "translate(" + Math.round(d.tx + dx) + "px," + Math.round(d.ty + dy) + "px)");
+  uiSyncElements();
+  e.preventDefault();
+}, true);
+function uiEndPointer(e){
+  UI_EDIT.pointers.delete(e.pointerId);
+  const d = UI_EDIT.drag;
+  if (d && e.pointerId === d.pointerId) {
+    UI_EDIT.drag = null;
+    if (d.moved) {
+      UI_EDIT.suppressClick = true;
+      try { toast("Сдвиг сохранён в шаблон"); } catch(err){}
+    }
+  }
+  const rz = UI_EDIT.resize;
+  if (rz && e.pointerId === rz.pointerId) UI_EDIT.resize = null;
+  const sp = UI_EDIT.split;
+  if (sp && e.pointerId === sp.pointerId) UI_EDIT.split = null;
+}
+document.addEventListener("pointerup", uiEndPointer, true);
+document.addEventListener("pointercancel", function(e){ UI_EDIT.drag = null; UI_EDIT.resize = null; UI_EDIT.split = null; UI_EDIT.pointers.delete(e.pointerId); }, true);
+document.addEventListener("touchstart", function(e){
+  if (!UI_EDIT.on || !UI_EDIT.editing || !UI_EDIT.sel || !UI_EDIT.el) return;
+  if (e.target.closest && e.target.closest("#uiEditBar,#uiInspector,#uiResize,#pcSplitter")) return;
+  if (e.touches.length !== 2) return;
+  const r = UI_EDIT.el.getBoundingClientRect();
+  const hit = Array.prototype.some.call(e.touches, function(t){
+    return t.clientX >= r.left - 12 && t.clientX <= r.right + 12 && t.clientY >= r.top - 12 && t.clientY <= r.bottom + 12;
+  });
+  if (!hit) return;
+  e.preventDefault();
+  UI_EDIT.drag = null;
+  UI_EDIT.suppressClick = true;
+  const cs = getComputedStyle(UI_EDIT.el);
+  const cur = (uiValues.elements && uiValues.elements[UI_EDIT.sel]) || {};
+  const cw = parseFloat(cur.width);
+  const ch = parseFloat(cur.height);
+  const cf = parseFloat(cur["font-size"]);
+  UI_EDIT.pinch = {
+    dist: Math.max(1, uiTouchDist(e.touches)),
+    w: (String(cur.width || "").indexOf("px") >= 0 && cw) ? cw : UI_EDIT.el.offsetWidth,
+    h: (String(cur.height || "").indexOf("px") >= 0 && ch) ? ch : UI_EDIT.el.offsetHeight,
+    fs: (String(cur["font-size"] || "").indexOf("px") >= 0 && cf) ? cf : (parseFloat(cs.fontSize) || 15)
+  };
+}, {capture: true, passive: false});
+document.addEventListener("touchmove", function(e){
+  const p = UI_EDIT.pinch;
+  if (!p || e.touches.length !== 2) return;
+  e.preventDefault();
+  const ratio = Math.max(0.25, Math.min(4, uiTouchDist(e.touches) / p.dist));
+  uiSetElStyle(UI_EDIT.sel, "width", Math.max(24, Math.round(p.w * ratio)) + "px");
+  uiSetElStyle(UI_EDIT.sel, "height", Math.max(16, Math.round(p.h * ratio)) + "px");
+  if ($("#uiPinchText") && $("#uiPinchText").checked) {
+    uiSetElStyle(UI_EDIT.sel, "font-size", Math.max(6, Math.round(p.fs * ratio)) + "px");
+  }
+  uiSyncElements();
+}, {capture: true, passive: false});
+document.addEventListener("touchend", function(e){
+  if (UI_EDIT.pinch && e.touches.length < 2) UI_EDIT.pinch = null;
+}, true);
 document.addEventListener("click", function(e){
   if (!UI_EDIT.on) return;
-  if (e.target.closest && e.target.closest("#uiEditBar,#uiInspector")) return;
+  if (e.target.closest && e.target.closest("#uiEditBar,#uiInspector,#uiResize,#pcSplitter")) return;
+  if (UI_EDIT.suppressClick) { UI_EDIT.suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
+  if (!UI_EDIT.editing) return;
   const info = uiFindElement(e.target);
   if (!info) return;
   e.preventDefault();
   e.stopPropagation();
   uiSelectElement(info);
 }, true);
+window.addEventListener("scroll", function(){ if (UI_EDIT.editing) uiUpdateResize(); }, true);
+window.addEventListener("resize", function(){ if (UI_EDIT.editing) uiUpdateResize(); });
+$("#uiResize").addEventListener("pointerdown", function(e){
+  if (!UI_EDIT.on || !UI_EDIT.editing || !UI_EDIT.sel || !UI_EDIT.el) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const r = UI_EDIT.el.getBoundingClientRect();
+  UI_EDIT.resize = {
+    sel: UI_EDIT.sel, pointerId: e.pointerId,
+    sx: e.clientX, sy: e.clientY, w: r.width, h: r.height
+  };
+  try { this.setPointerCapture(e.pointerId); } catch(err){}
+});
+$("#pcSplitter").addEventListener("pointerdown", function(e){
+  if (!UI_EDIT.on || !UI_EDIT.editing) return;
+  e.preventDefault();
+  e.stopPropagation();
+  UI_EDIT.split = {
+    pointerId: e.pointerId, sx: e.clientX,
+    w: Number(uiValues.pcSide || 384)
+  };
+  try { this.setPointerCapture(e.pointerId); } catch(err){}
+});
 $("#uiInspectorBody").addEventListener("input", uiInspectorRead);
 $("#uiInspectorBody").addEventListener("change", uiInspectorRead);
 $("#uiInspReset").addEventListener("click", function(){
   if (!UI_EDIT.sel) return;
   if (uiValues.elements) delete uiValues.elements[UI_EDIT.sel];
-  uiApplyElementStyles(uiValues.elements || {});
+  uiSyncElements();
   uiSelectElement({ sel: UI_EDIT.sel, name: UI_EDIT.name, el: UI_EDIT.el });
 });
 $("#uiInspClose").addEventListener("click", function(){
   const insp = $("#uiInspector");
   if (insp) { insp.hidden = true; insp.classList.remove("on"); }
 });
+$("#uiEditToggle").addEventListener("click", function(){
+  if (!UI_EDIT.on) return;
+  uiSetEditing(!UI_EDIT.editing);
+});
 $("#uiEditExit").addEventListener("click", uiStopVisual);
 $("#uiEditSave").addEventListener("click", async function(){
   await uiSaveTemplate(true);
-  uiStopVisual();
+  try { toast("Сохранено в шаблон"); } catch(e){}
 });
 $("#uiVisual").addEventListener("click", uiStartVisual);
 
@@ -7288,7 +7513,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.35 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.36 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
