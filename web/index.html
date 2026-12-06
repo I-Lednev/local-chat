@@ -517,6 +517,13 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   }
   @keyframes msup{from{transform:translate(-50%,24px);opacity:.7}to{transform:translate(-50%,0);opacity:1}}
   #mediaSheet[hidden]{display:none}
+  /* 5.69: панель медиа разворачивается на весь экран при прокрутке вниз */
+  #mediaSheet{transition:height .2s ease,max-height .2s ease}
+  #mediaSheet.expanded{height:min(92dvh,900px);max-height:92dvh}
+  .ms-grab{flex:0 0 auto;height:18px;display:flex;align-items:center;justify-content:center;
+    cursor:grab;touch-action:none;user-select:none}
+  .ms-grab span{width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.28)}
+  .ms-grab:active{cursor:grabbing}
   .ms-head{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}
   .ms-title{flex:1;min-width:0;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ms-cam,.ms-close{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#151d27;color:var(--txt);display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
@@ -2575,7 +2582,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.68 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.69 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2671,6 +2678,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
 
 <!-- выбор медиа как в Telegram -->
 <div id="mediaSheet" hidden>
+  <div class="ms-grab" id="msGrab" aria-hidden="true"><span></span></div>
   <div class="ms-head">
     <button class="ms-cam" id="msCamera" type="button" aria-label="Камера" title="Камера">
       <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -8451,7 +8459,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.68 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.69 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10547,7 +10555,9 @@ function mediaBaseAuth(){
 }
 function closeMediaSheet(restoreText){
   const el = $("#mediaSheet");
-  if (el) { el.hidden = true; el.classList.remove("preview"); }
+  if (el) { el.hidden = true; el.classList.remove("preview", "expanded"); }
+  MEDIA.msNoExpandUntil = 0;
+  MEDIA.lastScrollTop = 0;
   const pv = $("#msPreview");
   if (pv) pv.classList.remove("on");
   const cap = $("#msCaption");
@@ -10610,6 +10620,7 @@ function renderMediaSheet(){
     ? (MEDIA.items || []).find(function(x){ return x && x.uri === MEDIA.previewUri; })
     : null;
   const pv = $("#msPreview"), pvImg = $("#msPreviewImg"), sheet = $("#mediaSheet");
+  if (sheet && previewItem) sheet.classList.remove("expanded");
   if (sheet) sheet.classList.toggle("preview", !!previewItem);
   if (pv) pv.classList.toggle("on", !!previewItem);
   if (pvImg && previewItem) {
@@ -10794,7 +10805,11 @@ function openMediaSheet(){
     try { autosize(); updateSend(); } catch(e){}
   }
   el.hidden = false;
-  el.classList.remove("preview");
+  el.classList.remove("preview", "expanded");
+  MEDIA.msNoExpandUntil = 0;
+  MEDIA.lastScrollTop = 0;
+  const grid0 = $("#msGrid");
+  if (grid0) grid0.scrollTop = 0;
   loadMediaRecent();
 }
 function pickMediaFiles(){
@@ -10880,11 +10895,90 @@ if (msCaptionEl) msCaptionEl.addEventListener("input", function(){
   this.style.height = Math.min(110, this.scrollHeight) + "px";
   mediaDraftSet(this.value);
 });
+/* 5.69: панель медиа — разворот при прокрутке вниз и сворачивание в конце */
+function msSetExpanded(on){
+  const el = $("#mediaSheet");
+  if (!el) return;
+  if (on && el.classList.contains("preview")) return;
+  el.classList.toggle("expanded", !!on);
+  if (on) {
+    const g = $("#msGrid");
+    MEDIA.lastScrollTop = g ? g.scrollTop : 0;
+    MEDIA.msNoExpandUntil = 0;
+  }
+}
 /* бесконечная сетка: 60 + 60 при прокрутке */
 const msGridEl = $("#msGrid");
-if (msGridEl) msGridEl.addEventListener("scroll", function(){
-  if (this.scrollTop + this.clientHeight > this.scrollHeight - 120) mediaLoadMore();
-});
+if (msGridEl) {
+  msGridEl.addEventListener("scroll", function(){
+    const st = this.scrollTop;
+    if (st + this.clientHeight > this.scrollHeight - 120) mediaLoadMore();
+    const el = $("#mediaSheet");
+    if (!el || el.classList.contains("preview")) return;
+    const atBottom = st + this.clientHeight >= this.scrollHeight - 2;
+    if (!el.classList.contains("expanded") && st > 10 && !atBottom
+        && Date.now() > (MEDIA.msNoExpandUntil || 0)) {
+      msSetExpanded(true);
+    }
+    MEDIA.lastScrollTop = st;
+  });
+  // палец: докрутили до конца и продолжаем тянуть вверх — сворачиваем
+  let msLastY = 0, msOver = 0;
+  msGridEl.addEventListener("touchstart", function(e){
+    const t = e.touches && e.touches[0]; if (!t) return;
+    msLastY = t.clientY;
+    msOver = 0;
+  }, { passive: true });
+  msGridEl.addEventListener("touchmove", function(e){
+    const t = e.touches && e.touches[0]; if (!t) return;
+    const el = $("#mediaSheet");
+    if (!el || el.classList.contains("preview")) return;
+    const step = t.clientY - msLastY;
+    msLastY = t.clientY;
+    const atBottom = this.scrollTop + this.clientHeight >= this.scrollHeight - 4;
+    if (atBottom && step < 0) msOver += -step; else msOver = 0;
+    if (el.classList.contains("expanded") && atBottom && msOver > 40) {
+      MEDIA.msNoExpandUntil = Date.now() + 700;
+      msSetExpanded(false);
+      msOver = 0;
+    }
+  }, { passive: true });
+  // колесо: на дне ещё вниз — сворачиваем
+  msGridEl.addEventListener("wheel", function(e){
+    const el = $("#mediaSheet");
+    if (!el || el.classList.contains("preview")) return;
+    if (el.classList.contains("expanded") && e.deltaY > 0
+        && this.scrollTop + this.clientHeight >= this.scrollHeight - 2) {
+      MEDIA.msNoExpandUntil = Date.now() + 700;
+      msSetExpanded(false);
+      e.preventDefault();
+    }
+  }, { passive: false });
+}
+// ручка сверху: вверх — развернуть, вниз — свернуть/закрыть
+const msGrabEl = $("#msGrab");
+if (msGrabEl) {
+  let grabY = 0, grabOn = false;
+  msGrabEl.addEventListener("pointerdown", function(e){
+    grabOn = true; grabY = e.clientY;
+    try { msGrabEl.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  msGrabEl.addEventListener("pointermove", function(e){
+    if (!grabOn) return;
+    const dy = e.clientY - grabY;
+    const el = $("#mediaSheet");
+    if (!el) return;
+    if (dy < -18) { grabOn = false; msSetExpanded(true); }
+    else if (dy > 18) {
+      grabOn = false;
+      if (el.classList.contains("expanded")) msSetExpanded(false);
+      else closeMediaSheet();
+    }
+  });
+  const msGrabEnd = function(){ grabOn = false; };
+  msGrabEl.addEventListener("pointerup", msGrabEnd);
+  msGrabEl.addEventListener("pointercancel", msGrabEnd);
+}
 document.querySelectorAll("#msFilters .ms-filter").forEach(function(b){
   b.addEventListener("click", function(){
     MEDIA.filter = b.getAttribute("data-msf") || "all";

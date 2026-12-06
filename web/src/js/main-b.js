@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.68 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.69 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2167,7 +2167,9 @@ function mediaBaseAuth(){
 }
 function closeMediaSheet(restoreText){
   const el = $("#mediaSheet");
-  if (el) { el.hidden = true; el.classList.remove("preview"); }
+  if (el) { el.hidden = true; el.classList.remove("preview", "expanded"); }
+  MEDIA.msNoExpandUntil = 0;
+  MEDIA.lastScrollTop = 0;
   const pv = $("#msPreview");
   if (pv) pv.classList.remove("on");
   const cap = $("#msCaption");
@@ -2230,6 +2232,7 @@ function renderMediaSheet(){
     ? (MEDIA.items || []).find(function(x){ return x && x.uri === MEDIA.previewUri; })
     : null;
   const pv = $("#msPreview"), pvImg = $("#msPreviewImg"), sheet = $("#mediaSheet");
+  if (sheet && previewItem) sheet.classList.remove("expanded");
   if (sheet) sheet.classList.toggle("preview", !!previewItem);
   if (pv) pv.classList.toggle("on", !!previewItem);
   if (pvImg && previewItem) {
@@ -2414,7 +2417,11 @@ function openMediaSheet(){
     try { autosize(); updateSend(); } catch(e){}
   }
   el.hidden = false;
-  el.classList.remove("preview");
+  el.classList.remove("preview", "expanded");
+  MEDIA.msNoExpandUntil = 0;
+  MEDIA.lastScrollTop = 0;
+  const grid0 = $("#msGrid");
+  if (grid0) grid0.scrollTop = 0;
   loadMediaRecent();
 }
 function pickMediaFiles(){
@@ -2500,11 +2507,90 @@ if (msCaptionEl) msCaptionEl.addEventListener("input", function(){
   this.style.height = Math.min(110, this.scrollHeight) + "px";
   mediaDraftSet(this.value);
 });
+/* 5.69: панель медиа — разворот при прокрутке вниз и сворачивание в конце */
+function msSetExpanded(on){
+  const el = $("#mediaSheet");
+  if (!el) return;
+  if (on && el.classList.contains("preview")) return;
+  el.classList.toggle("expanded", !!on);
+  if (on) {
+    const g = $("#msGrid");
+    MEDIA.lastScrollTop = g ? g.scrollTop : 0;
+    MEDIA.msNoExpandUntil = 0;
+  }
+}
 /* бесконечная сетка: 60 + 60 при прокрутке */
 const msGridEl = $("#msGrid");
-if (msGridEl) msGridEl.addEventListener("scroll", function(){
-  if (this.scrollTop + this.clientHeight > this.scrollHeight - 120) mediaLoadMore();
-});
+if (msGridEl) {
+  msGridEl.addEventListener("scroll", function(){
+    const st = this.scrollTop;
+    if (st + this.clientHeight > this.scrollHeight - 120) mediaLoadMore();
+    const el = $("#mediaSheet");
+    if (!el || el.classList.contains("preview")) return;
+    const atBottom = st + this.clientHeight >= this.scrollHeight - 2;
+    if (!el.classList.contains("expanded") && st > 10 && !atBottom
+        && Date.now() > (MEDIA.msNoExpandUntil || 0)) {
+      msSetExpanded(true);
+    }
+    MEDIA.lastScrollTop = st;
+  });
+  // палец: докрутили до конца и продолжаем тянуть вверх — сворачиваем
+  let msLastY = 0, msOver = 0;
+  msGridEl.addEventListener("touchstart", function(e){
+    const t = e.touches && e.touches[0]; if (!t) return;
+    msLastY = t.clientY;
+    msOver = 0;
+  }, { passive: true });
+  msGridEl.addEventListener("touchmove", function(e){
+    const t = e.touches && e.touches[0]; if (!t) return;
+    const el = $("#mediaSheet");
+    if (!el || el.classList.contains("preview")) return;
+    const step = t.clientY - msLastY;
+    msLastY = t.clientY;
+    const atBottom = this.scrollTop + this.clientHeight >= this.scrollHeight - 4;
+    if (atBottom && step < 0) msOver += -step; else msOver = 0;
+    if (el.classList.contains("expanded") && atBottom && msOver > 40) {
+      MEDIA.msNoExpandUntil = Date.now() + 700;
+      msSetExpanded(false);
+      msOver = 0;
+    }
+  }, { passive: true });
+  // колесо: на дне ещё вниз — сворачиваем
+  msGridEl.addEventListener("wheel", function(e){
+    const el = $("#mediaSheet");
+    if (!el || el.classList.contains("preview")) return;
+    if (el.classList.contains("expanded") && e.deltaY > 0
+        && this.scrollTop + this.clientHeight >= this.scrollHeight - 2) {
+      MEDIA.msNoExpandUntil = Date.now() + 700;
+      msSetExpanded(false);
+      e.preventDefault();
+    }
+  }, { passive: false });
+}
+// ручка сверху: вверх — развернуть, вниз — свернуть/закрыть
+const msGrabEl = $("#msGrab");
+if (msGrabEl) {
+  let grabY = 0, grabOn = false;
+  msGrabEl.addEventListener("pointerdown", function(e){
+    grabOn = true; grabY = e.clientY;
+    try { msGrabEl.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  msGrabEl.addEventListener("pointermove", function(e){
+    if (!grabOn) return;
+    const dy = e.clientY - grabY;
+    const el = $("#mediaSheet");
+    if (!el) return;
+    if (dy < -18) { grabOn = false; msSetExpanded(true); }
+    else if (dy > 18) {
+      grabOn = false;
+      if (el.classList.contains("expanded")) msSetExpanded(false);
+      else closeMediaSheet();
+    }
+  });
+  const msGrabEnd = function(){ grabOn = false; };
+  msGrabEl.addEventListener("pointerup", msGrabEnd);
+  msGrabEl.addEventListener("pointercancel", msGrabEnd);
+}
 document.querySelectorAll("#msFilters .ms-filter").forEach(function(b){
   b.addEventListener("click", function(){
     MEDIA.filter = b.getAttribute("data-msf") || "all";

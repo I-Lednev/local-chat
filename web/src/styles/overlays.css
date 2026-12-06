@@ -28,6 +28,13 @@
   }
   @keyframes msup{from{transform:translate(-50%,24px);opacity:.7}to{transform:translate(-50%,0);opacity:1}}
   #mediaSheet[hidden]{display:none}
+  /* 5.69: панель медиа разворачивается на весь экран при прокрутке вниз */
+  #mediaSheet{transition:height .2s ease,max-height .2s ease}
+  #mediaSheet.expanded{height:min(92dvh,900px);max-height:92dvh}
+  .ms-grab{flex:0 0 auto;height:18px;display:flex;align-items:center;justify-content:center;
+    cursor:grab;touch-action:none;user-select:none}
+  .ms-grab span{width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.28)}
+  .ms-grab:active{cursor:grabbing}
   .ms-head{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto}
   .ms-title{flex:1;min-width:0;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ms-cam,.ms-close{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#151d27;color:var(--txt);display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
