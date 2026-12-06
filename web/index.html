@@ -1599,6 +1599,15 @@
   #uiEditBar #uiEditSave{background:var(--accent);color:#fff}
   #uiEditBar #uiEditExit{background:#1a2533;color:var(--mute);border:1px solid var(--line)}
   #uiEditBar #uiEditReset{background:#2a1418;color:#ffb3b3;border:1px solid #4a2126}
+  #uiEditBar #uiEditMin{background:#141f2d;color:var(--mute);border:1px solid var(--line);width:28px;padding:7px 0}
+  #uiEditFab{position:fixed;left:calc(100vw - 56px);top:calc(60px + env(safe-area-inset-top));
+    width:44px;height:44px;border-radius:50%;z-index:410;display:none;align-items:center;justify-content:center;
+    font:inherit;font-size:13px;font-weight:700;background:#141c26;color:var(--mute);
+    border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer;
+    touch-action:none;user-select:none}
+  #uiEditFab.on{display:flex}
+  #uiEditFab.on.editing{background:var(--accent);color:#fff;border-color:transparent;
+    box-shadow:0 0 0 3px rgba(76,154,255,.25),0 8px 24px rgba(0,0,0,.45)}
   #uiEditBar #uiEditToggle.on{background:var(--accent);color:#fff;box-shadow:0 0 0 2px rgba(76,154,255,.35)}
   #uiEditBar .uib-pinch{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mute)}
   #uiEditBar #uiLevels{flex:1 1 100%;display:none;gap:4px;flex-wrap:wrap;justify-content:center;padding-top:2px}
@@ -2481,7 +2490,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.39 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.40 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2739,9 +2748,11 @@
   <button id="uiEditSave" type="button">Сохранить</button>
   <button id="uiEditExit" type="button">Выход</button>
   <button id="uiEditReset" type="button">Сброс</button>
+  <button id="uiEditMin" type="button" aria-label="Свернуть панель">—</button>
   <label class="uib-pinch"><input type="checkbox" id="uiPinchText" checked> Шрифт</label>
   <div id="uiLevels"></div>
 </div>
+<div id="uiEditFab" title="Редактор UI">UI</div>
 <div id="uiResize"></div>
 <div id="pcSplitter"></div>
 <div id="uiInspector">
@@ -6835,6 +6846,23 @@ const UI_DEFAULTS = {
   bubble: "#1a232f", own: "#1f5dbb", radius: 16, bubblePadX: 12, bubblePadY: 8,
   feedPad: 22, elements: {}, pcSide: 384
 };
+const UI_WIDTH_ONLY = {
+  "#feed .msg:not(.own) .bubble": 1,
+  "#feed .msg.own .bubble": 1
+};
+const UI_BUBBLE_SELS = ["#feed .msg:not(.own) .bubble", "#feed .msg.own .bubble"];
+function uiBubblePeer(sel){
+  if (sel === UI_BUBBLE_SELS[0]) return UI_BUBBLE_SELS[1];
+  if (sel === UI_BUBBLE_SELS[1]) return UI_BUBBLE_SELS[0];
+  return "";
+}
+function uiPxNum(v){
+  const s = String(v == null ? "" : v);
+  if (s.indexOf("%") >= 0) return 0;
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+function uiNoDrag(sel){ return String(sel || "").indexOf("#feed") === 0; }
 let uiValues = uiMerge(null);
 let uiTemplates = [];
 let uiSelectedId = 0;
@@ -6850,11 +6878,6 @@ function uiLocalGet(scope){
 function uiLocalSet(scope, values){
   try { LS.set(uiCacheKey(scope), JSON.stringify(values || {})); } catch(e){}
 }
-const UI_WIDTH_ONLY = {
-  "#feed .msg:not(.own) .bubble": 1,
-  "#feed .msg.own .bubble": 1
-};
-function uiNoDrag(sel){ return String(sel || "").indexOf("#feed") === 0; }
 function uiSanitizeValues(v){
   const o = Object.assign({}, UI_DEFAULTS, v || {});
   o.elements = {};
@@ -6904,6 +6927,30 @@ function uiSanitizeValues(v){
     });
     if (Object.keys(out).length) o.elements[sel] = out;
   });
+  const ba = o.elements[UI_BUBBLE_SELS[0]] || null;
+  const bb = o.elements[UI_BUBBLE_SELS[1]] || null;
+  if (ba || bb) {
+    const fs = Math.max(uiPxNum(ba && ba["font-size"]), uiPxNum(bb && bb["font-size"]));
+    if (fs) {
+      const a = ba || (o.elements[UI_BUBBLE_SELS[0]] = {});
+      const b = bb || (o.elements[UI_BUBBLE_SELS[1]] = {});
+      a["font-size"] = Math.max(6, Math.min(48, Math.round(fs))) + "px";
+      b["font-size"] = a["font-size"];
+    }
+    const w = Math.max(uiPxNum(ba && ba.width), uiPxNum(bb && bb.width));
+    if (w) {
+      const a = ba || (o.elements[UI_BUBBLE_SELS[0]] = {});
+      const b = bb || (o.elements[UI_BUBBLE_SELS[1]] = {});
+      const wv = Math.max(8, Math.min(maxW, Math.round(w))) + "px";
+      [a, b].forEach(function(st){
+        st.width = wv;
+        st["max-width"] = "none";
+        delete st.height;
+        delete st["min-height"];
+        delete st["max-height"];
+      });
+    }
+  }
   o.pcSide = Math.max(280, Math.min(520, Number(o.pcSide) || 384));
   return o;
 }
@@ -6913,6 +6960,11 @@ const UI_ELEMENTS = [
   { sel: "#chatHeader .titles", name: "Плашка названия" },
   { sel: "#chatHeader h1", name: "Название чата" },
   { sel: "#chatHeader .sub", name: "Статус чата" },
+  { sel: "#btnChatBack", name: "Кнопка «Назад»" },
+  { sel: "#chatHeader .ibtn", name: "Кнопка в шапке" },
+  { sel: "#btnShare", name: "Кнопка «Поделиться»" },
+  { sel: "#btnQr", name: "Кнопка QR" },
+  { sel: "#chatHeader .hbtns", name: "Кнопки справа" },
   { sel: "#feed .msg:not(.own) .bubble", name: "Входящий пузырь" },
   { sel: "#feed .msg.own .bubble", name: "Исходящий пузырь" },
   { sel: "#feed .msg", name: "Сообщение" },
@@ -7187,13 +7239,14 @@ function uiInitBoot(){
 }
 
 const UI_EDIT = { on: false, editing: false, sel: "", name: "", hover: null, el: null,
-  drag: null, resize: null, split: null, pinch: null, suppressClick: false, pointers: new Set(), chain: [] };
+  drag: null, resize: null, split: null, pinch: null, suppressClick: false, pointers: new Set(), chain: [],
+  barMin: false, fabDrag: null };
 function uiStylesOf(sel){
   if (!uiValues.elements) uiValues.elements = {};
   if (!uiValues.elements[sel]) uiValues.elements[sel] = {};
   return uiValues.elements[sel];
 }
-function uiSetElStyle(sel, key, val){
+function uiSetElStyle(sel, key, val, nosync){
   const st = uiStylesOf(sel);
   const wonly = !!UI_WIDTH_ONLY[sel];
   if (wonly && /height/.test(key)) {
@@ -7238,6 +7291,10 @@ function uiSetElStyle(sel, key, val){
     }
   }
   if (key === "height" && val) st["max-height"] = "none";
+  if (!nosync && (key === "width" || key === "font-size")) {
+    const peer = uiBubblePeer(sel);
+    if (peer) uiSetElStyle(peer, key, val, true);
+  }
 }
 function uiSyncElements(){
   uiApplyElementStyles(uiValues.elements || {});
@@ -7250,7 +7307,7 @@ function uiLevelChain(el){
     let m = null;
     try { m = el && el.closest ? el.closest(item.sel) : null; } catch(e){}
     if (!m) return;
-    if (chain.some(function(x){ return x.el === m && x.sel === item.sel; })) return;
+    if (chain.some(function(x){ return x.el === m; })) return;
     chain.push({ sel: item.sel, name: item.name, el: m, depth: uiDepth(m) });
   });
   chain.sort(function(a, b){ return a.depth - b.depth; });
@@ -7304,11 +7361,13 @@ function uiStartVisual(){
   const insp = $("#uiInspector");
   if (insp) { insp.hidden = true; insp.classList.remove("on"); }
   uiSetEditing(false);
+  uiSetBarMin(false);
   if ($("#uiHint")) $("#uiHint").textContent = "Редактор открыт. Нажми «Редактировать», чтобы менять интерфейс.";
 }
 function uiStopVisual(){
   UI_EDIT.on = false;
   uiSetEditing(false);
+  uiSetBarMin(false);
   document.body.classList.remove("ui-edit");
   document.querySelectorAll(".ui-hover,.ui-sel").forEach(function(el){ el.classList.remove("ui-hover", "ui-sel"); });
   const bar = $("#uiEditBar");
@@ -7321,6 +7380,8 @@ function uiStopVisual(){
 function uiSetEditing(on){
   UI_EDIT.editing = !!on;
   document.body.classList.toggle("ui-editing", UI_EDIT.editing);
+  const fab = $("#uiEditFab");
+  if (fab) fab.classList.toggle("editing", UI_EDIT.editing);
   const btn = $("#uiEditToggle");
   if (btn){
     btn.classList.toggle("on", UI_EDIT.editing);
@@ -7348,6 +7409,36 @@ function uiedCancel(){
   UI_EDIT.resize = null;
   UI_EDIT.split = null;
   UI_EDIT.pinch = null;
+}
+function uiPlaceFab(){
+  const fab = $("#uiEditFab");
+  if (!fab) return;
+  let x = window.innerWidth - 56, y = 60;
+  try {
+    const p = JSON.parse(LS.get("lc.ui.fab", ""));
+    if (p && isFinite(p.x) && isFinite(p.y)) { x = Number(p.x); y = Number(p.y); }
+  } catch(e){}
+  x = Math.max(4, Math.min(window.innerWidth - 48, x));
+  y = Math.max(4, Math.min(window.innerHeight - 48, y));
+  fab.style.left = Math.round(x) + "px";
+  fab.style.top = Math.round(y) + "px";
+}
+function uiSetBarMin(min){
+  UI_EDIT.barMin = !!min;
+  const bar = $("#uiEditBar");
+  const fab = $("#uiEditFab");
+  if (bar) bar.classList.toggle("on", UI_EDIT.on && !UI_EDIT.barMin);
+  if (fab) {
+    fab.classList.toggle("on", UI_EDIT.on && UI_EDIT.barMin);
+    fab.classList.toggle("editing", UI_EDIT.editing);
+  }
+  if (UI_EDIT.barMin) {
+    const lv = $("#uiLevels");
+    if (lv) lv.classList.remove("on");
+    uiPlaceFab();
+  } else if (UI_EDIT.el && UI_EDIT.editing) {
+    uiRenderLevels(UI_EDIT.el);
+  }
 }
 function uiUpdateResize(){
   const h = $("#uiResize");
@@ -7430,6 +7521,7 @@ function uiSelectElement(info){
     });
   } catch(e){}
   const html =
+    (UI_BUBBLE_SELS.indexOf(info.sel) >= 0 ? '<div class="uib-hint" style="margin:0 0 6px">Применяется к входящим и исходящим</div>' : '') +
     uiInspectorRow("Шрифт", "font-family", "select", fontKey, [
       ["system", "Системный"], ["segoe", "Segoe UI"], ["arial", "Arial"],
       ["georgia", "Georgia"], ["mono", "Моно"], ["verdana", "Verdana"]
@@ -7519,6 +7611,20 @@ document.addEventListener("pointerdown", function(e){
   e.stopPropagation();
 }, true);
 document.addEventListener("pointermove", function(e){
+  const fd = UI_EDIT.fabDrag;
+  if (fd && e.pointerId === fd.id) {
+    const dx = e.clientX - fd.sx;
+    const dy = e.clientY - fd.sy;
+    if (!fd.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+    fd.moved = true;
+    const fab = $("#uiEditFab");
+    if (fab) {
+      fab.style.left = Math.round(Math.max(4, Math.min(window.innerWidth - 48, fd.x + dx))) + "px";
+      fab.style.top = Math.round(Math.max(4, Math.min(window.innerHeight - 48, fd.y + dy))) + "px";
+    }
+    e.preventDefault();
+    return;
+  }
   if (!UI_EDIT.on || !UI_EDIT.editing) return;
   const rz = UI_EDIT.resize;
   if (rz && e.pointerId === rz.pointerId) {
@@ -7555,6 +7661,21 @@ document.addEventListener("pointermove", function(e){
 }, true);
 function uiEndPointer(e){
   UI_EDIT.pointers.delete(e.pointerId);
+  const fd = UI_EDIT.fabDrag;
+  if (fd && e.pointerId === fd.id) {
+    UI_EDIT.fabDrag = null;
+    const fab = $("#uiEditFab");
+    if (fd.moved && fab) {
+      try {
+        LS.set("lc.ui.fab", JSON.stringify({
+          x: parseFloat(fab.style.left) || 0,
+          y: parseFloat(fab.style.top) || 0
+        }));
+      } catch(err){}
+    } else {
+      uiSetBarMin(false);
+    }
+  }
   const d = UI_EDIT.drag;
   if (d && e.pointerId === d.pointerId) {
     UI_EDIT.drag = null;
@@ -7620,7 +7741,7 @@ document.addEventListener("click", function(e){
   uiSelectElement(info);
 }, true);
 window.addEventListener("scroll", function(){ if (UI_EDIT.editing) uiUpdateResize(); }, true);
-window.addEventListener("resize", function(){ if (UI_EDIT.editing) uiUpdateResize(); });
+window.addEventListener("resize", function(){ if (UI_EDIT.barMin) uiPlaceFab(); if (UI_EDIT.editing) uiUpdateResize(); });
 $("#uiResize").addEventListener("pointerdown", function(e){
   if (!UI_EDIT.on || !UI_EDIT.editing || !UI_EDIT.sel || !UI_EDIT.el) return;
   e.preventDefault();
@@ -7698,6 +7819,22 @@ $("#uiResetAll").addEventListener("click", async function(){
 $("#uiEditSave").addEventListener("click", async function(){
   await uiSaveTemplate(true);
   try { toast("Сохранено в шаблон"); } catch(e){}
+});
+$("#uiEditMin").addEventListener("click", function(e){
+  e.preventDefault();
+  e.stopPropagation();
+  uiSetBarMin(true);
+});
+$("#uiEditFab").addEventListener("pointerdown", function(e){
+  if (!UI_EDIT.on) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const r = this.getBoundingClientRect();
+  UI_EDIT.fabDrag = {
+    id: e.pointerId, sx: e.clientX, sy: e.clientY,
+    x: r.left, y: r.top, moved: false
+  };
+  try { this.setPointerCapture(e.pointerId); } catch(err){}
 });
 $("#uiVisual").addEventListener("click", uiStartVisual);
 $("#uiLevels").addEventListener("click", function(e){
@@ -7792,7 +7929,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.39 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.40 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
