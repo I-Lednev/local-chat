@@ -21,6 +21,7 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -42,6 +43,8 @@ STATE_PATH = os.path.join(DATA_DIR, "state.json")
 WEB_DIR = os.path.join(APP_DIR, "web")
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 ACCOUNTS_PATH = os.path.join(DATA_DIR, "accounts.json")
+BILLING_PATH = os.path.join(DATA_DIR, "billing.json")
+TRAFFIC_PATH = os.path.join(DATA_DIR, "traffic.json")
 
 MAX_TEXT = 20000
 MAX_NOTE = 2 * 1024 * 1024
@@ -91,6 +94,155 @@ def default_name():
     if "android" in sys.platform.lower() or "ANDROID_ROOT" in os.environ:
         return "Телефон"
     return "Устройство"
+
+
+def _server_net_counters():
+    rx = tx = 0
+    try:
+        with open("/proc/net/dev", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip().startswith("eth0:"):
+                    parts = line.split(":", 1)[1].split()
+                    if len(parts) >= 9:
+                        rx = int(parts[0])
+                        tx = int(parts[8])
+                    break
+    except Exception:  # noqa: BLE001
+        pass
+    return rx, tx
+
+
+def _server_traffic():
+    rx, tx = _server_net_counters()
+    month = time.strftime("%Y-%m")
+    now = int(time.time())
+    data = {}
+    try:
+        with open(TRAFFIC_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f) or {}
+    except Exception:  # noqa: BLE001
+        data = {}
+    if not data or data.get("month") != month:
+        # первый запуск/новый месяц: считаем от текущих счётчиков
+        data = {"month": month, "rx": rx, "tx": tx,
+                "last_rx": rx, "last_tx": tx, "updated": now}
+    else:
+        lrx = int(data.get("last_rx", rx))
+        ltx = int(data.get("last_tx", tx))
+        data["rx"] = int(data.get("rx", 0)) + max(0, rx - lrx)
+        data["tx"] = int(data.get("tx", 0)) + max(0, tx - ltx)
+        data["last_rx"] = rx
+        data["last_tx"] = tx
+        data["updated"] = now
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = TRAFFIC_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, TRAFFIC_PATH)
+    except Exception:  # noqa: BLE001
+        pass
+    return data
+
+
+def _server_billing():
+    out = {
+        "provider": "", "tariff": "", "traffic_limit_gb": 0,
+        "paid_until": "", "next_payment": "", "price": "", "currency": "RUB",
+    }
+    try:
+        with open(BILLING_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f) or {}
+        if isinstance(data, dict):
+            out.update(data)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _server_tls_until():
+    paths = [
+        "/etc/letsencrypt/live/chat.l-chat.ru/cert.pem",
+        "/etc/letsencrypt/live/l-chat.ru/cert.pem",
+    ]
+    for p in paths:
+        if not os.path.exists(p):
+            continue
+        try:
+            info = ssl._ssl._test_decode_cert(p)  # noqa: SLF001
+            return str(info.get("notAfter") or "")
+        except Exception:  # noqa: BLE001
+            continue
+    return ""
+
+
+def _dir_size(path):
+    total = 0
+    try:
+        for root, _dirs, files in os.walk(path):
+            for name in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, name))
+                except OSError:
+                    pass
+    except Exception:  # noqa: BLE001
+        pass
+    return total
+
+
+def server_status():
+    du = shutil.disk_usage(DATA_DIR if os.path.isdir(DATA_DIR) else "/")
+    mem = {}
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                key, val = line.split(":", 1)
+                mem[key] = int(val.strip().split()[0]) * 1024
+    except Exception:  # noqa: BLE001
+        pass
+    total_mem = int(mem.get("MemTotal", 0))
+    avail_mem = int(mem.get("MemAvailable", 0))
+    used_mem = max(0, total_mem - avail_mem)
+    swap_total = int(mem.get("SwapTotal", 0))
+    swap_free = int(mem.get("SwapFree", 0))
+    up = 0.0
+    try:
+        with open("/proc/uptime", "r", encoding="utf-8") as f:
+            up = float(f.read().split()[0])
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        load = list(os.getloadavg())
+    except Exception:  # noqa: BLE001
+        load = [0.0, 0.0, 0.0]
+    traffic = _server_traffic()
+    billing = _server_billing()
+    return {
+        "ok": True,
+        "version": VERSION,
+        "host": platform.node(),
+        "now": int(time.time()),
+        "uptime_sec": int(up),
+        "cpu": {"count": os.cpu_count() or 1, "load": load},
+        "memory": {
+            "total": total_mem, "used": used_mem, "available": avail_mem,
+            "swap_total": swap_total, "swap_used": max(0, swap_total - swap_free),
+        },
+        "disk": {
+            "total": du.total, "used": du.used, "free": du.free,
+            "percent": round(du.used * 100.0 / du.total, 1) if du.total else 0,
+        },
+        "cleanlink_size": _dir_size(APP_DIR),
+        "traffic": {
+            "month": traffic.get("month", time.strftime("%Y-%m")),
+            "rx": int(traffic.get("rx", 0)),
+            "tx": int(traffic.get("tx", 0)),
+            "total": int(traffic.get("rx", 0)) + int(traffic.get("tx", 0)),
+        },
+        "billing": billing,
+        "tls": {"until": _server_tls_until()},
+        "service": "active",
+    }
 
 
 def human_size(n):
@@ -1535,6 +1687,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self._auth_guard(path, "GET") == "deny":
             return
+
+        if path == "/api/server-status":
+            if CFG.get("auth"):
+                acc = self._current_account()
+                if not acc or acc.get("role") != "admin":
+                    return self._err(403, "только администратор")
+            elif not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            try:
+                return self._json(server_status())
+            except Exception as exc:  # noqa: BLE001
+                return self._err(500, "статус: %s" % exc)
 
         if path == "/api/auth/me":
             if not CFG.get("auth"):

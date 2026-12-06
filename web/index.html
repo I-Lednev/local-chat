@@ -635,14 +635,33 @@
   .setarrow{flex:0 0 auto;color:#5c6b7d;font-size:22px;line-height:1;padding-right:2px}
 
   /* локальная сеть */
-  #localNet,#localServer,#adminScreen{
+  #localNet,#localServer,#adminScreen,#serverScreen{
     position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
     padding-top:env(safe-area-inset-top)
   }
   #localNet{z-index:97}
   #localServer{z-index:98}
   #adminScreen{z-index:98}
-  #localNet[hidden],#localServer[hidden],#adminScreen[hidden]{display:none}
+  #serverScreen{z-index:98}
+  #localNet[hidden],#localServer[hidden],#adminScreen[hidden],#serverScreen[hidden]{display:none}
+  /* статус сервера */
+  .srvgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .srvcard{background:#101821;border:1px solid var(--line);border-radius:14px;padding:14px}
+  .srvlabel{font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px}
+  .srvbig{font-size:22px;font-weight:700;margin-top:4px;line-height:1.15}
+  .srvsub{font-size:12px;color:var(--mute);margin-top:3px}
+  .srvbar{height:8px;border-radius:99px;background:#1a2533;overflow:hidden;margin-top:10px}
+  .srvbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4c9aff,#8ac6ff)}
+  .srvbar.warn i{background:linear-gradient(90deg,#e0a33a,#ffd27a)}
+  .srvbar.danger i{background:linear-gradient(90deg,#e05a5a,#ff9a9a)}
+  .srvlist{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .srvrow{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 12px;background:#0e151e;border:1px solid var(--line);border-radius:10px}
+  .srvrow span{color:var(--mute);font-size:12.5px}
+  .srvrow b{font-size:13px;text-align:right;word-break:break-word}
+  .srvempty{text-align:center;color:var(--mute);padding:30px 16px;font-size:13.5px;line-height:1.5}
+  .srverr{color:#ffb3b3}
+  @media (min-width:760px){ .srvgrid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))} }
   .lncard{
     display:flex;flex-direction:column;gap:5px;padding:16px;
     background:#101821;border:1px solid var(--line);border-radius:14px
@@ -1417,6 +1436,7 @@
     html.pc-web #localNet,
     html.pc-web #localServer,
     html.pc-web #adminScreen,
+    html.pc-web #serverScreen,
     html.pc-web #deviceDetail,
     html.pc-web #cloudInfo,
     html.pc-web #connInfo{left:320px;right:0;z-index:97;border-left:1px solid var(--line)}
@@ -2094,6 +2114,13 @@
         <div class="setmain"><b>Админка</b><span>Управление редактированием сообщений</span></div>
         <div class="setarrow">›</div>
       </button>
+      <button class="setrow" id="setServer" type="button">
+        <div class="seticon">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+        </div>
+        <div class="setmain"><b>Сервер</b><span>Диск, трафик, оплата, uptime</span></div>
+        <div class="setarrow">›</div>
+      </button>
     </div>
   </div>
 </div>
@@ -2136,6 +2163,22 @@
     <div class="setlabel">Оформление</div>
     <div class="setmain" style="padding:2px 0 6px"><b>Фон чатов</b><span>Ненавязчивый фон во всех чатах</span></div>
     <div class="bgpicker" id="bgPicker"></div>
+  </div>
+</div>
+
+<!-- статус сервера -->
+<div id="serverScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="serverBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Статус сервера</div>
+    <button class="ibtn" id="serverRefresh" aria-label="Обновить" title="Обновить">
+      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 4v7h-7"/></svg>
+    </button>
+  </div>
+  <div class="setbody" id="serverBody">
+    <div class="srvempty">Загрузка…</div>
   </div>
 </div>
 
@@ -2209,7 +2252,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.29 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.30 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6311,8 +6354,82 @@ function openAdmin(){
   updateSettingsVisibility();
 }
 
+/* ---------- статус сервера ---------- */
+function fmtUptime(sec){
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return (d ? d + " д " : "") + h + " ч " + m + " мин";
+}
+function srvBar(pct){
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const cls = p > 90 ? " danger" : (p > 75 ? " warn" : "");
+  return '<div class="srvbar' + cls + '"><i style="width:' + p.toFixed(1) + '%"></i></div>';
+}
+function renderServerStatus(d){
+  const body = $("#serverBody");
+  if (!body) return;
+  const disk = d.disk || {}, mem = d.memory || {}, tr = d.traffic || {}, bill = d.billing || {};
+  const cpu = d.cpu || {}, tls = d.tls || {};
+  const limitGb = Number(bill.traffic_limit_gb) || 0;
+  const limit = limitGb * 1024 * 1024 * 1024;
+  const trPct = limit > 0 ? (Number(tr.total || 0) * 100 / limit) : 0;
+  const memPct = Number(mem.total) > 0 ? (Number(mem.used) * 100 / Number(mem.total)) : 0;
+  const diskPct = Number(disk.percent) || 0;
+  const pay = bill.paid_until || "не указано";
+  const next = bill.next_payment || "не указано";
+  const price = bill.price ? (bill.price + " " + (bill.currency || "")) : "не указано";
+  body.innerHTML =
+    '<div class="srvgrid">' +
+      '<div class="srvcard"><div class="srvlabel">Диск</div>' +
+        '<div class="srvbig">' + fmtSize(disk.used || 0) + ' / ' + fmtSize(disk.total || 0) + '</div>' +
+        '<div class="srvsub">свободно ' + fmtSize(disk.free || 0) + ' · ' + diskPct.toFixed(1) + '%</div>' + srvBar(diskPct) + '</div>' +
+      '<div class="srvcard"><div class="srvlabel">Трафик</div>' +
+        '<div class="srvbig">' + fmtSize(tr.total || 0) + (limit > 0 ? (' / ' + limitGb + ' ГБ') : '') + '</div>' +
+        '<div class="srvsub">RX ' + fmtSize(tr.rx || 0) + ' · TX ' + fmtSize(tr.tx || 0) + ' · ' + esc(tr.month || '') + '</div>' +
+        (limit > 0 ? srvBar(trPct) : '') + '</div>' +
+      '<div class="srvcard"><div class="srvlabel">Память</div>' +
+        '<div class="srvbig">' + fmtSize(mem.used || 0) + ' / ' + fmtSize(mem.total || 0) + '</div>' +
+        '<div class="srvsub">доступно ' + fmtSize(mem.available || 0) + ' · swap ' + fmtSize(mem.swap_used || 0) + '</div>' + srvBar(memPct) + '</div>' +
+      '<div class="srvcard"><div class="srvlabel">CPU и uptime</div>' +
+        '<div class="srvbig">' + (cpu.count || 1) + ' ядра</div>' +
+        '<div class="srvsub">load ' + (cpu.load || []).join(' / ') + '</div>' +
+        '<div class="srvsub">uptime ' + fmtUptime(d.uptime_sec) + '</div></div>' +
+    '</div>' +
+    '<div class="srvlist">' +
+      '<div class="srvrow"><span>Провайдер</span><b>' + esc(bill.provider || 'не указано') + '</b></div>' +
+      '<div class="srvrow"><span>Тариф</span><b>' + esc(bill.tariff || 'не указано') + '</b></div>' +
+      '<div class="srvrow"><span>Оплачено до</span><b>' + esc(pay) + '</b></div>' +
+      '<div class="srvrow"><span>Следующая оплата</span><b>' + esc(next) + '</b></div>' +
+      '<div class="srvrow"><span>Сумма</span><b>' + esc(price) + '</b></div>' +
+      '<div class="srvrow"><span>TLS-сертификат</span><b>' + esc(tls.until || 'неизвестно') + '</b></div>' +
+      '<div class="srvrow"><span>Версия</span><b>' + esc(d.version || '') + ' · ' + esc(d.host || '') + '</b></div>' +
+      '<div class="srvrow"><span>CleanLink на диске</span><b>' + fmtSize(d.cleanlink_size || 0) + '</b></div>' +
+      '<div class="srvrow"><span>Служба</span><b>' + esc(d.service || '') + '</b></div>' +
+    '</div>';
+}
+async function loadServerStatus(){
+  const body = $("#serverBody");
+  if (body) body.innerHTML = '<div class="srvempty">Загрузка…</div>';
+  try {
+    const d = await api("/api/server-status");
+    renderServerStatus(d || {});
+  } catch(e) {
+    if (body) body.innerHTML = '<div class="srvempty srverr">Не удалось получить статус сервера.<br>Он доступен в облаке/на ПК под администратором.</div>';
+  }
+}
+function openServer(){
+  const page = $("#serverScreen");
+  if (!page) return;
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = false;
+  document.body.classList.add("settings-open");
+  hideSettingsPanels("#serverScreen");
+  page.hidden = false;
+  loadServerStatus();
+}
+
 function hideSettingsPanels(except){
-  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen"].forEach(function(sel){
+  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#serverScreen"].forEach(function(sel){
     if (sel === except) return;
     const el = $(sel);
     if (!el) return;
@@ -6384,7 +6501,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.29 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.30 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -6502,6 +6619,7 @@ function closeSheets(){
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return; }
   // полноэкранная навигация настроек: устройство → список → меню
   if (!$("#localServer").hidden) { openSettings(); return; }
+  if (!$("#serverScreen").hidden) { $("#serverScreen").hidden = true; return; }
   if (!$("#adminScreen").hidden) { openSettings(); return; }
   if (!$("#localNet").hidden) { openSettings(); return; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return; }
@@ -8292,6 +8410,12 @@ $("#setUpdates").addEventListener("click", () => {
 });
 $("#setAdminPanel").addEventListener("click", openAdmin);
 $("#adminBack").addEventListener("click", openSettings);
+$("#setServer").addEventListener("click", openServer);
+$("#serverBack").addEventListener("click", function(){
+  const p = $("#serverScreen");
+  if (p) p.hidden = true;
+});
+$("#serverRefresh").addEventListener("click", loadServerStatus);
 $("#setDevices").addEventListener("click", openSettingsDevices);
 $("#sheetBack").addEventListener("click", openSettings);
 $("#devicesBack").addEventListener("click", openSettings);
@@ -9622,6 +9746,7 @@ function appBack(){
   if (!$("#cloudMenu").hidden) { closeCloudMenu(); return true; }
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return true; }
   if (!$("#localServer").hidden) { openSettings(); return true; }
+  if (!$("#serverScreen").hidden) { $("#serverScreen").hidden = true; return true; }
   if (!$("#adminScreen").hidden) { openSettings(); return true; }
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
