@@ -3436,22 +3436,28 @@ async function maybeCompressImage(file){
   try {
     if (!file || !/^image\//.test(file.type || "")) return file;
     if (/gif|svg/i.test(file.type || "")) return file;
-    if (file.size < 800 * 1024) return file;
+    if (file.size < 200 * 1024) return file;
     let bmp = null;
     try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
     catch(e) { try { bmp = await createImageBitmap(file); } catch(e2) { return file; } }
     const w0 = bmp.width, h0 = bmp.height;
     const mx = Math.max(w0, h0);
-    if (file.size <= 1.5 * 1024 * 1024 && mx <= 2000) { try { bmp.close(); } catch(e){} return file; }
-    const scale = Math.min(1, 1920 / mx);
-    const w = Math.max(1, Math.round(w0 * scale));
-    const h = Math.max(1, Math.round(h0 * scale));
-    const c = document.createElement("canvas");
-    c.width = w; c.height = h;
-    c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    async function encode(maxSide, quality){
+      const scale = Math.min(1, maxSide / mx);
+      const w = Math.max(1, Math.round(w0 * scale));
+      const h = Math.max(1, Math.round(h0 * scale));
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+      g.drawImage(bmp, 0, 0, w, h);
+      return await new Promise(function(res){ c.toBlob(res, "image/jpeg", quality); });
+    }
+    let blob = await encode(1600, 0.78);
+    if (!blob) { try { bmp.close(); } catch(e){} return file; }
+    if (blob.size > file.size * 0.6) blob = await encode(1280, 0.72);
     try { bmp.close(); } catch(e){}
-    const blob = await new Promise(function(res){ c.toBlob(res, "image/jpeg", 0.82); });
-    if (!blob || blob.size >= file.size * 0.95) return file;
+    if (!blob || blob.size >= file.size * 0.9) return file;
     const base = (file.name || "photo").replace(/\.[^.]+$/, "");
     const out = new File([blob], base + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
     try { toast("Фото сжато: " + fmtSize(file.size) + " → " + fmtSize(out.size)); } catch(e){}
