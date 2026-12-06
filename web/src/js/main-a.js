@@ -3491,6 +3491,10 @@ async function askCaptionAndUpload(files){
 
 async function sendText(){
   const ta = $("#input");
+  if (typeof sendPasteTray === "function" && $("#pasteTray") && !$("#pasteTray").hidden) {
+    sendPasteTray();
+    return;
+  }
   const text = ta.value.trim();
   if (!text) return;
   if (S.offline && MODE !== "cloud") { toast("Телефон не в сети — локальные сообщения недоступны"); return; }
