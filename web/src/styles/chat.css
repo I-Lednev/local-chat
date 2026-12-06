@@ -261,3 +261,6 @@
 #feed .time,#feed .who,#feed .bubble .fname,#feed .bubble .fsize,
 #feed .bubble .linkcard .ln,#feed .bubble .linkcard .lu,
 #feed .bubble .octext,#feed .bubble .rq-text{font-size:inherit!important}
+
+/* 5.60: подпись фото наследует шрифт */
+#feed .bubble .caption{font-size:inherit!important}

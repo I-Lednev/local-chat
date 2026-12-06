@@ -197,6 +197,7 @@ const UI_ELEMENTS = [
   { sel: "#feed .who", name: "Имя отправителя" },
   { sel: "#feed .msg .ava", name: "Кружок отправителя" },
   { sel: "#feed .bubble .msize", name: "Размер вложения" },
+  { sel: "#feed .bubble .caption", name: "Подпись к фото" },
   { sel: "#composer", name: "Панель ввода" },
   { sel: "#input", name: "Поле ввода" },
   { sel: "#btnSend", name: "Кнопка отправки" },

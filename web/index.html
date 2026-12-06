@@ -327,6 +327,9 @@
 #feed .bubble .linkcard .ln,#feed .bubble .linkcard .lu,
 #feed .bubble .octext,#feed .bubble .rq-text{font-size:inherit!important}
 
+/* 5.60: подпись фото наследует шрифт */
+#feed .bubble .caption{font-size:inherit!important}
+
   /* ---------- composer ---------- */
   #composer{
     position:absolute; bottom:0; left:0; right:0; z-index:6;
@@ -2573,7 +2576,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.59 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.60 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -7249,6 +7252,7 @@ const UI_ELEMENTS = [
   { sel: "#feed .who", name: "Имя отправителя" },
   { sel: "#feed .msg .ava", name: "Кружок отправителя" },
   { sel: "#feed .bubble .msize", name: "Размер вложения" },
+  { sel: "#feed .bubble .caption", name: "Подпись к фото" },
   { sel: "#composer", name: "Панель ввода" },
   { sel: "#input", name: "Поле ввода" },
   { sel: "#btnSend", name: "Кнопка отправки" },
@@ -8327,7 +8331,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.59 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.60 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
