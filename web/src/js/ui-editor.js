@@ -12,7 +12,7 @@ const UI_DEFAULTS = {
   text: "#e7edf4", muted: "#8b98a8", bgApp: "#0f1620", bg: "#0b0f14",
   panel: "#141c26", line: "#1e2836", accent: "#4c9aff", accent2: "#2f7cf6",
   bubble: "#1a232f", own: "#1f5dbb", radius: 16, bubblePadX: 12, bubblePadY: 8,
-  feedPad: 22, elements: {}, pcSide: 384, brandLogo: "", texts: {}
+  feedPad: 22, elements: {}, pcSide: 384, scale: 1, brandLogo: "", texts: {}
 };
 const UI_WIDTH_ONLY = {
   "#feed .msg:not(.own) .bubble": 1,
@@ -167,6 +167,7 @@ function uiSanitizeValues(v){
     });
   }
   o.pcSide = Math.max(280, Math.min(520, Number(o.pcSide) || 384));
+  o.scale = Math.max(0.8, Math.min(1.5, Number(o.scale) || 1));
   return o;
 }
 function uiMerge(v){ return uiSanitizeValues(v); }
@@ -265,6 +266,7 @@ function uiApply(values){
   r.setProperty("--ui-own", v.own);
   r.setProperty("--ui-bg-app", v.bgApp);
   r.setProperty("--pc-side", Number(v.pcSide || 384) + "px");
+  r.setProperty("--ui-scale", String(v.scale || 1));
   uiApplyElementStyles(v.elements || {});
   uiApplyBrand(v.brandLogo);
   uiApplyTexts(v.texts || {});
@@ -338,6 +340,7 @@ function uiControlRows(){
       ["system", "Системный"], ["segoe", "Segoe UI"], ["arial", "Arial"],
       ["georgia", "Georgia"], ["mono", "Моно"], ["verdana", "Verdana"]
     ]},
+    { key: "scale", label: "Масштаб интерфейса", type: "range", min: 0.8, max: 1.5, step: 0.05 },
     { key: "fontSize", label: "Размер текста", type: "range", min: 11, max: 26, step: 1 },
     { key: "fontWeight", label: "Жирность", type: "select", options: [
       ["300", "Тонкий"], ["400", "Обычный"], ["500", "Средний"], ["600", "Полужирный"], ["700", "Жирный"]

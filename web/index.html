@@ -1456,7 +1456,7 @@ html.pc-web #feed .msg:not(.own) .col{margin-left:auto;margin-right:0;align-item
     html.pc-web body.settings-open #pcPane{display:flex!important}
     html.pc-web body.settings-open #chatScreen{display:none!important}
     html.pc-web #chatScreen{flex:1 1 auto;min-width:0}
-    html.pc-web #feed{max-width:min(100%,820px);margin-left:auto;margin-right:auto;width:100%}
+    html.pc-web #feed{max-width:none;margin-left:0;margin-right:0;width:100%}
     html.pc-web #tabBar{
       display:flex!important;left:12px;width:calc(var(--pc-side,384px) - 24px);max-width:none;
       transform:none;bottom:calc(8px + env(safe-area-inset-bottom))
@@ -1469,7 +1469,7 @@ html.pc-web #feed .msg:not(.own) .col{margin-left:auto;margin-right:0;align-item
     html.pc-web #homeActs{gap:4px}
     html.pc-web #homeActs .ibtn{width:34px;height:34px;border-radius:10px}
     html.pc-web #homeActs .ibtn svg{width:18px;height:18px}
-    html.pc-web .homelist{max-width:none;padding:6px 8px calc(104px + env(safe-area-inset-bottom))}
+    html.pc-web .homelist{max-width:none;margin:0;padding:6px 8px calc(104px + env(safe-area-inset-bottom))}
     html.pc-web .chatfilters{
       padding:8px 8px 6px;gap:5px;flex-wrap:wrap;overflow:visible
     }
@@ -1697,6 +1697,14 @@ html.pc-web #feed .msg:not(.own) .col{margin-left:auto;margin-right:0;align-item
     #uiEditBar{left:8px;right:8px;transform:none;width:auto}
     #uiEditBar .uib-sel{display:none}
   }
+
+/* 5.52: глобальный масштаб и скроллбар справа */
+html{zoom:var(--ui-scale,1)}
+html.pc-web #feed{scrollbar-width:thin;scrollbar-color:rgba(76,154,255,.45) transparent}
+html.pc-web #feed::-webkit-scrollbar{width:9px}
+html.pc-web #feed::-webkit-scrollbar-track{background:transparent;margin:72px 0 78px}
+html.pc-web #feed::-webkit-scrollbar-thumb{background:rgba(76,154,255,.34);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55);border:2px solid transparent;background-clip:padding-box}
 </style>
 <style id="uiElements"></style>
 </head>
@@ -2542,7 +2550,7 @@ html.pc-web #feed .msg:not(.own) .col{margin-left:auto;margin-right:0;align-item
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.51 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.52 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -7025,7 +7033,7 @@ const UI_DEFAULTS = {
   text: "#e7edf4", muted: "#8b98a8", bgApp: "#0f1620", bg: "#0b0f14",
   panel: "#141c26", line: "#1e2836", accent: "#4c9aff", accent2: "#2f7cf6",
   bubble: "#1a232f", own: "#1f5dbb", radius: 16, bubblePadX: 12, bubblePadY: 8,
-  feedPad: 22, elements: {}, pcSide: 384, brandLogo: "", texts: {}
+  feedPad: 22, elements: {}, pcSide: 384, scale: 1, brandLogo: "", texts: {}
 };
 const UI_WIDTH_ONLY = {
   "#feed .msg:not(.own) .bubble": 1,
@@ -7180,6 +7188,7 @@ function uiSanitizeValues(v){
     });
   }
   o.pcSide = Math.max(280, Math.min(520, Number(o.pcSide) || 384));
+  o.scale = Math.max(0.8, Math.min(1.5, Number(o.scale) || 1));
   return o;
 }
 function uiMerge(v){ return uiSanitizeValues(v); }
@@ -7278,6 +7287,7 @@ function uiApply(values){
   r.setProperty("--ui-own", v.own);
   r.setProperty("--ui-bg-app", v.bgApp);
   r.setProperty("--pc-side", Number(v.pcSide || 384) + "px");
+  r.setProperty("--ui-scale", String(v.scale || 1));
   uiApplyElementStyles(v.elements || {});
   uiApplyBrand(v.brandLogo);
   uiApplyTexts(v.texts || {});
@@ -7351,6 +7361,7 @@ function uiControlRows(){
       ["system", "Системный"], ["segoe", "Segoe UI"], ["arial", "Arial"],
       ["georgia", "Georgia"], ["mono", "Моно"], ["verdana", "Verdana"]
     ]},
+    { key: "scale", label: "Масштаб интерфейса", type: "range", min: 0.8, max: 1.5, step: 0.05 },
     { key: "fontSize", label: "Размер текста", type: "range", min: 11, max: 26, step: 1 },
     { key: "fontWeight", label: "Жирность", type: "select", options: [
       ["300", "Тонкий"], ["400", "Обычный"], ["500", "Средний"], ["600", "Полужирный"], ["700", "Жирный"]
@@ -8282,7 +8293,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.51 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.52 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),

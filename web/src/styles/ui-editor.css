@@ -126,3 +126,11 @@
     #uiEditBar{left:8px;right:8px;transform:none;width:auto}
     #uiEditBar .uib-sel{display:none}
   }
+
+/* 5.52: глобальный масштаб и скроллбар справа */
+html{zoom:var(--ui-scale,1)}
+html.pc-web #feed{scrollbar-width:thin;scrollbar-color:rgba(76,154,255,.45) transparent}
+html.pc-web #feed::-webkit-scrollbar{width:9px}
+html.pc-web #feed::-webkit-scrollbar-track{background:transparent;margin:72px 0 78px}
+html.pc-web #feed::-webkit-scrollbar-thumb{background:rgba(76,154,255,.34);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55);border:2px solid transparent;background-clip:padding-box}
