@@ -2499,7 +2499,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.46 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.47 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -4291,7 +4291,7 @@ async function heartbeatTick(){
   try {
     if (window.AbortController) {
       ctrl = new AbortController();
-      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 8000);
+      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 12000);
     }
     await fetch(heartbeatUrl(), {
       headers: headers(),
@@ -4324,12 +4324,12 @@ async function heartbeatTick(){
     PHONE.ping = null;
     updatePhoneStatus();
     // не уходим в облако сами: остаёмся в кэше, локальные чаты только для чтения
-    if (HB.fails >= 3) enterOfflineMode("Телефон не в сети");
+    if (HB.fails >= 4) enterOfflineMode("Телефон не в сети");
   } finally {
     if (tm) clearTimeout(tm);
     HB.busy = false;
   }
-  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 30000 : 5000);
+  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 60000 : 8000);
 }
 function startCloudHeartbeat(){
   if (!isPingableClient() || HB.redirecting || HB.timer) return;
@@ -4373,8 +4373,8 @@ function phoneState(){
   if (cloudPhoneFound()) return "green";
   if (!isPhonePage()) return "black";
   const fails = Math.max(HB.fails || 0, PHONE.fails || 0);
-  if (fails >= 2) return "black";
-  if (fails === 1) return "red";
+  if (fails >= 4) return "black";
+  if (fails > 0) return "yellow";
   if (PHONE.ping == null) return "black"; // не показываем зелёный до первого успеха
   if (PHONE.ping > 400) return "red";
   if (PHONE.ping > 150) return "yellow";
@@ -6884,7 +6884,7 @@ function netMarkOk(){
 function netMarkFail(){
   NET.fails = (NET.fails || 0) + 1;
   NET.oks = 0;
-  if (!NET.failing && NET.fails >= 3 && netOnline()) {
+  if (!NET.failing && NET.fails >= 4 && netOnline()) {
     NET.failing = true;
     try { toast("Сервер не отвечает — переподключаюсь…"); } catch(e){}
   }
@@ -6914,7 +6914,7 @@ function netWrap(fn){
       let timer = 0;
       try {
         const timeout = new Promise(function(_, reject){
-          timer = setTimeout(function(){ reject(new Error("Сервер не отвечает")); }, 15000);
+          timer = setTimeout(function(){ reject(new Error("Сервер не отвечает")); }, 20000);
         });
         const r = await Promise.race([fn(path, opts, signal), timeout]);
         clearTimeout(timer);
@@ -8222,7 +8222,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.46 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.47 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),

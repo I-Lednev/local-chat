@@ -1514,7 +1514,7 @@ async function heartbeatTick(){
   try {
     if (window.AbortController) {
       ctrl = new AbortController();
-      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 8000);
+      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 12000);
     }
     await fetch(heartbeatUrl(), {
       headers: headers(),
@@ -1547,12 +1547,12 @@ async function heartbeatTick(){
     PHONE.ping = null;
     updatePhoneStatus();
     // не уходим в облако сами: остаёмся в кэше, локальные чаты только для чтения
-    if (HB.fails >= 3) enterOfflineMode("Телефон не в сети");
+    if (HB.fails >= 4) enterOfflineMode("Телефон не в сети");
   } finally {
     if (tm) clearTimeout(tm);
     HB.busy = false;
   }
-  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 30000 : 5000);
+  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 60000 : 8000);
 }
 function startCloudHeartbeat(){
   if (!isPingableClient() || HB.redirecting || HB.timer) return;
@@ -1596,8 +1596,8 @@ function phoneState(){
   if (cloudPhoneFound()) return "green";
   if (!isPhonePage()) return "black";
   const fails = Math.max(HB.fails || 0, PHONE.fails || 0);
-  if (fails >= 2) return "black";
-  if (fails === 1) return "red";
+  if (fails >= 4) return "black";
+  if (fails > 0) return "yellow";
   if (PHONE.ping == null) return "black"; // не показываем зелёный до первого успеха
   if (PHONE.ping > 400) return "red";
   if (PHONE.ping > 150) return "yellow";

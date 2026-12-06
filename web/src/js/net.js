@@ -16,7 +16,7 @@ function netMarkOk(){
 function netMarkFail(){
   NET.fails = (NET.fails || 0) + 1;
   NET.oks = 0;
-  if (!NET.failing && NET.fails >= 3 && netOnline()) {
+  if (!NET.failing && NET.fails >= 4 && netOnline()) {
     NET.failing = true;
     try { toast("Сервер не отвечает — переподключаюсь…"); } catch(e){}
   }
@@ -46,7 +46,7 @@ function netWrap(fn){
       let timer = 0;
       try {
         const timeout = new Promise(function(_, reject){
-          timer = setTimeout(function(){ reject(new Error("Сервер не отвечает")); }, 15000);
+          timer = setTimeout(function(){ reject(new Error("Сервер не отвечает")); }, 20000);
         });
         const r = await Promise.race([fn(path, opts, signal), timeout]);
         clearTimeout(timer);
