@@ -2576,7 +2576,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.64 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.65 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6123,7 +6123,10 @@ $("#imgInfo").addEventListener("click", (e) => {
 $("#imgInfoClose").addEventListener("click", closeImgInfo);
 $("#imgClose").addEventListener("click", closeImage);
 $("#imgView").addEventListener("click", (e) => {
-  if (e.target.id === "imgView" || e.target.id === "imgBig") closeImage();
+  if (e.target.closest && e.target.closest("button,a,#imgInfoPanel")) return;
+  if (e.target.id === "imgView" || e.target.id === "imgBig") {
+    $("#imgView").classList.toggle("barsHidden");
+  }
 });
 /* закрытие просмотра свайпом снизу вверх — тянется за пальцем */
 (function(){
@@ -8439,7 +8442,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.64 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.65 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),

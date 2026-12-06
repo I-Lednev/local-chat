@@ -3269,7 +3269,10 @@ $("#imgInfo").addEventListener("click", (e) => {
 $("#imgInfoClose").addEventListener("click", closeImgInfo);
 $("#imgClose").addEventListener("click", closeImage);
 $("#imgView").addEventListener("click", (e) => {
-  if (e.target.id === "imgView" || e.target.id === "imgBig") closeImage();
+  if (e.target.closest && e.target.closest("button,a,#imgInfoPanel")) return;
+  if (e.target.id === "imgView" || e.target.id === "imgBig") {
+    $("#imgView").classList.toggle("barsHidden");
+  }
 });
 /* закрытие просмотра свайпом снизу вверх — тянется за пальцем */
 (function(){
