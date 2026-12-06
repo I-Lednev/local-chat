@@ -1598,6 +1598,7 @@
   #uiEditBar button{border:0;border-radius:9px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
   #uiEditBar #uiEditSave{background:var(--accent);color:#fff}
   #uiEditBar #uiEditExit{background:#1a2533;color:var(--mute);border:1px solid var(--line)}
+  #uiEditBar #uiEditReset{background:#2a1418;color:#ffb3b3;border:1px solid #4a2126}
   #uiEditBar #uiEditToggle.on{background:var(--accent);color:#fff;box-shadow:0 0 0 2px rgba(76,154,255,.35)}
   #uiEditBar .uib-pinch{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mute)}
   #uiEditBar #uiLevels{flex:1 1 100%;display:none;gap:4px;flex-wrap:wrap;justify-content:center;padding-top:2px}
@@ -1626,7 +1627,13 @@
     border-radius:16px;background:rgba(15,22,32,.97);border:1px solid var(--line);
     box-shadow:0 18px 50px rgba(0,0,0,.6)}
   #uiInspector.on{display:block}
-  #uiInspector h3{margin:0 0 8px;font-size:14px}
+  #uiInspector h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}
+  #uiInspector h3 span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #uiInspector #uiInspMin{border:1px solid var(--line);background:#141f2d;color:var(--mute);
+    border-radius:8px;width:28px;height:24px;line-height:1;font:inherit;font-size:15px;cursor:pointer}
+  #uiInspector.min{max-height:none;padding:8px 12px;width:min(300px,calc(100vw - 24px))}
+  #uiInspector.min h3{margin:0}
+  #uiInspector.min #uiInspectorBody,#uiInspector.min .uib-actions{display:none}
   #uiInspector .uib-row{margin:6px 0;padding:7px 9px}
   #uiInspector .uib-row label{font-size:12px}
   #uiInspector .uib-actions{margin:10px 0 0}
@@ -2380,6 +2387,7 @@
       <button class="btn" id="uiApply" type="button">Применить</button>
       <button class="btn" id="uiVisual" type="button">Визуально</button>
       <button class="btn" id="uiReset" type="button">Сбросить</button>
+      <button class="btn danger" id="uiResetAll" type="button">Сброс по умолчанию</button>
       <button class="btn" id="uiExport" type="button">Экспорт</button>
       <button class="btn" id="uiImport" type="button">Импорт</button>
     </div>
@@ -2473,7 +2481,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.38 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.39 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2730,13 +2738,14 @@
   <button id="uiEditToggle" type="button">Редактировать</button>
   <button id="uiEditSave" type="button">Сохранить</button>
   <button id="uiEditExit" type="button">Выход</button>
+  <button id="uiEditReset" type="button">Сброс</button>
   <label class="uib-pinch"><input type="checkbox" id="uiPinchText" checked> Шрифт</label>
   <div id="uiLevels"></div>
 </div>
 <div id="uiResize"></div>
 <div id="pcSplitter"></div>
 <div id="uiInspector">
-  <h3 id="uiInspTitle">Элемент</h3>
+  <h3><span id="uiInspTitle">Элемент</span><button id="uiInspMin" type="button" aria-label="Свернуть">−</button></h3>
   <div id="uiInspectorBody"></div>
   <div class="uib-actions">
     <button class="btn" id="uiInspReset" type="button">Сбросить элемент</button>
@@ -6845,6 +6854,7 @@ const UI_WIDTH_ONLY = {
   "#feed .msg:not(.own) .bubble": 1,
   "#feed .msg.own .bubble": 1
 };
+function uiNoDrag(sel){ return String(sel || "").indexOf("#feed") === 0; }
 function uiSanitizeValues(v){
   const o = Object.assign({}, UI_DEFAULTS, v || {});
   o.elements = {};
@@ -6878,6 +6888,7 @@ function uiSanitizeValues(v){
         if (!isFinite(n) || n > 48) return;
         val = Math.max(6, Math.min(48, Math.round(n))) + "px";
       } else if (k === "transform") {
+        if (uiNoDrag(sel)) return;
         const m = String(val).match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/);
         if (!m) return;
         const tx = Number(m[1]), ty = Number(m[2]);
@@ -6941,6 +6952,7 @@ function uiApplyElementStyles(elements){
     let props = "";
     Object.keys(st).forEach(function(k){
       if (wonly && /height/.test(k)) return;
+      if (uiNoDrag(sel) && k === "transform") return;
       props += k + ":" + String(st[k]) + "!important;";
       if (wonly && k === "width" && !st["max-width"]) props += "max-width:none!important;";
     });
@@ -7188,13 +7200,19 @@ function uiSetElStyle(sel, key, val){
     delete st[key];
     return;
   }
+  if (uiNoDrag(sel) && key === "transform") {
+    delete st["transform"];
+    return;
+  }
   if (/^(width|height|min-width|min-height|max-width|max-height)$/.test(key)) {
     const n = parseFloat(val);
     if (isFinite(n) && val !== "none") {
       const maxW = Math.max(120, (window.innerWidth || 1200) - 8);
       const maxH = Math.max(80, (window.innerHeight || 800) - 8);
+      const cap = (UI_EDIT.el && UI_EDIT.sel === sel && /width/.test(key)) ? uiSizeCap(UI_EDIT.el) : null;
+      const limW = cap ? Math.min(maxW, cap.w) : maxW;
       if (String(val).indexOf("%") >= 0) val = Math.max(1, Math.min(100, n)) + "%";
-      else val = Math.max(8, Math.min(/width/.test(key) ? maxW : maxH, Math.round(n))) + "px";
+      else val = Math.max(8, Math.min(/width/.test(key) ? limW : maxH, Math.round(n))) + "px";
     }
   }
   if (key === "font-size") {
@@ -7359,8 +7377,10 @@ function uiSizeCap(el){
   try {
     const row = el && el.closest ? el.closest(".msg") : null;
     if (row) {
-      const own = row.classList.contains("own");
-      w = Math.min(w, row.getBoundingClientRect().width - (own ? 8 : 44));
+      const ava = row.querySelector(".ava");
+      const gap = parseFloat(getComputedStyle(row).gap) || 8;
+      const pad = (ava ? ava.offsetWidth : 0) + gap + 8;
+      w = Math.min(w, row.getBoundingClientRect().width - pad);
     }
   } catch(e){}
   return {
@@ -7482,6 +7502,12 @@ document.addEventListener("pointerdown", function(e){
   const tr = String(st.transform || "");
   const m = tr.match(/translate\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/);
   uiSelectElement(info);
+  if (uiNoDrag(info.sel)) {
+    UI_EDIT.suppressClick = true;
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
   UI_EDIT.drag = {
     el: info.el, sel: info.sel, pointerId: e.pointerId,
     sx: e.clientX, sy: e.clientY,
@@ -7639,11 +7665,36 @@ $("#uiInspClose").addEventListener("click", function(){
   const insp = $("#uiInspector");
   if (insp) { insp.hidden = true; insp.classList.remove("on"); }
 });
+function uiInspSetMin(min){
+  const insp = $("#uiInspector");
+  if (!insp) return;
+  insp.classList.toggle("min", !!min);
+  const b = $("#uiInspMin");
+  if (b) b.textContent = min ? "▴" : "−";
+}
+$("#uiInspMin").addEventListener("click", function(e){
+  e.preventDefault();
+  e.stopPropagation();
+  uiInspSetMin(!$("#uiInspector").classList.contains("min"));
+});
+$("#uiInspector h3").addEventListener("click", function(e){
+  if (e.target.closest && e.target.closest("#uiInspMin")) return;
+  if ($("#uiInspector").classList.contains("min")) uiInspSetMin(false);
+});
 $("#uiEditToggle").addEventListener("click", function(){
   if (!UI_EDIT.on) return;
   uiSetEditing(!UI_EDIT.editing);
 });
 $("#uiEditExit").addEventListener("click", uiStopVisual);
+$("#uiEditReset").addEventListener("click", async function(){
+  if (!confirm("Сбросить UI по умолчанию для этого устройства? Все правки будут удалены.")) return;
+  await uiEmergencyReset(false);
+  uiStopVisual();
+});
+$("#uiResetAll").addEventListener("click", async function(){
+  if (!confirm("Сбросить UI по умолчанию? Все правки на всех профилях будут удалены.")) return;
+  await uiEmergencyReset(true);
+});
 $("#uiEditSave").addEventListener("click", async function(){
   await uiSaveTemplate(true);
   try { toast("Сохранено в шаблон"); } catch(e){}
@@ -7741,7 +7792,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.38 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.39 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
