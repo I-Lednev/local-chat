@@ -2499,7 +2499,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.48 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.49 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -4252,7 +4252,7 @@ function enterOfflineMode(reason){
 
 /* ===== локальный сервер пропал → быстро уходим в облако ===== */
 const CLOUD_FALLBACK_URL = "https://chat.l-chat.ru/";
-const HB = { fails: 0, oks: 0, timer: 0, redirecting: false, busy: false };
+const HB = { fails: 0, oks: 0, down: false, timer: 0, redirecting: false, busy: false };
 const PHONE = { ping: null, lastPing: null, lastOk: 0, fails: 0, softUntil: 0, cardOpen: false,
   cloudBase: "", cloudSeen: 0, cloudProbe: null };
 const CLIENTS = { list: [], pending: 0, server: null, error: false, lastOk: 0, timer: 0, loading: false };
@@ -4291,7 +4291,7 @@ async function heartbeatTick(){
   try {
     if (window.AbortController) {
       ctrl = new AbortController();
-      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 12000);
+      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 4000);
     }
     await fetch(heartbeatUrl(), {
       headers: headers(),
@@ -4329,7 +4329,7 @@ async function heartbeatTick(){
     if (tm) clearTimeout(tm);
     HB.busy = false;
   }
-  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 60000 : 8000);
+  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 15000 : 2500);
 }
 function startCloudHeartbeat(){
   if (!isPingableClient() || HB.redirecting || HB.timer) return;
@@ -6899,7 +6899,6 @@ function netMarkOk(){
   if (NET.retryTimer) { clearTimeout(NET.retryTimer); NET.retryTimer = 0; }
   if (NET.failing && NET.oks >= 2) {
     NET.failing = false;
-    try { toast("Соединение восстановлено"); } catch(e){}
   }
 }
 function netMarkFail(){
@@ -6907,7 +6906,6 @@ function netMarkFail(){
   NET.oks = 0;
   if (!NET.failing && NET.fails >= 4 && netOnline()) {
     NET.failing = true;
-    try { toast("Сервер не отвечает — переподключаюсь…"); } catch(e){}
   }
   if (!NET.retryTimer && netOnline()) {
     NET.retryTimer = setTimeout(function(){
@@ -6959,11 +6957,9 @@ if (typeof cloudApi === "function") cloudApi = netWrap(cloudApi);
 
 window.addEventListener("offline", function(){
   NET.offline = true;
-  try { toast("Нет сети — ждём подключения"); } catch(e){}
 });
 window.addEventListener("online", function(){
   NET.offline = false;
-  try { toast("Сеть вернулась"); } catch(e){}
   netKick();
 });
 document.addEventListener("visibilitychange", function(){
@@ -8243,7 +8239,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.48 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.49 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),

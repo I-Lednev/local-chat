@@ -10,7 +10,6 @@ function netMarkOk(){
   if (NET.retryTimer) { clearTimeout(NET.retryTimer); NET.retryTimer = 0; }
   if (NET.failing && NET.oks >= 2) {
     NET.failing = false;
-    try { toast("Соединение восстановлено"); } catch(e){}
   }
 }
 function netMarkFail(){
@@ -18,7 +17,6 @@ function netMarkFail(){
   NET.oks = 0;
   if (!NET.failing && NET.fails >= 4 && netOnline()) {
     NET.failing = true;
-    try { toast("Сервер не отвечает — переподключаюсь…"); } catch(e){}
   }
   if (!NET.retryTimer && netOnline()) {
     NET.retryTimer = setTimeout(function(){
@@ -70,11 +68,9 @@ if (typeof cloudApi === "function") cloudApi = netWrap(cloudApi);
 
 window.addEventListener("offline", function(){
   NET.offline = true;
-  try { toast("Нет сети — ждём подключения"); } catch(e){}
 });
 window.addEventListener("online", function(){
   NET.offline = false;
-  try { toast("Сеть вернулась"); } catch(e){}
   netKick();
 });
 document.addEventListener("visibilitychange", function(){

@@ -1475,7 +1475,7 @@ function enterOfflineMode(reason){
 
 /* ===== локальный сервер пропал → быстро уходим в облако ===== */
 const CLOUD_FALLBACK_URL = "https://chat.l-chat.ru/";
-const HB = { fails: 0, oks: 0, timer: 0, redirecting: false, busy: false };
+const HB = { fails: 0, oks: 0, down: false, timer: 0, redirecting: false, busy: false };
 const PHONE = { ping: null, lastPing: null, lastOk: 0, fails: 0, softUntil: 0, cardOpen: false,
   cloudBase: "", cloudSeen: 0, cloudProbe: null };
 const CLIENTS = { list: [], pending: 0, server: null, error: false, lastOk: 0, timer: 0, loading: false };
@@ -1514,7 +1514,7 @@ async function heartbeatTick(){
   try {
     if (window.AbortController) {
       ctrl = new AbortController();
-      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 12000);
+      tm = setTimeout(() => { try { ctrl.abort(); } catch(e){} }, 4000);
     }
     await fetch(heartbeatUrl(), {
       headers: headers(),
@@ -1552,7 +1552,7 @@ async function heartbeatTick(){
     if (tm) clearTimeout(tm);
     HB.busy = false;
   }
-  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 60000 : 8000);
+  if (!HB.redirecting) HB.timer = setTimeout(heartbeatTick, document.visibilityState === "hidden" ? 15000 : 2500);
 }
 function startCloudHeartbeat(){
   if (!isPingableClient() || HB.redirecting || HB.timer) return;
