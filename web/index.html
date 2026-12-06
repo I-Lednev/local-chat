@@ -1270,6 +1270,30 @@
     .sheet{max-width:560px}
   }
 
+/* 5.50: просмотр фото с панелями */
+#imgView{padding:0;background:#000}
+#imgView img,#imgView video{border-radius:0}
+#imgTopBar{position:absolute;left:0;right:0;top:0;z-index:4;display:flex;align-items:center;gap:6px;
+  padding:calc(8px + env(safe-area-inset-top)) 10px 8px;
+  background:linear-gradient(180deg,rgba(18,24,32,.82),rgba(18,24,32,.35));
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  transition:opacity .2s ease}
+#imgBottomBar{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:center;justify-content:center;
+  padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(0deg,rgba(18,24,32,.82),rgba(18,24,32,.35));
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  transition:opacity .2s ease}
+#imgView.barsHidden #imgTopBar,#imgView.barsHidden #imgBottomBar{opacity:0;pointer-events:none}
+.ibtn2{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.12);color:#e7edf4;display:grid;place-items:center;
+  font:inherit;font-size:22px;line-height:1;cursor:pointer;text-decoration:none;flex:0 0 auto}
+.ibtn2 svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ibtn2:active{transform:scale(.94)}
+#imgTopBar .ispacer{flex:1 1 auto}
+#imgDate{font-size:13px;color:#dfe8f3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#imgView .hint2{opacity:.55;transition:opacity .2s}
+#imgView.barsHidden .hint2{opacity:0}
+
   /* ---------- статус телефона / клиентов ---------- */
   /* значок стоит в одном ряду с share/QR/⋯: те же 38px, отступ 12px и зазор 6px */
   header#chatHeader, .homehead, .sethead{padding-right:56px}
@@ -1991,18 +2015,25 @@
 <div id="imgView">
   <img id="imgBig" alt="">
   <video id="vidBig" controls playsinline hidden></video>
-  <a class="x2" id="imgDl" href="#" download title="Скачать">
-    <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
-  </a>
-  <button class="x2" id="imgInfo" type="button" aria-label="Информация" title="Информация">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
-  </button>
-  <button class="x2" id="imgClose" aria-label="Закрыть">×</button>
-  <div class="hint2">свайп снизу вверх или нажмите, чтобы закрыть</div>
+  <div id="imgTopBar">
+    <button class="ibtn2" id="imgClose" type="button" aria-label="Назад" title="Назад">←</button>
+    <div class="ispacer"></div>
+    <a class="ibtn2" id="imgDl" href="#" download title="Скачать" aria-label="Скачать">
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
+    </a>
+    <button class="ibtn2" id="imgFwd" type="button" aria-label="Переслать" title="Переслать">
+      <svg viewBox="0 0 24 24"><path d="M8 12h11M15 8l4 4-4 4"/><path d="M5 6v12"/></svg>
+    </button>
+    <button class="ibtn2" id="imgInfo" type="button" aria-label="Информация" title="Информация">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+    </button>
+  </div>
+  <div id="imgBottomBar"><div id="imgDate"></div></div>
+  <div class="hint2">свайп вниз — закрыть, тап — скрыть панели</div>
   <div id="imgInfoPanel" aria-hidden="true">
     <div class="ihandle"></div>
     <div class="ihead"><div class="ititle">Информация</div>
-      <button class="iclose" id="imgInfoClose" type="button" aria-label="Скрыть информацию">×</button>
+      <button class="iclose" id="imgInfoClose" type="button" aria-label="Закрыть информацию">×</button>
     </div>
     <div class="irows" id="imgInfoRows"></div>
   </div>
@@ -2499,7 +2530,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.49 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.50 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5985,7 +6016,7 @@ function closeImage(){
     img.style.transform = ""; img.style.opacity = ""; img.style.transition = "";
   }
   const box = $("#imgView");
-  if (box) { box.classList.remove("on", "video"); box.style.background = ""; }
+  if (box) { box.classList.remove("on", "video", "barsHidden"); box.style.background = ""; }
   document.body.classList.remove("imgopen");
   closeImgInfo();
   const rows = $("#imgInfoRows"); if (rows) rows.innerHTML = "";
@@ -8239,7 +8270,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.49 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.50 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),

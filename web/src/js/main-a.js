@@ -3208,7 +3208,7 @@ function closeImage(){
     img.style.transform = ""; img.style.opacity = ""; img.style.transition = "";
   }
   const box = $("#imgView");
-  if (box) { box.classList.remove("on", "video"); box.style.background = ""; }
+  if (box) { box.classList.remove("on", "video", "barsHidden"); box.style.background = ""; }
   document.body.classList.remove("imgopen");
   closeImgInfo();
   const rows = $("#imgInfoRows"); if (rows) rows.innerHTML = "";

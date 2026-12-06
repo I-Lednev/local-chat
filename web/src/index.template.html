@@ -340,18 +340,25 @@
 <div id="imgView">
   <img id="imgBig" alt="">
   <video id="vidBig" controls playsinline hidden></video>
-  <a class="x2" id="imgDl" href="#" download title="Скачать">
-    <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
-  </a>
-  <button class="x2" id="imgInfo" type="button" aria-label="Информация" title="Информация">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
-  </button>
-  <button class="x2" id="imgClose" aria-label="Закрыть">×</button>
-  <div class="hint2">свайп снизу вверх или нажмите, чтобы закрыть</div>
+  <div id="imgTopBar">
+    <button class="ibtn2" id="imgClose" type="button" aria-label="Назад" title="Назад">←</button>
+    <div class="ispacer"></div>
+    <a class="ibtn2" id="imgDl" href="#" download title="Скачать" aria-label="Скачать">
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
+    </a>
+    <button class="ibtn2" id="imgFwd" type="button" aria-label="Переслать" title="Переслать">
+      <svg viewBox="0 0 24 24"><path d="M8 12h11M15 8l4 4-4 4"/><path d="M5 6v12"/></svg>
+    </button>
+    <button class="ibtn2" id="imgInfo" type="button" aria-label="Информация" title="Информация">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+    </button>
+  </div>
+  <div id="imgBottomBar"><div id="imgDate"></div></div>
+  <div class="hint2">свайп вниз — закрыть, тап — скрыть панели</div>
   <div id="imgInfoPanel" aria-hidden="true">
     <div class="ihandle"></div>
     <div class="ihead"><div class="ititle">Информация</div>
-      <button class="iclose" id="imgInfoClose" type="button" aria-label="Скрыть информацию">×</button>
+      <button class="iclose" id="imgInfoClose" type="button" aria-label="Закрыть информацию">×</button>
     </div>
     <div class="irows" id="imgInfoRows"></div>
   </div>
@@ -848,7 +855,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.49 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.50 (альфа)</span></div>
     </div>
   </div>
 </div>
