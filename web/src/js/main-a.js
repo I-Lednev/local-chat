@@ -2241,7 +2241,19 @@ const videoPosterCache = new Map();
 const posterQueue = [];
 let posterActive = 0;
 const POSTER_MAX = 2;
-function getVideoPoster(url){
+function getVideoPoster(url, key){
+  if (key) {
+    return posterGet(key).then(function(saved){
+      if (saved) return saved;
+      return getVideoPoster(url, "");
+    }).then(function(data){
+      if (data) return data;
+      return new Promise(function(resolve){
+        posterQueue.push({ url: url, key: key, resolve: resolve });
+        pumpPosterQueue();
+      });
+    });
+  }
   if (videoPosterCache.has(url)) return Promise.resolve(videoPosterCache.get(url));
   return new Promise(function(resolve){
     posterQueue.push({ url: url, resolve: resolve });
@@ -2253,7 +2265,10 @@ function pumpPosterQueue(){
     const job = posterQueue.shift();
     posterActive++;
     makeVideoPoster(job.url).then(function(data){
-      if (data) videoPosterCache.set(job.url, data);
+      if (data) {
+        videoPosterCache.set(job.url, data);
+        if (job.key) posterPut(job.key, data);
+      }
       try { job.resolve(data || ""); } catch(e){}
       posterActive--;
       pumpPosterQueue();
@@ -2322,10 +2337,11 @@ function mediaCacheOpen(){
   if (mediaCachePromise) return mediaCachePromise;
   mediaCachePromise = new Promise(function(resolve){
     try {
-      const rq = indexedDB.open(MEDIA_CACHE_DB, 1);
+      const rq = indexedDB.open(MEDIA_CACHE_DB, 2);
       rq.onupgradeneeded = function(){
         const db = rq.result;
         if (!db.objectStoreNames.contains("items")) db.createObjectStore("items", { keyPath: "key" });
+        if (!db.objectStoreNames.contains("posters")) db.createObjectStore("posters", { keyPath: "key" });
       };
       rq.onsuccess = function(){ resolve(rq.result); };
       rq.onerror = function(){ resolve(null); };
@@ -2367,6 +2383,26 @@ async function mediaCachePut(key, blob){
         st.delete(x.key);
       }
     };
+  } catch(e){}
+}
+async function posterGet(key){
+  const db = await mediaCacheOpen();
+  if (!db || !key) return null;
+  return new Promise(function(resolve){
+    try {
+      const tx = db.transaction("posters", "readonly");
+      const rq = tx.objectStore("posters").get(key);
+      rq.onsuccess = function(){ resolve(rq.result && rq.result.data ? rq.result.data : null); };
+      rq.onerror = function(){ resolve(null); };
+    } catch(e){ resolve(null); }
+  });
+}
+async function posterPut(key, data){
+  const db = await mediaCacheOpen();
+  if (!db || !key || !data) return;
+  try {
+    const tx = db.transaction("posters", "readwrite");
+    tx.objectStore("posters").put({ key: key, data: data, ts: Date.now() });
   } catch(e){}
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
@@ -3397,6 +3433,15 @@ function pendingMediaBubble(m, caption){
   return item;
 }
 function upload(file, caption){
+  if (/^video\//.test(file.type || "")) {
+    try {
+      const u = URL.createObjectURL(file);
+      makeVideoPoster(u).then(function(p){
+        if (p) posterPut((file.name || "") + "|" + (file.size || 0), p);
+        try { URL.revokeObjectURL(u); } catch(e){}
+      }).catch(function(){ try { URL.revokeObjectURL(u); } catch(e){} });
+    } catch(e){}
+  }
   return new Promise((resolve, reject) => {
     const pb = pendingBubble(file);
     const xhr = new XMLHttpRequest();
