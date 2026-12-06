@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.57 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.58 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -3368,22 +3368,35 @@ async function startApp(){
   loadNotes();
   refreshAppVer();
   loadGuests();
-
-  /* веб: вернуть последний открытый чат после обновления */
   if (PC_WEB) {
-    const lastLocal = LS.get("lc.chat", "");
-    const lastCloud = CLOUD.lastChat || LS.get("lc.cloud.chat", "");
-    const hasLocal = !!lastLocal && (C.list || []).some(function(c){ return c && c.id === lastLocal; });
-    const hasCloud = !!lastCloud && (CLOUD.chats || []).some(function(c){ return c && c.id === lastCloud; });
+    let chatsBusy = false;
+    setInterval(async function(){
+      if (document.visibilityState === "hidden" || chatsBusy || !S.running) return;
+      chatsBusy = true;
+      try { await refreshChatsHome(); try { renderChats(); } catch(e){} } catch(e){}
+      chatsBusy = false;
+    }, 5000);
+  }
+
+  /* веб: открыть чат с самым свежим сообщением по времени */
+  if (PC_WEB) {
+    const savedLocal = LS.get("lc.chat", "");
+    const savedCloud = CLOUD.lastChat || LS.get("lc.cloud.chat", "");
+    const all = [];
+    (C.list || []).forEach(function(c){ if (c && c.id) all.push({ c: c, src: "local" }); });
+    (CLOUD.chats || []).forEach(function(c){ if (c && c.id) all.push({ c: c, src: "cloud" }); });
+    all.sort(function(a, b){ return (Number(b.c.last || b.c.updated || b.c.ts || 0) - Number(a.c.last || a.c.updated || a.c.ts || 0)); });
+    const top = all.find(function(x){ return Number(x.c.last || x.c.updated || x.c.ts || 0) > 0; });
     try {
-      if (MODE === "cloud" && hasCloud) {
-        await openChat(lastCloud);
-      } else if (hasLocal) {
-        await openChat(lastLocal);
-      } else if (hasCloud) {
-        MODE = "cloud";
-        document.body.classList.add("cloudmode");
-        await openChat(lastCloud);
+      if (top) {
+        if (top.src === "cloud") { MODE = "cloud"; document.body.classList.add("cloudmode"); }
+        else { MODE = "local"; document.body.classList.remove("cloudmode"); }
+        await openChat(top.c.id);
+      } else if (savedLocal && (C.list || []).some(function(c){ return c && c.id === savedLocal; })) {
+        await openChat(savedLocal);
+      } else if (savedCloud && (CLOUD.chats || []).some(function(c){ return c && c.id === savedCloud; })) {
+        MODE = "cloud"; document.body.classList.add("cloudmode");
+        await openChat(savedCloud);
       }
     } catch(e){}
   }
