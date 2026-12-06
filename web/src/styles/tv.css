@@ -1,0 +1,135 @@
+
+  /* ---------- веб/ПК: постоянная левая колонка и правая панель ---------- */
+  #pcPane{display:none}
+  @media (min-width:900px){
+    html.pc-web #app{flex-direction:row}
+    html.pc-web #homeView{
+      width:var(--pc-side,384px);min-width:var(--pc-side,384px);max-width:var(--pc-side,384px);flex:0 0 var(--pc-side,384px);
+      display:flex;flex-direction:column;border-right:1px solid var(--line);
+      background:#0f1620;z-index:2
+    }
+    html.pc-web #homeViewport{overflow:hidden}
+    html.pc-web #homeTrack{display:block;transform:none!important;transition:none!important}
+    html.pc-web .homepage{display:none;opacity:1}
+    html.pc-web .homepage.active{display:flex}
+    html.pc-web #pcPane{
+      display:flex;flex:1 1 auto;min-width:0;min-height:0;
+      align-items:center;justify-content:center;background:var(--bg)
+    }
+    html.pc-web body.in-chat #pcPane{display:none}
+    html.pc-web body.settings-open #pcPane{display:flex!important}
+    html.pc-web body.settings-open #chatScreen{display:none!important}
+    html.pc-web #chatScreen{flex:1 1 auto;min-width:0}
+    html.pc-web #feed{max-width:min(100%,820px);margin-left:auto;margin-right:auto;width:100%}
+    html.pc-web #tabBar{
+      display:flex!important;left:12px;width:calc(var(--pc-side,384px) - 24px);max-width:none;
+      transform:none;bottom:calc(8px + env(safe-area-inset-bottom))
+    }
+    html.pc-web body.in-chat #tabBar{display:flex!important}
+    html.pc-web body.home-transition #tabBar{display:flex!important}
+    html.pc-web .homehead{padding:10px 10px 6px;gap:6px}
+    html.pc-web .homebrand{font-size:17px;max-width:calc(100% - 96px);padding:3px 6px}
+    html.pc-web .homebrand svg{width:29px;height:29px}
+    html.pc-web #homeActs{gap:4px}
+    html.pc-web #homeActs .ibtn{width:34px;height:34px;border-radius:10px}
+    html.pc-web #homeActs .ibtn svg{width:18px;height:18px}
+    html.pc-web .homelist{max-width:none;padding:6px 8px calc(104px + env(safe-area-inset-bottom))}
+    html.pc-web .chatfilters{
+      padding:8px 8px 6px;gap:5px;flex-wrap:wrap;overflow:visible
+    }
+    html.pc-web .chatfilter{font-size:12px;padding:5px 9px;flex:0 0 auto}
+    html.pc-web .tablabel{font-size:9px;letter-spacing:-.1px}
+    html.pc-web .tabitem{padding:7px 0}
+    html.pc-web body:not(.in-chat) #phoneStatus{display:none!important}
+    html.pc-web .homecard{padding:10px;border-radius:12px;gap:10px}
+    html.pc-web .homeavatar{width:42px;height:42px;font-size:16px}
+    html.pc-web .homename{font-size:14px}
+    html.pc-web .homesub2{font-size:11.5px}
+    html.pc-web .nsearch{padding:10px 8px 6px}
+    html.pc-web .notelist{padding:4px 8px calc(104px + env(safe-area-inset-bottom))}
+    /* новости: лента справа, подпись слева */
+    html.pc-web #newsView{background:var(--bg)}
+    html.pc-web #newsView::before{
+      content:"Новости";display:block;padding:16px 14px 10px;
+      font-size:19px;font-weight:650;color:#dcecff
+    }
+    html.pc-web #pcNews{width:100%;height:100%;display:none;background:#fff}
+    html.pc-web #pcNews.on{display:flex;flex-direction:column}
+    html.pc-web #pcNews iframe{flex:1 1 auto;width:100%;height:100%;border:0;background:#fff}
+    /* настройки и профиль: список слева, содержимое справа */
+    html.pc-web #settingsScreen,
+    html.pc-web #profileScreen{
+      left:0;right:auto;width:var(--pc-side,384px);min-width:var(--pc-side,384px);max-width:var(--pc-side,384px);
+      border-right:1px solid var(--line);z-index:96;background:var(--bg)
+    }
+    html.pc-web #settingsScreen:not([hidden]),
+    html.pc-web #profileScreen:not([hidden]){animation:none!important;opacity:1!important}
+    html.pc-web #settingsScreen .sethead,
+    html.pc-web #profileScreen .sethead{padding:10px 10px}
+    html.pc-web #settingsScreen .setbody,
+    html.pc-web #profileScreen .setbody{
+      padding:8px 8px calc(104px + env(safe-area-inset-bottom))
+    }
+    html.pc-web #settingsScreen .setrow,
+    html.pc-web #profileScreen .setrow{padding:10px;gap:10px;border-radius:12px;margin-bottom:8px}
+    html.pc-web #settingsScreen .seticon,
+    html.pc-web #profileScreen .seticon{width:36px;height:36px}
+    html.pc-web #settingsScreen .setmain b,
+    html.pc-web #profileScreen .setmain b{font-size:14px}
+    html.pc-web #settingsScreen .setmain span,
+    html.pc-web #profileScreen .setmain span{font-size:11.5px}
+    /* детали настроек — справа от списка, без полноэкранных шторок */
+    html.pc-web #localNet,
+    html.pc-web #localServer,
+    html.pc-web #adminScreen,
+    html.pc-web #adminMsgScreen,
+    html.pc-web #adminBgScreen,
+    html.pc-web #serverScreen,
+    html.pc-web #deviceDetail,
+    html.pc-web #cloudInfo,
+    html.pc-web #connInfo{left:var(--pc-side,384px);right:0;z-index:97;border-left:1px solid var(--line)}
+    html.pc-web #sheet.set-full,
+    html.pc-web #devicesSheet.set-full,
+    html.pc-web #tvModal.set-full{
+      left:var(--pc-side,384px);right:0;top:0;bottom:0;z-index:97;
+      align-items:stretch;justify-content:stretch
+    }
+    html.pc-web #sheet.set-full .scrim,
+    html.pc-web #devicesSheet.set-full .scrim,
+    html.pc-web #tvModal.set-full .scrim{display:none}
+    html.pc-web #sheet.set-full .sheet,
+    html.pc-web #devicesSheet.set-full .sheet,
+    html.pc-web #tvModal.set-full .sheet{
+      width:100%;max-width:none;max-height:none;height:100%;
+      border-radius:0;border-left:1px solid var(--line);border-bottom:0;
+      padding:16px 20px calc(20px + env(safe-area-inset-bottom));animation:none
+    }
+    /* редактор заметок — справа от списка */
+    html.pc-web #editor{left:var(--pc-side,384px);right:0;top:0;bottom:0;z-index:70}
+    /* правая панель: заглушка и профиль */
+    .pc-empty{max-width:420px;text-align:center;padding:24px}
+    .pc-empty-icon{
+      width:74px;height:74px;margin:0 auto 16px;border-radius:20px;
+      display:grid;place-items:center;background:#131b25;border:1px solid var(--line);color:#6f8db3
+    }
+    .pc-empty-icon svg{width:36px;height:36px;stroke:currentColor;fill:none;stroke-width:1.6}
+    .pc-empty h2{margin:0 0 6px;font-size:20px}
+    .pc-empty p{margin:0;color:var(--mute);font-size:13.5px;line-height:1.5}
+    #pcProfile{width:min(560px,100%);padding:24px}
+    .pc-profcard{
+      display:flex;align-items:center;gap:16px;padding:20px;margin-bottom:16px;
+      background:#101821;border:1px solid var(--line);border-radius:18px
+    }
+    .pc-profavatar{
+      width:64px;height:64px;border-radius:50%;display:grid;place-items:center;
+      background:#16212e;color:#8ec2ff;font-size:24px;font-weight:700
+    }
+    .pc-profname{font-size:22px;font-weight:650}
+    .pc-profsub{color:var(--mute);font-size:13px;margin-top:3px}
+    .pc-profrows{display:flex;flex-direction:column;gap:8px}
+    .pc-profrow{
+      display:flex;align-items:center;justify-content:space-between;gap:16px;
+      padding:12px 14px;background:#0e151e;border:1px solid var(--line);border-radius:12px
+    }
+    .pc-profrow span{color:var(--mute);font-size:13px}
+    .pc-profrow b{font-size:13.5px;text-align:right;word-break:break-word}

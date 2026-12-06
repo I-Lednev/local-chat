@@ -1,0 +1,129 @@
+
+  /* ---------- статус телефона / клиентов ---------- */
+  /* значок стоит в одном ряду с share/QR/⋯: те же 38px, отступ 12px и зазор 6px */
+  header#chatHeader, .homehead, .sethead{padding-right:56px}
+  #editor .ebar:not(.bottom){padding-right:56px}
+  @media (min-width:760px){
+    .homehead{padding-right:max(56px, calc((100vw - 744px) / 2))}
+  }
+  #phoneStatus{
+    position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;
+    width:38px;height:38px;border-radius:12px;border:1px solid var(--line);
+    background:rgba(19,27,37,.94);color:var(--txt);padding:0;
+    display:grid;place-items:center;cursor:pointer;z-index:101;
+    box-shadow:0 6px 18px rgba(0,0,0,.35);backdrop-filter:blur(8px)
+  }
+  #phoneStatus:hover{background:#1a2431}
+  #phoneStatus:active{transform:scale(.96)}
+  #phoneStatus .ps-icon{width:21px;height:21px;object-fit:contain;display:block;pointer-events:none;opacity:.96}
+  #phoneStatus[data-state="black"] .ps-icon{opacity:.55}
+  #phoneStatus.connecting .ps-icon{animation:pspulse 1s ease-in-out infinite}
+  @keyframes pspulse{0%,100%{opacity:.95}50%{opacity:.3}}
+  #phoneStatus[data-state="black"]{color:#8592a3}
+  /* на широком экране главная центрируется (744px) — индикатор должен стоять
+     вплотную к её кнопкам, а не у края окна */
+  @media (min-width:760px){
+    body:not(.in-chat):not(.settings-open):not(.authing) #phoneStatus,
+    body:not(.in-chat):not(.settings-open):not(.authing) #phoneCard{
+      right:max(12px, calc((100vw - 744px) / 2 - 44px))
+    }
+  }
+  .ps-dot{
+    position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;
+    border:2px solid #0b0f14;background:#3a4656
+  }
+  .ps-dot.green{background:var(--ok);box-shadow:0 0 0 3px rgba(61,220,132,.16)}
+  .ps-dot.yellow{background:#f5c542;box-shadow:0 0 0 3px rgba(245,197,66,.16)}
+  .ps-dot.red{background:var(--danger);box-shadow:0 0 0 3px rgba(255,92,92,.16)}
+  .ps-dot.black{background:#111820;border-color:#2a3543}
+  .ps-badge{
+    position:absolute;top:-5px;right:-6px;min-width:16px;height:16px;padding:0 4px;
+    border-radius:99px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:700;
+    line-height:16px;text-align:center;border:1px solid #0b0f14
+  }
+  .ps-badge.pend{top:-5px;left:-8px;right:auto;bottom:auto;background:#b8860b;font-size:10px}
+  body.imgopen #phoneStatus, body.imgopen #phoneCard{display:none !important}
+  body.authing #phoneStatus, body.authing #phoneCard{display:none !important}
+  #phoneCard{
+    position:fixed;top:calc(54px + env(safe-area-inset-top));right:10px;
+    width:min(330px, calc(100vw - 20px));z-index:102;
+    background:#101821;border:1px solid var(--line);border-radius:16px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55);padding:14px;display:none;text-align:left
+  }
+  #phoneCard.on{display:block}
+  #phoneCard .pc-head{display:flex;align-items:flex-start;gap:8px}
+  #phoneCard .pc-title{flex:1;min-width:0;font-size:15.5px;font-weight:650}
+  #phoneCard .pc-sub{font-size:12px;color:var(--mute);margin-top:2px}
+  #phoneCard .pc-x{border:0;background:none;color:var(--mute);font-size:23px;line-height:1;cursor:pointer;padding:0 2px}
+  #phoneCard .pc-x:hover{color:var(--txt)}
+  #phoneCard .pc-body{margin-top:8px}
+  #phoneCard .pc-row{display:flex;gap:10px;font-size:13px;color:var(--mute);padding:4px 0}
+  #phoneCard .pc-row b{color:var(--txt);font-weight:600;margin-left:auto;text-align:right;word-break:break-word}
+  #phoneCard .pc-state{font-size:13px;font-weight:600;margin:6px 0 2px}
+  #phoneCard .pc-state.green{color:var(--ok)}
+  #phoneCard .pc-state.yellow{color:#f5c542}
+  #phoneCard .pc-state.red{color:#ff9b9b}
+  #phoneCard .pc-state.black{color:var(--mute)}
+  #phoneCard .pc-list{display:flex;flex-direction:column;gap:1px;margin-top:6px}
+  #phoneCard .pc-client{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid #18222e}
+  #phoneCard .pc-client:first-child{border-top:0}
+  #phoneCard .pc-cdot{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:#3a4656}
+  #phoneCard .pc-cdot.green{background:var(--ok)}
+  #phoneCard .pc-cdot.yellow{background:#f5c542}
+  #phoneCard .pc-cdot.red{background:var(--danger)}
+  #phoneCard .pc-cmain{flex:1;min-width:0}
+  #phoneCard .pc-cname{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #phoneCard .pc-cinfo{font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #phoneCard .pc-cmeta{flex:0 0 auto;text-align:right;font-size:11.5px;color:var(--mute);line-height:1.35}
+  #phoneCard .pc-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  #phoneCard .pc-actions .btn{flex:1 1 120px;text-align:center;text-decoration:none;padding:10px 12px}
+  #phoneCard .pc-pending{
+    display:flex;align-items:center;gap:8px;margin-top:10px;padding:9px 10px;
+    border:1px solid #4a3a12;background:#241f10;border-radius:10px;font-size:12.5px;color:#f0d48a
+  }
+  #phoneCard .pc-pending .btn{margin-left:auto;padding:6px 10px;font-size:12px}
+  #phoneCard .pc-none{font-size:12.5px;color:var(--mute);line-height:1.45;margin-top:6px}
+  html.tv #phoneStatus{width:40px;height:40px;border-radius:12px}
+  html.tv #phoneStatus .ps-icon{width:23px;height:23px}
+  html.tv header#chatHeader, html.tv .homehead, html.tv .sethead{padding-right:60px}
+  html.tv #editor .ebar:not(.bottom){padding-right:60px}
+  html.tv .ps-badge{min-width:18px;height:18px;line-height:18px;font-size:11.5px}
+  /* ПК/веб: чат слева 30%, открытый чат справа */
+  @media (min-width:900px){
+    body.in-chat #app{flex-direction:row}
+    body.in-chat #homeView{width:30%;min-width:300px;max-width:460px;flex:0 0 auto;
+                           display:flex;flex-direction:column;border-right:1px solid var(--line)}
+    body.in-chat #chatScreen{flex:1 1 auto;min-width:0}
+    body.in-chat #tabBar{left:15%;width:calc(30% - 24px);min-width:280px;max-width:440px}
+  }
+
+  /* ТВ-веб: чат на весь экран, без ПК-сплита */
+  @media (min-width:900px){
+    html.tv body.in-chat #app{flex-direction:column}
+    html.tv body.in-chat #homeView{display:none !important}
+    html.tv body.in-chat #chatScreen{width:100%;max-width:none;min-width:0}
+    html.tv body.in-chat #tabBar{left:50%;width:min(560px, 92vw);min-width:0;max-width:none;
+                                 transform:translateX(-50%)}
+  }
+
+  /* ТВ: навигация по ленте чата — пузыри справа */
+  #chatScroll{position:absolute;right:0;top:0;bottom:0;width:0;pointer-events:none;z-index:40;display:none}
+  html.tv #chatScroll{display:block}
+  .cscroll{
+    position:absolute;right:16px;width:56px;height:56px;border-radius:50%;
+    pointer-events:auto;cursor:pointer;display:grid;place-items:center;
+    border:1px solid rgba(255,255,255,.10);color:#cfe2f7;
+    background:rgba(15,22,32,.62);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    box-shadow:0 12px 30px rgba(0,0,0,.48);
+    transition:opacity .16s ease, transform .1s ease, background .16s ease, color .16s ease;
+  }
+  .cscroll svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2.2;
+               stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+  .cscroll.up{top:calc(82px + env(safe-area-inset-top))}
+  .cscroll.down{bottom:calc(96px + env(safe-area-inset-bottom))}
+  .cscroll:hover,.cscroll:focus{background:rgba(76,154,255,.26);color:#fff;
+                                transform:scale(1.05)}
+  .cscroll:focus{outline:3px solid var(--accent);outline-offset:2px}
+  .cscroll:active{transform:scale(.96)}
+  .cscroll[disabled]{opacity:.32;pointer-events:none}

@@ -1,0 +1,387 @@
+
+  /* ---------- главный экран: вкладки и списки ---------- */
+  #app{position:relative}
+  #homeView{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; background:#0f1620}
+  #homeView[hidden]{display:none}
+  .homehead{
+    flex:0 0 auto; display:flex; align-items:center; gap:10px;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+    background:rgba(15,22,32,.94); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+    border-bottom:0; position:relative; z-index:5;
+  }
+  .homehead-main{display:none !important}
+  .homebrand{
+    position:static; left:auto; top:auto; transform:none;
+    display:flex; align-items:center; gap:10px; cursor:pointer;
+    font-size:22px; font-weight:700; letter-spacing:.2px; color:#dcecff;
+    max-width:calc(100% - 118px); overflow:hidden; padding:4px 8px; border-radius:12px;
+    background:transparent; border:0; -webkit-tap-highlight-color:transparent;
+    margin-right:auto; transition:background .14s, transform .1s;
+  }
+  .homebrand:hover{background:rgba(76,154,255,.10)}
+  .homebrand:active{transform:scale(.97)}
+  .homebrand:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .homebrand.busy svg{animation:brandspin .7s linear infinite}
+  @keyframes brandspin{to{transform:rotate(360deg)}}
+  .homebrand svg{width:40px;height:40px;flex:0 0 auto;display:block}
+  .homebrand span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:430px){
+    .homebrand{font-size:19px;gap:8px;max-width:calc(100% - 104px)}
+    .homebrand svg{width:34px;height:34px}
+  }
+  .homehead h1{
+    margin:0; font-size:21px; font-weight:700; letter-spacing:.2px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    display:block;
+  }
+  .homesub{font-size:12px; color:var(--mute); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #homeViewport{flex:1 1 auto; min-height:0; overflow:hidden; position:relative}
+  #homeTrack{
+    display:flex; height:100%; width:100%;
+    transition:transform .24s cubic-bezier(.22,.75,.25,1);
+    will-change:transform;
+  }
+  #homeTrack.noanim{transition:none}
+  .homepage{
+    flex:0 0 100%; width:100%; height:100%; min-width:0;
+    display:flex; flex-direction:column; overflow:hidden;
+    opacity:.55; transition:opacity .22s ease;
+  }
+  .homepage.active{opacity:1}
+  .homelist{
+    flex:1 1 auto; min-height:0; width:100%; max-width:760px; margin:0 auto;
+    overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;
+    padding:10px 12px calc(104px + env(safe-area-inset-bottom));
+  }
+  .homecard{
+    display:flex; align-items:center; gap:12px; width:100%;
+    text-align:left; font:inherit; color:var(--txt);
+    background:transparent; border:0; border-radius:12px;
+    padding:11px 10px; margin:0 0 2px; cursor:pointer;
+    transition:background .14s, transform .1s;
+  }
+  .homecard:hover{background:rgba(76,154,255,.06)}
+  .homecard:active{transform:scale(.995)}
+  .homecard.on{background:rgba(76,154,255,.04)}
+  .pendingcard{background:#10202e; border:1px solid #2f5175; border-radius:15px; padding:12px 13px; margin:0 0 10px}
+  .pendingcard .pt{font-weight:650; font-size:14.5px}
+  .pendingcard .pn{font-size:13px; color:var(--mute); margin-top:3px}
+  .pendingcard .pact{display:flex; gap:8px; margin-top:10px}
+  .pendingcard .pact button{flex:1; border:0; border-radius:10px; padding:9px; font:inherit; font-weight:600; cursor:pointer}
+  .pendingcard .pact .ok{background:var(--accent); color:#fff}
+  .pendingcard .pact .no{background:#1a2533; color:var(--mute); border:1px solid var(--line)}
+  .homecard.pinned{background:rgba(76,154,255,.07)}
+  .homecard.pinned.on{background:rgba(76,154,255,.10)}
+  .homecard.pinned .homepin{color:#4c9aff}
+  .pinned-group{background:rgba(76,154,255,.07); border-radius:14px; padding:2px; margin:0 0 8px; overflow:hidden}
+  .pinned-group .homecard{background:transparent !important; margin:0; border-radius:0}
+  .pinned-group .homecard:first-child{border-radius:12px 12px 0 0}
+  .pinned-group .homecard:last-child{border-radius:0 0 12px 12px}
+  .pinned-group .homecard:only-child{border-radius:12px}
+  .pinned-group .homecard:hover{background:rgba(76,154,255,.06)}
+  .homecard:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .homeavatar{
+    width:46px; height:46px; flex:0 0 auto; border-radius:50%;
+    display:grid; place-items:center; font-size:17px; font-weight:700;
+    color:#08111c; overflow:hidden; user-select:none;
+  }
+  .homeavatar.oc{color:#fff; background:linear-gradient(160deg,#9d8cff,#5b7cff)}
+  .homeavatar .ocmark{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .homeinfo{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+  .homerow{display:flex; align-items:baseline; gap:8px; min-width:0}
+  .homerow .ctag{font-size:11px; font-weight:600; flex:0 1 auto; max-width:44%;
+                 overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#8ec2ff}
+  .homename{flex:1; min-width:0; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .hometime{flex:0 0 auto; font-size:11px; color:#63717f}
+  .homesub2{font-size:12.5px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .homesub2 .tag{color:#8ec2ff}
+  .ctag{
+    display:inline-flex; align-items:center; gap:3px; vertical-align:-2px;
+    color:#9ecbff; font-weight:600;
+  }
+  .ctag svg{width:12px; height:12px; stroke:currentColor; fill:none; stroke-width:1.9;
+    stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto}
+  .caption{font-size:14px; line-height:1.4; margin-top:7px; white-space:pre-wrap; word-break:break-word}
+  .msg .bubble .caption a{color:#bcdcff}
+  .homecount{
+    flex:0 0 auto; min-width:22px; height:22px; padding:0 7px; border-radius:11px;
+    background:var(--accent); color:#fff; font-size:11.5px; font-weight:700;
+    display:grid; place-items:center;
+  }
+  .homepin{flex:0 0 auto;display:grid;place-items:center;color:#8ec2ff;margin-left:2px}
+  .homepin svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* фильтры чатов (как папки в Telegram) */
+  .chatfilters{
+    flex:0 0 auto; display:flex; gap:2px; align-items:center;
+    overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch;
+    padding:4px; width:calc(100% - 24px); max-width:736px; margin:8px auto 2px;
+    background:#0e1824; border:1px solid #1e2b3a; border-radius:999px;
+    scrollbar-width:none;
+  }
+  .chatfilters::-webkit-scrollbar{display:none}
+  .chatfilter{
+    flex:0 0 auto; border:0; background:transparent;
+    color:var(--mute); font:inherit; font-size:12.5px; font-weight:600;
+    padding:8px 12px; border-radius:999px; cursor:pointer; white-space:nowrap;
+    display:flex; align-items:center; gap:6px; transition:background .14s, color .14s;
+  }
+  .chatfilter:hover{background:rgba(76,154,255,.08); color:var(--txt)}
+  .chatfilter.on{background:#1b3a5c; color:#fff}
+  .fcount{min-width:20px; height:20px; padding:0 6px; border-radius:10px;
+          background:#2a3644; color:#cfe2ff; font-size:11px; font-weight:700;
+          display:grid; place-items:center; line-height:1}
+  .chatfilter.on .fcount{background:#4c9aff; color:#06121f}
+  .fcount[hidden]{display:none}
+  html.tv .chatfilters{padding-top:12px}
+  html.tv .chatfilter{font-size:14px;padding:9px 15px}
+  /* профиль */
+  .profcard{
+    display:flex; align-items:center; gap:14px; padding:16px;
+    background:#101821; border:1px solid var(--line); border-radius:16px; margin-bottom:12px;
+  }
+  .profavatar{
+    width:58px; height:58px; flex:0 0 auto; border-radius:50%;
+    display:grid; place-items:center; font-size:22px; font-weight:700;
+    color:#08111c; background:linear-gradient(160deg,#8ee0b0,#4c9aff);
+  }
+  .profmain{min-width:0}
+  .profname{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .profsub{font-size:12.5px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .homeempty{
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+    text-align:center; color:var(--mute); padding:56px 26px; font-size:13.5px; line-height:1.5;
+  }
+  .homeempty svg{width:56px; height:56px; opacity:.45}
+  .homeempty b{color:var(--txt); font-size:16px}
+  .homeempty .btn{margin-top:4px}
+
+  /* экран чата: слайд как в Telegram */
+  #chatScreen{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; position:relative}
+  #chatScreen[hidden]{display:none}
+  #chatScreen.anim{position:absolute; inset:0; z-index:35; background:transparent}
+  #chatScreen.anim.in{animation:chatIn .24s cubic-bezier(.22,.75,.25,1) both}
+  #chatScreen.anim.out{animation:chatOut .22s cubic-bezier(.4,0,.7,.4) both}
+  @keyframes chatIn{from{transform:translateX(100%); opacity:.85} to{transform:none; opacity:1}}
+  @keyframes chatOut{from{transform:none; opacity:1} to{transform:translateX(100%); opacity:.2}}
+  @media (prefers-reduced-motion: reduce){
+    #homeTrack{transition:none}
+    #chatScreen.anim.in, #chatScreen.anim.out{animation:none}
+  }
+
+  /* шапка чата скрыта на главной; кнопки шторки/подключения убраны */
+  #btnDrawer, #btnConn{display:none !important}
+  #drawer{display:none !important}
+
+  /* просмотр фото */
+  #imgView{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:10px}
+  #imgView.on{display:flex}
+  #imgView img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+  #imgView .x2{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;
+               border:0;background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;text-decoration:none}
+  #imgView .x2 svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #imgView #imgDl{right:62px}
+  #imgView #imgInfo{right:112px}
+  #imgView #imgInfo.on{background:rgba(255,255,255,.30)}
+  #imgView .hint2{transition:opacity .18s}
+  #imgView video{max-width:100%;max-height:100%;border-radius:8px;background:#000}
+  #imgView .hint2{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;
+                  font-size:12px;color:#9fb0c4}
+
+  /* закреплённая шторка в веб-версии */
+  body.docked #drawer{display:block;pointer-events:none}
+  body.docked #drawer .scrim{display:none}
+  body.docked #drawer .panel{pointer-events:auto;width:300px;animation:none}
+  body.docked #app{margin-left:300px}
+  body.docked #btnDrawer{display:none}
+
+  /* режим гостя: только один чат, на всю ширину */
+  body.guest #btnDrawer, body.guest #btnMenu, body.guest #btnShare, body.guest #btnChatBack,
+  body.guest #notesBtns, body.guest #btnConn, body.guest #btnQr {display:none !important}
+  body.guest #drawer{display:none !important}
+  body.guest #app{margin-left:0 !important}
+  body.guest header{padding-left:14px}
+  body.guest .col{max-width:min(92%,760px)}
+
+  /* телевизор: крупнее текст, заметный фокус для пульта */
+  html.tv body{font-size:17px}
+  html.tv .bubble{font-size:17px}
+  html.tv .fname{font-size:17px}
+  html.tv .msize{font-size:13.5px;padding:4px 10px}
+  html.tv .mdl{width:44px;height:44px}
+  html.tv .thumbwrap.vid .mdl{bottom:52px}
+  html.tv .ditem{font-size:17px;padding:14px 18px}
+  html.tv .dhead{font-size:20px}
+  html.tv .btn{padding:14px 18px}
+  html.tv :focus{outline:3px solid var(--accent);outline-offset:2px}
+  html.tv .composer textarea{font-size:17px}
+  html.tv .col{max-width:min(92%,900px)}
+  html.tv #tabBar{padding:8px 10px;border-radius:24px}
+  html.tv .tabitem{padding:9px 8px;border-radius:19px}
+  html.tv .tabitem .tabicon{width:26px;height:26px}
+  html.tv .tablabel{font-size:11.5px}
+  html.tv .homehead h1{font-size:26px}
+  html.tv .homesub{font-size:14px}
+  html.tv .homelist{max-width:900px}
+  html.tv .homecard{padding:15px 16px;border-radius:18px}
+  html.tv .homename{font-size:19px}
+  html.tv .homesub2{font-size:14.5px}
+  html.tv .homeavatar{width:56px;height:56px;font-size:21px}
+  html.tv .homecard:focus{outline:3px solid var(--accent);outline-offset:2px}
+  html.tv .homeempty{font-size:16px}
+  /* ТВ: крупнее шапка чата, пузыри и поле ввода */
+  html.tv header#chatHeader{padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+  html.tv #chatHeader h1{font-size:21px}
+  html.tv #chatHeader .sub{font-size:13.5px}
+  html.tv .titles{border-radius:20px;padding:7px 18px}
+  html.tv .ibtn{width:46px;height:46px;border-radius:14px}
+  html.tv .ibtn svg{width:24px;height:24px}
+  html.tv .bubble{padding:10px 14px;border-radius:18px;line-height:1.42}
+  html.tv .col{max-width:min(78%,760px)}
+  html.tv .who{font-size:12.5px}
+  html.tv .time{font-size:12px}
+  html.tv #feed{padding:calc(96px + env(safe-area-inset-top)) 24px calc(108px + env(safe-area-inset-bottom))}
+  html.tv #composer{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  html.tv #composer textarea{font-size:18px;padding:12px 14px;border-radius:16px}
+  @media (min-width:760px){
+    .homelist{padding:14px 18px calc(110px + env(safe-area-inset-bottom))}
+    .homehead{padding-left:max(18px, calc((100vw - 744px) / 2)); padding-right:max(18px, calc((100vw - 744px) / 2))}
+    .tabitem{padding:8px 6px}
+    .tablabel{font-size:10px; letter-spacing:0}
+  }
+
+  /* установка на телевизор */
+  #tvModal .dput{font-family:ui-monospace,Consolas,monospace;font-size:19px;color:#bcd3ee;
+    word-break:break-all;text-align:center;background:#0e151e;border:1px solid var(--line);
+    border-radius:12px;padding:12px;margin:8px 0}
+
+  /* ожидание подтверждения на телефоне */
+  #approveWait{position:fixed;inset:0;z-index:95;display:none;place-items:center;
+    background:rgba(5,8,12,.93);backdrop-filter:blur(4px);padding:22px}
+  #approveWait.on{display:grid}
+  #approveWait .aw{max-width:440px;text-align:center;padding:26px 24px;border:1px solid var(--line);
+    border-radius:18px;background:var(--panel);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  #approveWait .aw h3{margin:0 0 8px;font-size:19px}
+  #approveWait .aw p{margin:0;color:var(--mute);font-size:14px;line-height:1.5}
+  #approveWait .spin{width:34px;height:34px;margin:0 auto 16px;border-radius:50%;
+    border:3px solid #24303f;border-top-color:var(--accent);animation:awspin 1s linear infinite}
+  @keyframes awspin{to{transform:rotate(360deg)}}
+  /* полноэкранное подтверждение подключения на телефоне */
+  #approveFull{position:fixed;inset:0;z-index:300;display:none;place-items:center;
+    background:rgba(5,8,12,.94);backdrop-filter:blur(6px);padding:22px}
+  #approveFull.on{display:grid}
+  #approveFull .af{max-width:430px;width:100%;text-align:center;padding:26px 22px;
+    border:1px solid var(--line);border-radius:22px;background:#101821;
+    box-shadow:0 28px 70px rgba(0,0,0,.6)}
+  #approveFull .af-ico{width:62px;height:62px;margin:0 auto 14px;border-radius:18px;
+    display:grid;place-items:center;background:#16212e;color:#8ec2ff}
+  #approveFull .af-ico svg{width:32px;height:32px;stroke:currentColor;fill:none;
+    stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  #approveFull h2{margin:0 0 8px;font-size:20px}
+  #approveFull p{margin:0;color:var(--mute);font-size:14px;line-height:1.5}
+  #approveFull .af-btns{display:flex;gap:10px;margin-top:18px}
+  #approveFull .af-btns button{flex:1;border:0;border-radius:12px;padding:13px;font:inherit;
+    font-weight:650;cursor:pointer}
+  #approveFull #afAllow{background:var(--accent);color:#fff}
+  #approveFull #afDeny{background:#1a2533;color:var(--mute);border:1px solid var(--line)}
+  #approveFull .af-dev{font-size:12px;color:var(--mute);margin-top:10px;word-break:break-word}
+
+  /* новости */
+  #newsView{background:#fff;position:relative}
+  #newsView iframe{flex:1;width:100%;border:0;background:#fff}
+  .newsExt{position:absolute;right:14px;bottom:calc(94px + env(safe-area-inset-bottom));z-index:2;
+           border:1px solid #2b3b4f;background:rgba(17,25,35,.92);color:#bcd3ee;border-radius:10px;
+           padding:8px 12px;font:inherit;font-size:12.5px;cursor:pointer;backdrop-filter:blur(6px)}
+
+  #shareQr, #wifiQr{background:#fff;border-radius:14px;padding:10px;width:min(60vw,240px);height:min(60vw,240px);image-rendering:pixelated}
+
+  .gchip{font-size:11.5px;font-weight:600;color:#8ec2ff;background:rgba(76,154,255,.14);
+         border:1px solid rgba(76,154,255,.25);border-radius:99px;padding:1px 8px;white-space:nowrap}
+  .guests{display:flex;flex-direction:column;gap:6px}
+  .guestrow{display:flex;align-items:center;gap:8px;background:#0e151e;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .guestrow .gtext{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .guestrow .gn{min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .guestrow .gd{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .guestrow .gx{border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
+  .dcloudname{font-size:11px;color:var(--mute);padding:0 16px 7px}
+  .dcloudacts{display:flex;align-items:center;gap:6px}
+  #dCloudMenu{min-width:28px;text-align:center;letter-spacing:1px;padding-left:8px !important;padding-right:8px !important}
+  #cloudMenu{
+    position:fixed;z-index:105;min-width:212px;padding:6px;
+    background:#101821;border:1px solid #2b3b4f;border-radius:12px;
+    box-shadow:0 16px 40px rgba(0,0,0,.55)
+  }
+  #cloudMenu[hidden]{display:none}
+  #cloudMenu button{
+    display:block;width:100%;text-align:left;border:0;background:none;color:var(--txt);
+    font:inherit;font-size:14px;padding:10px 12px;border-radius:9px;cursor:pointer
+  }
+  #cloudMenu button:hover{background:#16202c}
+  #cloudMenu button.danger{color:#ffb3b3}
+  #cloudInfo{
+    position:fixed;inset:0;z-index:96;background:var(--bg);
+    display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)
+  }
+  #cloudInfo[hidden]{display:none}
+  .inforow{display:flex;gap:14px;padding:13px 0;border-bottom:1px solid var(--line);font-size:14.5px;line-height:1.4}
+  .inforow > span{flex:0 0 108px;color:var(--mute);font-size:12.5px;padding-top:2px}
+  .inforow > b{flex:1;min-width:0;font-weight:600;word-break:break-word}
+  #cloudInfoLogout{
+    width:100%;margin-top:18px;padding:14px 16px;border-radius:12px;border:1px solid #4a2126;
+    background:#2a1418;color:#ffb3b3;font:inherit;font-size:15px;font-weight:600;cursor:pointer
+  }
+  #cloudInfoLogout:hover{background:#34181d}
+  #cloudInfoDevices{margin-top:10px}
+  /* устройства в облаке */
+  .devrow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:#0e151e;border-radius:12px;padding:10px 12px;margin:8px 0;cursor:pointer}
+  .devrow:hover{background:#131c26}
+  .devrow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .devarrow{flex:0 0 auto;color:#5c6b7d;font-size:20px;line-height:1}
+  .devmain{flex:1;min-width:0}
+  .devname{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:600}
+  .devcur{font-size:10.5px;color:#8ec2ff;border:1px solid #2b3b4f;background:#12202f;border-radius:99px;padding:1px 7px;font-weight:500}
+  .devmeta{font-size:11.5px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .devrev{flex:0 0 auto;border:1px solid #4a2126;background:#2a1418;color:#ffb3b3;border-radius:8px;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer}
+  .devrev:hover{background:#34181d}
+  #devAll{width:100%}
+  body.cloudmode #dNotes, body.cloudmode #notesBtns, body.cloudmode #dNews {display:none !important}
+  body.cloudmode #dCloudChats .chatrow{background:rgba(76,154,255,.05)}
+  body.cloudmode #dCloudChats .chatrow.on{background:rgba(76,154,255,.14)}
+  body.cloud #dCloudBox{display:none !important}
+
+  /* вход в облако */
+  #authScreen{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+  .authcard{width:min(92vw,420px);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  .authlogo{width:64px;height:64px;margin:0 auto 12px}
+  .ui-brand-img{display:block;flex:0 0 auto;object-fit:contain;border-radius:12px}
+  #authLogo .ui-brand-img{width:100%;height:100%}
+  #homeBrand .ui-brand-img{width:40px;height:40px}
+  .authcard h2{margin:0 0 4px;font-size:22px;font-weight:700}
+  .authsub{margin:0 0 18px;color:var(--mute);font-size:13.5px}
+  .authcard .inp{width:100%;margin:0 0 10px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0e151e;color:var(--txt);font:inherit;outline:none}
+  .authcard .inp:focus{border-color:var(--accent)}
+  .authcard .btn{width:100%;margin-top:4px;padding:12px}
+  .authalt{margin-top:12px;font-size:13px;color:var(--mute)}
+  .authalt button{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:4px}
+  .authErr{min-height:18px;margin-top:10px;color:#ffb3b3;font-size:13px}
+  .chk{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--mute);font-size:13px;cursor:pointer}
+  .chk input{width:16px;height:16px;accent-color:var(--accent)}
+  body.cloud #dNotes, body.cloud #notesBtns,
+  body.cloud #srvRow, body.cloud #pinRow, body.cloud #rowFolder,
+  body.cloud #btnQr, body.cloud #pcAddr {display:none !important}
+  .apps{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+  .appcard{display:flex;align-items:center;gap:12px;background:#0e151e;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .appicon{width:44px;height:44px;flex:0 0 auto;border-radius:11px;background:#131b25;display:grid;place-items:center;color:#9ec6ff}
+  .appicon svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .appmeta{flex:1;min-width:0}
+  .appname{font-weight:650;font-size:14.5px}
+  .appdesc{font-size:11.5px;color:var(--mute);margin-top:1px}
+  .appcard .btn{flex:0 0 auto;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+
+  @media (min-width:760px){
+    .col{max-width:min(66%,640px)}
+    #feed{padding:calc(78px + env(safe-area-inset-top)) 22px calc(86px + env(safe-area-inset-bottom))}
+    #composer{padding:10px 22px 8px}
+    .notelist{padding:6px 18px 20px}
+    .nsearch{padding:12px 18px 6px}
+    .sheet{max-width:560px}
+  }

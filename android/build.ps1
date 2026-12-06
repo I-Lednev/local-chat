@@ -67,6 +67,14 @@ $repoFile = Join-Path $proj 'update-repo.txt'
 if (Test-Path $repoFile) { $repo = (Get-Content $repoFile -Raw).Trim() }
 if ($repo) { $updUrl = "https://github.com/$repo/releases/latest/download/version.json" } else { $updUrl = '' }
 
+# web/index.html собирается из web/src (стили и скрипты по файлам)
+$py = Join-Path $root 'runtime\python\python.exe'
+if (Test-Path $py) {
+    Write-Host "`n== 0/7 сборка web из src ==" -ForegroundColor Cyan
+    & $py (Join-Path $root 'tools\build_web.py')
+    if ($LASTEXITCODE -ne 0) { Fail "не удалось собрать web/index.html" }
+}
+
 Write-Host "`n== 1/7 подготовка ==" -ForegroundColor Cyan
 Write-Host "   версия: $vName ($vCode)"
 if ($repo) { Write-Host "   обновления: https://github.com/$repo" }
@@ -76,6 +84,9 @@ Copy-Item (Join-Path $proj 'AndroidManifest.xml') $work
 Copy-Item (Join-Path $proj 'res\*') (Join-Path $work 'res') -Recurse -Force
 Copy-Item (Join-Path $proj 'java') (Join-Path $work 'java') -Recurse -Force
 Copy-Item (Join-Path $root 'web\*') (Join-Path $work 'assets') -Recurse -Force
+# исходники web/src не нужны в APK
+$assetsSrc = Join-Path $work 'assets\src'
+if (Test-Path $assetsSrc) { Remove-Item $assetsSrc -Recurse -Force }
 # установщик клиента для ТВ раздаётся телефоном как /app.apk
 $clientApk = Join-Path $root 'android-client\CleanLink-Client-TV.apk'
 if (-not (Test-Path $clientApk)) { $clientApk = Join-Path $root 'android-client\CleanLink-TV.apk' }

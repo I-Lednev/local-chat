@@ -71,6 +71,8 @@ if (-not $SkipPc) {
     Copy-Item (Join-Path $root 'allow-firewall.cmd') $pcDir
     Copy-Item (Join-Path $root 'firewall.ps1') $pcDir
     Copy-Item (Join-Path $root 'web') $pcDir -Recurse
+    $pcSrc = Join-Path $pcDir 'web\src'
+    if (Test-Path $pcSrc) { Remove-Item $pcSrc -Recurse -Force }
     Copy-Item (Join-Path $root 'runtime') $pcDir -Recurse
     $zip = Join-Path $out 'local-chat-pc.zip'
     Compress-Archive -Path (Join-Path $pcDir '*') -DestinationPath $zip -CompressionLevel Optimal
