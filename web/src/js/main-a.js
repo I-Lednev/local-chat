@@ -3432,6 +3432,32 @@ function pendingMediaBubble(m, caption){
   nativePending.push(item);
   return item;
 }
+async function maybeCompressImage(file){
+  try {
+    if (!file || !/^image\//.test(file.type || "")) return file;
+    if (/gif|svg/i.test(file.type || "")) return file;
+    if (file.size < 800 * 1024) return file;
+    let bmp = null;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch(e) { try { bmp = await createImageBitmap(file); } catch(e2) { return file; } }
+    const w0 = bmp.width, h0 = bmp.height;
+    const mx = Math.max(w0, h0);
+    if (file.size <= 1.5 * 1024 * 1024 && mx <= 2000) { try { bmp.close(); } catch(e){} return file; }
+    const scale = Math.min(1, 1920 / mx);
+    const w = Math.max(1, Math.round(w0 * scale));
+    const h = Math.max(1, Math.round(h0 * scale));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    try { bmp.close(); } catch(e){}
+    const blob = await new Promise(function(res){ c.toBlob(res, "image/jpeg", 0.82); });
+    if (!blob || blob.size >= file.size * 0.95) return file;
+    const base = (file.name || "photo").replace(/\.[^.]+$/, "");
+    const out = new File([blob], base + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
+    try { toast("Фото сжато: " + fmtSize(file.size) + " → " + fmtSize(out.size)); } catch(e){}
+    return out;
+  } catch(e) { return file; }
+}
 function upload(file, caption){
   if (/^video\//.test(file.type || "")) {
     try {
@@ -3508,7 +3534,8 @@ function queueUploads(files, caption){
         continue;
       }
       try {
-        const m = await upload(f, first ? caption : "");
+        const up = await maybeCompressImage(f);
+        const m = await upload(up, first ? caption : "");
         if (m && m.id != null && !S.seen.has(m.id)) {
           renderMessage(m);
           if (first && caption && !String(m.text || "").trim()) await editMessageSilent(m, caption);
