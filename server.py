@@ -224,6 +224,12 @@ def server_status():
         load = [0.0, 0.0, 0.0]
     traffic = _server_traffic()
     billing = _server_billing()
+    backups = 0
+    try:
+        bdir = os.path.join(DATA_DIR, "backups")
+        backups = len([f for f in os.listdir(bdir) if f.startswith("messages-")])
+    except Exception:  # noqa: BLE001
+        pass
     return {
         "ok": True,
         "version": VERSION,
@@ -249,6 +255,7 @@ def server_status():
         "billing": billing,
         "tls": {"until": _server_tls_until()},
         "service": "active",
+        "history": {"retention": "бессрочно", "backup": "daily", "backups": backups},
     }
 
 

@@ -253,6 +253,16 @@
   .thumbwrap{position:relative;display:inline-block;max-width:100%;line-height:0;border-radius:12px;overflow:hidden}
   .thumbwrap .thumb{display:block;max-width:100%;max-height:320px;border-radius:12px;margin:0;cursor:pointer}
   .thumbwrap video.thumb{width:100%;background:#000}
+  .thumbwrap.loading{min-width:180px;min-height:120px;background:#101821}
+  .thumbwrap.loading .thumb{opacity:0}
+  .imgph{position:absolute;inset:0;background:linear-gradient(135deg,#1a2634,#0e151e);filter:blur(10px);transform:scale(1.03)}
+  .imgload{position:absolute;left:8px;top:8px;z-index:3;display:flex;align-items:center;gap:6px;
+    padding:4px 8px;border-radius:99px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:1}
+  .imgload .ring{width:18px;height:18px;display:block}
+  .imgload .ring svg{width:18px;height:18px;transform:rotate(-90deg);display:block}
+  .imgload .ring .bg{stroke:rgba(255,255,255,.25);stroke-width:2;fill:none}
+  .imgload .ring .arc{stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round;transition:none}
+  .imgload .kb{white-space:nowrap}
   .msize{position:absolute;top:8px;left:8px;z-index:2;padding:3px 8px;border-radius:99px;
          background:rgba(0,0,0,.55);color:#fff;font-size:11.5px;line-height:1.35;font-weight:600;
          white-space:nowrap;pointer-events:none;
@@ -635,15 +645,18 @@
   .setarrow{flex:0 0 auto;color:#5c6b7d;font-size:22px;line-height:1;padding-right:2px}
 
   /* локальная сеть */
-  #localNet,#localServer,#adminScreen,#serverScreen{
+  #localNet,#localServer,#adminScreen,#adminMsgScreen,#adminBgScreen,#serverScreen{
     position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
     padding-top:env(safe-area-inset-top)
   }
   #localNet{z-index:97}
   #localServer{z-index:98}
   #adminScreen{z-index:98}
+  #adminMsgScreen{z-index:98}
+  #adminBgScreen{z-index:98}
   #serverScreen{z-index:98}
-  #localNet[hidden],#localServer[hidden],#adminScreen[hidden],#serverScreen[hidden]{display:none}
+  #localNet[hidden],#localServer[hidden],#adminScreen[hidden],#adminMsgScreen[hidden],#adminBgScreen[hidden],#serverScreen[hidden]{display:none}
+  #setAdminGroup{border-top:0;margin-top:0;padding-top:0}
   /* статус сервера */
   .srvgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
   .srvcard{background:#101821;border:1px solid var(--line);border-radius:14px;padding:14px}
@@ -1436,6 +1449,8 @@
     html.pc-web #localNet,
     html.pc-web #localServer,
     html.pc-web #adminScreen,
+    html.pc-web #adminMsgScreen,
+    html.pc-web #adminBgScreen,
     html.pc-web #serverScreen,
     html.pc-web #deviceDetail,
     html.pc-web #cloudInfo,
@@ -1505,6 +1520,10 @@
   @media (max-width: 899px){
     .thumb, .thumbwrap .thumb { max-height: 38vh; }
   }
+  /* 5.31: пузыри уже на 20% */
+  .col{max-width:min(62%,480px)!important}
+  @media (min-width:760px){ .col{max-width:min(53%,512px)!important} }
+  html.tv .col{max-width:min(78%,700px)!important}
 </style>
 </head>
 <body>
@@ -2105,20 +2124,12 @@
         <div class="setarrow">›</div>
       </button>
     </div>
-    <div class="setgroup" id="setAdminGroup" hidden>
-      <div class="setlabel">Админ</div>
+    <div id="setAdminGroup" hidden>
       <button class="setrow" id="setAdminPanel" type="button">
         <div class="seticon">
           <svg viewBox="0 0 24 24"><path d="M12 3l8 4v6c0 4.5-3.4 7.4-8 8-4.6-.6-8-3.5-8-8V7z"/><path d="M9 12l2 2 4-4"/></svg>
         </div>
-        <div class="setmain"><b>Админка</b><span>Управление редактированием сообщений</span></div>
-        <div class="setarrow">›</div>
-      </button>
-      <button class="setrow" id="setServer" type="button">
-        <div class="seticon">
-          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
-        </div>
-        <div class="setmain"><b>Сервер</b><span>Диск, трафик, оплата, uptime</span></div>
+        <div class="setmain"><b>Админ</b><span>Сообщения, фоны чатов, сервер</span></div>
         <div class="setarrow">›</div>
       </button>
     </div>
@@ -2149,10 +2160,42 @@
     <button class="ibtn" id="adminBack" aria-label="Назад" title="Назад">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
-    <div class="settitle">Админка</div>
+    <div class="settitle">Админ</div>
   </div>
   <div class="setbody">
-    <div class="setlabel">Сообщения</div>
+    <button class="setrow" id="admMsg" type="button">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+      </div>
+      <div class="setmain"><b>Сообщения</b><span>Редактирование сообщений</span></div>
+      <div class="setarrow">›</div>
+    </button>
+    <button class="setrow" id="admBg" type="button">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="9" cy="8" r="1.4"/></svg>
+      </div>
+      <div class="setmain"><b>Фоны чатов</b><span>Оформление фона</span></div>
+      <div class="setarrow">›</div>
+    </button>
+    <button class="setrow" id="admSrv" type="button">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+      </div>
+      <div class="setmain"><b>Сервер</b><span>Диск, трафик, оплата, uptime</span></div>
+      <div class="setarrow">›</div>
+    </button>
+  </div>
+</div>
+
+<!-- админ: сообщения -->
+<div id="adminMsgScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="adminMsgBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Сообщения</div>
+  </div>
+  <div class="setbody">
     <label class="setrow" id="setEditAllRow">
       <div class="seticon">
         <svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
@@ -2160,7 +2203,18 @@
       <div class="setmain"><b>Редактирование сообщений</b><span>Разрешить редактировать во всех чатах</span></div>
       <input type="checkbox" id="setEditAll" checked>
     </label>
-    <div class="setlabel">Оформление</div>
+  </div>
+</div>
+
+<!-- админ: фоны -->
+<div id="adminBgScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="adminBgBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Фоны чатов</div>
+  </div>
+  <div class="setbody">
     <div class="setmain" style="padding:2px 0 6px"><b>Фон чатов</b><span>Ненавязчивый фон во всех чатах</span></div>
     <div class="bgpicker" id="bgPicker"></div>
   </div>
@@ -2252,7 +2306,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.30 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.31 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -3758,7 +3812,7 @@ async function doSync(){
 
 /* ============================ чат ============================ */
 const feed = $("#feed");
-const MAX_CACHE = 300;
+const MAX_CACHE = 5000;
 
 /* состояние мультивыделения сообщений (long-press → выбрать → удалить) */
 const SEL = { on:false, ids:new Set(), hist:false, suppress:false, suppressT:0 };
@@ -3794,6 +3848,30 @@ function restoreHist(){
 function resetHist(){
   S.msgs = [];
   try { LS.del(histKey()); } catch(e){}
+}
+let historyLoading = false;
+async function loadFullHistory(){
+  if (historyLoading || !S.running) return;
+  historyLoading = true;
+  try {
+    const r = await api("/api/messages?chat=" + encodeURIComponent(C.id) + "&since=0&epoch=0&wait=0");
+    if (!r || !Array.isArray(r.messages) || !r.messages.length) return;
+    const msgs = r.messages;
+    if (msgs.length <= (S.msgs || []).length && String(r.epoch || "") === String(S.epoch || "")) return;
+    S.epoch = r.epoch || S.epoch;
+    S.last = 0; S.seen.clear(); S.lastDay = ""; S.lastAuthor = "";
+    S.msgs = [];
+    feed.querySelectorAll(".msg,.day").forEach(n => n.remove());
+    msgs.forEach(m => renderMessage(m));
+    S.last = r.last || (msgs.length ? (Number(msgs[msgs.length - 1].id) || 0) : 0);
+    showEmpty(!S.msgs.length);
+    saveHist();
+    scrollBottom(true);
+    try { updateChatScroll(); } catch(e){}
+  } catch(e) {
+  } finally {
+    historyLoading = false;
+  }
 }
 
 /* ---------- офлайн-кэш: списки чатов, состояние и переписка ---------- */
@@ -4748,6 +4826,65 @@ function getVideoPoster(url){
     setTimeout(function(){ if (!done) finish(); }, 4000);
   });
 }
+/* загрузка фото с прогрессом: placeholder + кружок КБ, без прогрессивной отрисовки */
+async function loadChatImage(img, tw, url, size){
+  if (!img || !tw) return;
+  const ph = document.createElement("div");
+  ph.className = "imgph";
+  tw.appendChild(ph);
+  const box = document.createElement("div");
+  box.className = "imgload";
+  box.innerHTML = '<span class="ring"><svg viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8"/><circle class="arc" cx="10" cy="10" r="8" stroke-dasharray="50.27" stroke-dashoffset="50.27"/></svg></span><span class="kb">0 КБ</span>';
+  tw.appendChild(box);
+  tw.classList.add("loading");
+  const arc = box.querySelector(".arc");
+  const kb = box.querySelector(".kb");
+  const total0 = Number(size) || 0;
+  function fmtKB(n){
+    n = Number(n) || 0;
+    return n >= 1024 * 1024 ? ((n / 1048576).toFixed(1) + " МБ") : (Math.max(0, Math.round(n / 1024)) + " КБ");
+  }
+  function upd(loaded, total){
+    const pct = total > 0 ? Math.min(1, loaded / total) : 0;
+    if (arc) arc.style.strokeDashoffset = String(50.27 * (1 - pct));
+    if (kb) kb.textContent = fmtKB(loaded) + (total > 0 ? (" / " + fmtKB(total)) : "");
+  }
+  function done(src, revoke){
+    img.onload = function(){
+      tw.classList.remove("loading");
+      try { ph.remove(); box.remove(); } catch(e){}
+      img.style.opacity = "1";
+      if (revoke) { try { URL.revokeObjectURL(src); } catch(e){} }
+    };
+    img.src = src;
+  }
+  try {
+    const resp = await fetch(url, { headers: headers(), cache: "no-store" });
+    if (!resp.ok) throw new Error("http " + resp.status);
+    const total = Number(resp.headers.get("Content-Length")) || total0;
+    if (resp.body && resp.body.getReader) {
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let loaded = 0;
+      while (true) {
+        const r = await reader.read();
+        if (r.done) break;
+        chunks.push(r.value);
+        loaded += r.value.length;
+        upd(loaded, total);
+      }
+      const blob = new Blob(chunks, { type: resp.headers.get("Content-Type") || "image/jpeg" });
+      done(URL.createObjectURL(blob), true);
+    } else {
+      const blob = await resp.blob();
+      done(URL.createObjectURL(blob), true);
+    }
+  } catch(e) {
+    tw.classList.remove("loading");
+    try { ph.remove(); box.remove(); } catch(err){}
+    img.src = url;
+  }
+}
 function renderMessage(m){
   if (S.seen.has(m.id)) return null;
   S.seen.add(m.id);
@@ -4833,12 +4970,16 @@ function renderMessage(m){
       } else {
         media = document.createElement("img");
         media.className = "thumb"; media.loading = "lazy"; media.alt = "";
-        media.src = viewUrl;
+        if (f.size && f.size < 150 * 1024) media.src = viewUrl;
+        else media.style.opacity = "0";
         media.addEventListener("click", () => openImage(viewUrl, dlUrl, f.name || "image", {
           name: f.name || "image", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || ""
         }));
       }
       tw.appendChild(media);
+      if (!isVid && (!f.size || f.size >= 150 * 1024)) {
+        loadChatImage(media, tw, viewUrl, f.size);
+      }
       const size = document.createElement("div");
       size.className = "msize";
       size.textContent = fmtSize(f.size);
@@ -6348,10 +6489,28 @@ function openAdmin(){
   document.body.classList.add("settings-open");
   hideSettingsPanels("#adminScreen");
   page.hidden = false;
+  updateSettingsVisibility();
+}
+function openAdminMessages(){
+  const page = $("#adminMsgScreen");
+  if (!page) return;
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = false;
+  document.body.classList.add("settings-open");
+  hideSettingsPanels("#adminMsgScreen");
+  page.hidden = false;
   const cb = $("#setEditAll");
   if (cb) cb.checked = editAllowed();
+}
+function openAdminBackgrounds(){
+  const page = $("#adminBgScreen");
+  if (!page) return;
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = false;
+  document.body.classList.add("settings-open");
+  hideSettingsPanels("#adminBgScreen");
+  page.hidden = false;
   buildBgPicker();
-  updateSettingsVisibility();
 }
 
 /* ---------- статус сервера ---------- */
@@ -6371,6 +6530,7 @@ function renderServerStatus(d){
   const disk = d.disk || {}, mem = d.memory || {}, tr = d.traffic || {}, bill = d.billing || {};
   const cpu = d.cpu || {}, tls = d.tls || {};
   const limitGb = Number(bill.traffic_limit_gb) || 0;
+  const limitLabel = limitGb >= 1000 ? ((limitGb / 1000) + ' ТБ') : (limitGb + ' ГБ');
   const limit = limitGb * 1024 * 1024 * 1024;
   const trPct = limit > 0 ? (Number(tr.total || 0) * 100 / limit) : 0;
   const memPct = Number(mem.total) > 0 ? (Number(mem.used) * 100 / Number(mem.total)) : 0;
@@ -6384,7 +6544,7 @@ function renderServerStatus(d){
         '<div class="srvbig">' + fmtSize(disk.used || 0) + ' / ' + fmtSize(disk.total || 0) + '</div>' +
         '<div class="srvsub">свободно ' + fmtSize(disk.free || 0) + ' · ' + diskPct.toFixed(1) + '%</div>' + srvBar(diskPct) + '</div>' +
       '<div class="srvcard"><div class="srvlabel">Трафик</div>' +
-        '<div class="srvbig">' + fmtSize(tr.total || 0) + (limit > 0 ? (' / ' + limitGb + ' ГБ') : '') + '</div>' +
+        '<div class="srvbig">' + fmtSize(tr.total || 0) + (limit > 0 ? (' / ' + limitLabel) : '') + '</div>' +
         '<div class="srvsub">RX ' + fmtSize(tr.rx || 0) + ' · TX ' + fmtSize(tr.tx || 0) + ' · ' + esc(tr.month || '') + '</div>' +
         (limit > 0 ? srvBar(trPct) : '') + '</div>' +
       '<div class="srvcard"><div class="srvlabel">Память</div>' +
@@ -6404,6 +6564,7 @@ function renderServerStatus(d){
       '<div class="srvrow"><span>TLS-сертификат</span><b>' + esc(tls.until || 'неизвестно') + '</b></div>' +
       '<div class="srvrow"><span>Версия</span><b>' + esc(d.version || '') + ' · ' + esc(d.host || '') + '</b></div>' +
       '<div class="srvrow"><span>CleanLink на диске</span><b>' + fmtSize(d.cleanlink_size || 0) + '</b></div>' +
+      '<div class="srvrow"><span>История</span><b>' + esc((d.history && d.history.retention) || 'бессрочно') + ' · бэкап ' + esc((d.history && d.history.backup) || 'daily') + '</b></div>' +
       '<div class="srvrow"><span>Служба</span><b>' + esc(d.service || '') + '</b></div>' +
     '</div>';
 }
@@ -6429,7 +6590,7 @@ function openServer(){
 }
 
 function hideSettingsPanels(except){
-  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#serverScreen"].forEach(function(sel){
+  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen"].forEach(function(sel){
     if (sel === except) return;
     const el = $(sel);
     if (!el) return;
@@ -6501,7 +6662,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.30 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.31 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -6619,7 +6780,9 @@ function closeSheets(){
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return; }
   // полноэкранная навигация настроек: устройство → список → меню
   if (!$("#localServer").hidden) { openSettings(); return; }
-  if (!$("#serverScreen").hidden) { $("#serverScreen").hidden = true; return; }
+  if (!$("#serverScreen").hidden) { openAdmin(); return; }
+  if (!$("#adminMsgScreen").hidden) { openAdmin(); return; }
+  if (!$("#adminBgScreen").hidden) { openAdmin(); return; }
   if (!$("#adminScreen").hidden) { openSettings(); return; }
   if (!$("#localNet").hidden) { openSettings(); return; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return; }
@@ -7796,6 +7959,7 @@ async function openChat(id){
   restoreHist();
   setView("chat");
   scrollBottom(true);
+  setTimeout(loadFullHistory, 0);
   pollNow();
   loadGuests();
   renderChats();
@@ -8410,11 +8574,12 @@ $("#setUpdates").addEventListener("click", () => {
 });
 $("#setAdminPanel").addEventListener("click", openAdmin);
 $("#adminBack").addEventListener("click", openSettings);
-$("#setServer").addEventListener("click", openServer);
-$("#serverBack").addEventListener("click", function(){
-  const p = $("#serverScreen");
-  if (p) p.hidden = true;
-});
+$("#admMsg").addEventListener("click", openAdminMessages);
+$("#admBg").addEventListener("click", openAdminBackgrounds);
+$("#admSrv").addEventListener("click", openServer);
+$("#adminMsgBack").addEventListener("click", openAdmin);
+$("#adminBgBack").addEventListener("click", openAdmin);
+$("#serverBack").addEventListener("click", openAdmin);
 $("#serverRefresh").addEventListener("click", loadServerStatus);
 $("#setDevices").addEventListener("click", openSettingsDevices);
 $("#sheetBack").addEventListener("click", openSettings);
@@ -9746,7 +9911,9 @@ function appBack(){
   if (!$("#cloudMenu").hidden) { closeCloudMenu(); return true; }
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return true; }
   if (!$("#localServer").hidden) { openSettings(); return true; }
-  if (!$("#serverScreen").hidden) { $("#serverScreen").hidden = true; return true; }
+  if (!$("#serverScreen").hidden) { openAdmin(); return true; }
+  if (!$("#adminMsgScreen").hidden) { openAdmin(); return true; }
+  if (!$("#adminBgScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminScreen").hidden) { openSettings(); return true; }
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
