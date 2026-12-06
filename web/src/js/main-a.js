@@ -19,6 +19,7 @@ const TV = NATIVE
       || /SmartTV|Smart-TV|GoogleTV|Google TV|Android TV|Tizen|WebOS|webOS|BRAVIA|HbbTV|NetCast|Viera|AQUOS|Roku|AppleTV|CrKey/i.test(navigator.userAgent)
       || CLIENT_MODE === "tv");
 if (TV) document.documentElement.classList.add("tv");
+if (NATIVE) document.documentElement.classList.add("native");
 // веб/ПК (не телефон и не ТВ) — постоянная левая колонка и две панели
 const PC_WEB = !NATIVE && !TV;
 if (PC_WEB) document.documentElement.classList.add("pc-web");
@@ -2411,11 +2412,30 @@ async function posterPut(key, data){
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 
+/* 5.75: полное фото грузим скрыто и показываем только после decode,
+   превью/миниатюра остаётся видимой до этого момента. */
+function showFullImage(img, url){
+  return new Promise(function(resolve){
+    let done = false;
+    const finish = function(){
+      if (done) return;
+      done = true;
+      try { img.src = url; img.style.opacity = "1"; } catch(e){}
+      resolve();
+    };
+    const pre = new Image();
+    pre.onload = function(){
+      if (pre.decode) pre.decode().then(finish, finish); else finish();
+    };
+    pre.onerror = function(){ resolve(); };
+    pre.src = url;
+  });
+}
 async function loadChatImage(img, tw, url, size){
   if (!img || !tw) return;
   const cached = await mediaCacheGet("full:" + url);
   if (cached) {
-    try { img.src = URL.createObjectURL(cached); img.style.opacity = "1"; } catch(e){}
+    try { await showFullImage(img, URL.createObjectURL(cached)); } catch(e){}
     return;
   }
   const thumbUrl = url + (url.indexOf("?") >= 0 ? "&" : "?") + "thumb=1";
@@ -2432,7 +2452,7 @@ async function loadChatImage(img, tw, url, size){
     if (!resp || !resp.ok) return;
     const blob = await resp.blob();
     await mediaCachePut("full:" + url, blob);
-    try { img.src = URL.createObjectURL(blob); img.style.opacity = "1"; } catch(e){}
+    await showFullImage(img, URL.createObjectURL(blob));
   } catch(e) {
     /* оставляем лёгкое превью */
   }

@@ -67,6 +67,20 @@
   /* ---------- chat feed ---------- */
   #feed{flex:1 1 auto; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
         padding:calc(78px + env(safe-area-inset-top)) 10px calc(86px + env(safe-area-inset-bottom))}
+  /* 5.75: полосы как в ТГ — статус-бар и навигация не смешиваются с чатом */
+  #topScrim,#bottomScrim{display:none;position:fixed;left:0;right:0;pointer-events:none;z-index:5}
+  html.native:not(.tv) body.in-chat #topScrim,
+  html.native:not(.tv) body.in-chat #bottomScrim{display:block}
+  #topScrim{top:0;height:calc(env(safe-area-inset-top) + 26px);
+    background:linear-gradient(180deg,rgba(6,10,15,.82) 0%,rgba(6,10,15,.48) 55%,rgba(6,10,15,0) 100%);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    -webkit-mask-image:linear-gradient(180deg,#000 45%,transparent 100%);
+    mask-image:linear-gradient(180deg,#000 45%,transparent 100%)}
+  #bottomScrim{bottom:0;height:calc(env(safe-area-inset-bottom) + 22px);
+    background:linear-gradient(0deg,rgba(6,10,15,.82) 0%,rgba(6,10,15,.48) 55%,rgba(6,10,15,0) 100%);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    -webkit-mask-image:linear-gradient(0deg,#000 45%,transparent 100%);
+    mask-image:linear-gradient(0deg,#000 45%,transparent 100%)}
   /* ---------- фоны чатов (Настройки → Админка) ---------- */
   :root{
     --chatbg-cleanlink:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 140'><g fill='%234c9aff' opacity='0.055'><rect x='10' y='38' width='78' height='56' rx='25'/><path d='M24 88l2 26 24-18z'/><text x='104' y='82' font-family='system-ui,Segoe UI,Arial' font-size='27' font-weight='700'>CleanLink</text></g></svg>");
@@ -1860,6 +1874,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
 
   <!-- ================= ЧАТ ================= -->
   <div id="chatScreen" hidden>
+<div id="topScrim" aria-hidden="true"></div>
 <header id="chatHeader">
     <button class="ibtn" id="btnDrawer" aria-label="Меню" title="Чаты и заметки" hidden>
       <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -1958,6 +1973,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
         <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
       </button>
     </footer>
+    <div id="bottomScrim" aria-hidden="true"></div>
   </div>
 
   <!-- нижнее плавающее меню -->
@@ -2583,7 +2599,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.74 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.75 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2881,6 +2897,7 @@ const TV = NATIVE
       || /SmartTV|Smart-TV|GoogleTV|Google TV|Android TV|Tizen|WebOS|webOS|BRAVIA|HbbTV|NetCast|Viera|AQUOS|Roku|AppleTV|CrKey/i.test(navigator.userAgent)
       || CLIENT_MODE === "tv");
 if (TV) document.documentElement.classList.add("tv");
+if (NATIVE) document.documentElement.classList.add("native");
 // веб/ПК (не телефон и не ТВ) — постоянная левая колонка и две панели
 const PC_WEB = !NATIVE && !TV;
 if (PC_WEB) document.documentElement.classList.add("pc-web");
@@ -5273,11 +5290,30 @@ async function posterPut(key, data){
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 
+/* 5.75: полное фото грузим скрыто и показываем только после decode,
+   превью/миниатюра остаётся видимой до этого момента. */
+function showFullImage(img, url){
+  return new Promise(function(resolve){
+    let done = false;
+    const finish = function(){
+      if (done) return;
+      done = true;
+      try { img.src = url; img.style.opacity = "1"; } catch(e){}
+      resolve();
+    };
+    const pre = new Image();
+    pre.onload = function(){
+      if (pre.decode) pre.decode().then(finish, finish); else finish();
+    };
+    pre.onerror = function(){ resolve(); };
+    pre.src = url;
+  });
+}
 async function loadChatImage(img, tw, url, size){
   if (!img || !tw) return;
   const cached = await mediaCacheGet("full:" + url);
   if (cached) {
-    try { img.src = URL.createObjectURL(cached); img.style.opacity = "1"; } catch(e){}
+    try { await showFullImage(img, URL.createObjectURL(cached)); } catch(e){}
     return;
   }
   const thumbUrl = url + (url.indexOf("?") >= 0 ? "&" : "?") + "thumb=1";
@@ -5294,7 +5330,7 @@ async function loadChatImage(img, tw, url, size){
     if (!resp || !resp.ok) return;
     const blob = await resp.blob();
     await mediaCachePut("full:" + url, blob);
-    try { img.src = URL.createObjectURL(blob); img.style.opacity = "1"; } catch(e){}
+    await showFullImage(img, URL.createObjectURL(blob));
   } catch(e) {
     /* оставляем лёгкое превью */
   }
@@ -8494,7 +8530,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.74 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.75 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
