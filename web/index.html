@@ -67,20 +67,19 @@
   /* ---------- chat feed ---------- */
   #feed{flex:1 1 auto; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
         padding:calc(78px + env(safe-area-inset-top)) 10px calc(86px + env(safe-area-inset-bottom))}
-  /* 5.75: полосы как в ТГ — статус-бар и навигация не смешиваются с чатом */
-  #topScrim,#bottomScrim{display:none;position:fixed;left:0;right:0;pointer-events:none;z-index:5}
-  html.native:not(.tv) body.in-chat #topScrim,
-  html.native:not(.tv) body.in-chat #bottomScrim{display:block}
-  #topScrim{top:0;height:calc(env(safe-area-inset-top) + 26px);
-    background:linear-gradient(180deg,rgba(6,10,15,.82) 0%,rgba(6,10,15,.48) 55%,rgba(6,10,15,0) 100%);
-    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-    -webkit-mask-image:linear-gradient(180deg,#000 45%,transparent 100%);
-    mask-image:linear-gradient(180deg,#000 45%,transparent 100%)}
-  #bottomScrim{bottom:0;height:calc(env(safe-area-inset-bottom) + 22px);
-    background:linear-gradient(0deg,rgba(6,10,15,.82) 0%,rgba(6,10,15,.48) 55%,rgba(6,10,15,0) 100%);
-    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-    -webkit-mask-image:linear-gradient(0deg,#000 45%,transparent 100%);
-    mask-image:linear-gradient(0deg,#000 45%,transparent 100%)}
+  /* 5.77: полосы — фон шапки и панели ввода, не уезжают при клавиатуре */
+  html.native:not(.tv) body.in-chat header#chatHeader{
+    background:linear-gradient(180deg,rgba(6,10,15,.9) 0%,rgba(6,10,15,.58) 62%,rgba(6,10,15,0) 100%);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent 100%);
+    mask-image:linear-gradient(180deg,#000 62%,transparent 100%);
+  }
+  html.native:not(.tv) body.in-chat #composer{
+    background:linear-gradient(0deg,rgba(6,10,15,.9) 0%,rgba(6,10,15,.58) 62%,rgba(6,10,15,0) 100%);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    -webkit-mask-image:linear-gradient(0deg,#000 62%,transparent 100%);
+    mask-image:linear-gradient(0deg,#000 62%,transparent 100%);
+  }
   /* ---------- фоны чатов (Настройки → Админка) ---------- */
   :root{
     --chatbg-cleanlink:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 140'><g fill='%234c9aff' opacity='0.055'><rect x='10' y='38' width='78' height='56' rx='25'/><path d='M24 88l2 26 24-18z'/><text x='104' y='82' font-family='system-ui,Segoe UI,Arial' font-size='27' font-weight='700'>CleanLink</text></g></svg>");
@@ -1874,7 +1873,6 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
 
   <!-- ================= ЧАТ ================= -->
   <div id="chatScreen" hidden>
-<div id="topScrim" aria-hidden="true"></div>
 <header id="chatHeader">
     <button class="ibtn" id="btnDrawer" aria-label="Меню" title="Чаты и заметки" hidden>
       <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -1973,7 +1971,6 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
         <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
       </button>
     </footer>
-    <div id="bottomScrim" aria-hidden="true"></div>
   </div>
 
   <!-- нижнее плавающее меню -->
@@ -2599,7 +2596,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.76 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.77 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -8530,7 +8527,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.76 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.77 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
