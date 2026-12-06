@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.55 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.56 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2093,16 +2093,50 @@ async function pullCloudFromPhone(){
 $("#btnSend").addEventListener("click", sendText);
 ta.addEventListener("input", () => { autosize(); updateSend(); draftSet(ta.value); });
 ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && isFine) { e.preventDefault(); sendText(); } });
+const PASTE_ATTACH = { files: [], urls: [] };
+function hidePasteTray(){
+  PASTE_ATTACH.urls.forEach(function(u){ try { URL.revokeObjectURL(u); } catch(e){} });
+  PASTE_ATTACH.files = []; PASTE_ATTACH.urls = [];
+  const tray = $("#pasteTray");
+  if (tray) tray.hidden = true;
+}
+function showPasteTray(files){
+  const arr = Array.from(files || []);
+  if (!arr.length) return;
+  hidePasteTray();
+  PASTE_ATTACH.files = arr;
+  const first = arr[0];
+  const thumb = $("#pasteThumb");
+  const name = $("#pasteName");
+  const count = $("#pasteCount");
+  if (thumb) {
+    if (/^image\//.test(first.type || "")) {
+      const url = URL.createObjectURL(first);
+      PASTE_ATTACH.urls.push(url);
+      thumb.src = url; thumb.hidden = false;
+    } else { thumb.removeAttribute("src"); thumb.hidden = true; }
+  }
+  if (name) name.textContent = first.name || "Файл";
+  if (count) count.textContent = arr.length > 1 ? (arr.length + " файла") : "Готово к отправке";
+  const tray = $("#pasteTray");
+  if (tray) tray.hidden = false;
+  ta.focus();
+}
+function sendPasteTray(){
+  if (!PASTE_ATTACH.files.length) return;
+  const files = PASTE_ATTACH.files.slice();
+  const caption = ta.value.trim();
+  hidePasteTray();
+  ta.value = "";
+  autosize(); updateSend(); draftClear();
+  queueUploads(files, caption);
+}
 ta.addEventListener("paste", (e) => {
   const files = e.clipboardData && e.clipboardData.files;
-  if (files && files.length) {
-    e.preventDefault();
-    const caption = ta.value.trim();
-    queueUploads(files, caption);
-    ta.value = "";
-    autosize(); updateSend(); draftClear();
-  }
+  if (files && files.length) { e.preventDefault(); showPasteTray(files); }
 });
+$("#pasteSend").addEventListener("click", sendPasteTray);
+$("#pasteCancel").addEventListener("click", hidePasteTray);
 function openAttach(){
   if (S.offline && MODE !== "cloud") {
     toast("Телефон не в сети — вложения в локальные чаты недоступны");
@@ -3183,7 +3217,7 @@ window.addEventListener("drop", (e) => {
 document.addEventListener("paste", (e) => {
   if (e.target === ta) return;
   const files = e.clipboardData && e.clipboardData.files;
-  if (files && files.length) { e.preventDefault(); askCaptionAndUpload(files); return; }
+  if (files && files.length) { e.preventDefault(); showPasteTray(files); return; }
   const text = e.clipboardData && e.clipboardData.getData("text");
   if (text && VIEW === "chat") { e.preventDefault(); ta.value += text; autosize(); updateSend(); ta.focus(); }
 });

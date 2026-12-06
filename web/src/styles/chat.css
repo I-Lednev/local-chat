@@ -256,3 +256,8 @@
   .steps{display:flex;flex-direction:column;gap:9px;margin-top:6px;text-align:left;font-size:13px;max-width:340px}
   .steps div{display:flex;gap:9px;align-items:flex-start;background:#121a24;border:1px solid var(--line);padding:9px 11px;border-radius:11px}
   .steps b{color:var(--accent);flex:0 0 auto}
+
+/* 5.56: подписи наследуют размер текста чата */
+#feed .time,#feed .who,#feed .bubble .fname,#feed .bubble .fsize,
+#feed .bubble .linkcard .ln,#feed .bubble .linkcard .lu,
+#feed .bubble .octext,#feed .bubble .rq-text{font-size:inherit!important}
