@@ -18,6 +18,8 @@ const UI_WIDTH_ONLY = {
   "#feed .msg:not(.own) .bubble": 1,
   "#feed .msg.own .bubble": 1
 };
+/* Поля ввода растут по содержимому: размеры из шаблона им не применяем. */
+const UI_AUTO_HEIGHT = { "#input": 1, "#msCaption": 1 };
 const UI_BUBBLE_SELS = ["#feed .msg:not(.own) .bubble", "#feed .msg.own .bubble"];
 const UI_TEXT_DEFAULTS = {
   "#authTitle": "CleanLink Cloud",
@@ -86,6 +88,7 @@ function uiSanitizeValues(v){
     const out = {};
     Object.keys(st).forEach(function(k){
       if (/^(position|top|left|right|bottom|z-index|display|visibility|float|clear)$/.test(k)) return;
+      if (UI_AUTO_HEIGHT[sel] && /^(width|height|min-width|min-height|max-width|max-height)$/.test(k)) return;
       let val = st[k];
       if (val == null || val === "") return;
       if (k === "max-width" || k === "max-height") {
@@ -236,6 +239,7 @@ function uiApplyElementStyles(elements){
     let props = "";
     Object.keys(st).forEach(function(k){
       if (wonly && /height/.test(k)) return;
+      if (UI_AUTO_HEIGHT[sel] && /^(width|height|min-width|min-height|max-width|max-height)$/.test(k)) return;
       if (uiNoDrag(sel) && k === "transform") return;
       props += k + ":" + String(st[k]) + "!important;";
       if (wonly && k === "width" && !st["max-width"]) props += "max-width:none!important;";

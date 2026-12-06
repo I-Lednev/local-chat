@@ -3939,8 +3939,24 @@ function updateComposerSpace(){
   const h = Math.max(64, comp.offsetHeight + 14);
   feed.style.paddingBottom = "calc(" + h + "px + env(safe-area-inset-bottom))";
   try { if (nearBottom()) feed.scrollTop = feed.scrollHeight; } catch(e){}
+  try {
+    requestAnimationFrame(function(){
+      try { if (nearBottom()) feed.scrollTop = feed.scrollHeight; } catch(e){}
+    });
+  } catch(e){}
 }
-function autosize(){ ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px"; updateComposerSpace(); }
+function autosize(){
+  if (!ta) return;
+  ta.style.height = "auto";
+  const grow = function(){
+    const max = Math.max(96, Math.min(240, Math.round((window.innerHeight || 800) * 0.35)));
+    ta.style.height = Math.min(ta.scrollHeight + 2, max) + "px";
+    ta.style.overflowY = ta.scrollHeight > max ? "auto" : "hidden";
+    updateComposerSpace();
+  };
+  grow();
+  try { requestAnimationFrame(grow); } catch(e){}
+}
 function updateSend(){
   const localOffline = !!S.offline && MODE !== "cloud";
   $("#btnSend").disabled = !ta.value.trim() || localOffline;

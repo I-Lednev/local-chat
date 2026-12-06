@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.70 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.71 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -293,9 +293,17 @@ let currentShareUrl = "";
 let currentToken = "";
 /* гости чата */
 async function loadGuests(){
-  if (TOKEN || document.body.classList.contains("guest")) return [];
+  if (MODE === "cloud" || TOKEN || document.body.classList.contains("guest")) {
+    renderGuests([]);
+    return [];
+  }
+  const cid = C.id;
+  if (!cid || !(C.list || []).some(function(c){ return c && c.id === cid; })) {
+    renderGuests([]);
+    return [];
+  }
   try {
-    const r = await api("/api/chats/" + encodeURIComponent(C.id) + "/guests");
+    const r = await api("/api/chats/" + encodeURIComponent(cid) + "/guests");
     renderGuests(r.guests || []);
     return r.guests || [];
   } catch(e) { return []; }

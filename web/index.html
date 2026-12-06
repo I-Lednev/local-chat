@@ -362,9 +362,9 @@
   .msg.flash .bubble{animation:msgflash .9s ease}
   @keyframes msgflash{0%{box-shadow:0 0 0 2px #5b9dff}100%{box-shadow:0 0 0 0 transparent}}
   #input{
-    flex:1; min-height:42px; max-height:140px; resize:none; padding:10px 14px; border-radius:16px;
+    flex:1; min-height:42px; max-height:min(240px,35vh); resize:none; padding:10px 14px; border-radius:16px;
     background:rgba(10,16,24,.38); color:var(--txt); border:1px solid rgba(255,255,255,.08); outline:none;
-    font:inherit; line-height:1.4; transition:border-color .15s;
+    font:inherit; line-height:1.4; transition:border-color .15s; overflow-y:auto;
     -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
   }
   #input::placeholder{color:#6f7d8d}
@@ -2582,7 +2582,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.70 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.71 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6800,8 +6800,24 @@ function updateComposerSpace(){
   const h = Math.max(64, comp.offsetHeight + 14);
   feed.style.paddingBottom = "calc(" + h + "px + env(safe-area-inset-bottom))";
   try { if (nearBottom()) feed.scrollTop = feed.scrollHeight; } catch(e){}
+  try {
+    requestAnimationFrame(function(){
+      try { if (nearBottom()) feed.scrollTop = feed.scrollHeight; } catch(e){}
+    });
+  } catch(e){}
 }
-function autosize(){ ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px"; updateComposerSpace(); }
+function autosize(){
+  if (!ta) return;
+  ta.style.height = "auto";
+  const grow = function(){
+    const max = Math.max(96, Math.min(240, Math.round((window.innerHeight || 800) * 0.35)));
+    ta.style.height = Math.min(ta.scrollHeight + 2, max) + "px";
+    ta.style.overflowY = ta.scrollHeight > max ? "auto" : "hidden";
+    updateComposerSpace();
+  };
+  grow();
+  try { requestAnimationFrame(grow); } catch(e){}
+}
 function updateSend(){
   const localOffline = !!S.offline && MODE !== "cloud";
   $("#btnSend").disabled = !ta.value.trim() || localOffline;
@@ -7210,6 +7226,8 @@ const UI_WIDTH_ONLY = {
   "#feed .msg:not(.own) .bubble": 1,
   "#feed .msg.own .bubble": 1
 };
+/* Поля ввода растут по содержимому: размеры из шаблона им не применяем. */
+const UI_AUTO_HEIGHT = { "#input": 1, "#msCaption": 1 };
 const UI_BUBBLE_SELS = ["#feed .msg:not(.own) .bubble", "#feed .msg.own .bubble"];
 const UI_TEXT_DEFAULTS = {
   "#authTitle": "CleanLink Cloud",
@@ -7278,6 +7296,7 @@ function uiSanitizeValues(v){
     const out = {};
     Object.keys(st).forEach(function(k){
       if (/^(position|top|left|right|bottom|z-index|display|visibility|float|clear)$/.test(k)) return;
+      if (UI_AUTO_HEIGHT[sel] && /^(width|height|min-width|min-height|max-width|max-height)$/.test(k)) return;
       let val = st[k];
       if (val == null || val === "") return;
       if (k === "max-width" || k === "max-height") {
@@ -7428,6 +7447,7 @@ function uiApplyElementStyles(elements){
     let props = "";
     Object.keys(st).forEach(function(k){
       if (wonly && /height/.test(k)) return;
+      if (UI_AUTO_HEIGHT[sel] && /^(width|height|min-width|min-height|max-width|max-height)$/.test(k)) return;
       if (uiNoDrag(sel) && k === "transform") return;
       props += k + ":" + String(st[k]) + "!important;";
       if (wonly && k === "width" && !st["max-width"]) props += "max-width:none!important;";
@@ -8473,7 +8493,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.70 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.71 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -8695,9 +8715,17 @@ let currentShareUrl = "";
 let currentToken = "";
 /* гости чата */
 async function loadGuests(){
-  if (TOKEN || document.body.classList.contains("guest")) return [];
+  if (MODE === "cloud" || TOKEN || document.body.classList.contains("guest")) {
+    renderGuests([]);
+    return [];
+  }
+  const cid = C.id;
+  if (!cid || !(C.list || []).some(function(c){ return c && c.id === cid; })) {
+    renderGuests([]);
+    return [];
+  }
   try {
-    const r = await api("/api/chats/" + encodeURIComponent(C.id) + "/guests");
+    const r = await api("/api/chats/" + encodeURIComponent(cid) + "/guests");
     renderGuests(r.guests || []);
     return r.guests || [];
   } catch(e) { return []; }

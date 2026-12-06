@@ -31,9 +31,9 @@
   .msg.flash .bubble{animation:msgflash .9s ease}
   @keyframes msgflash{0%{box-shadow:0 0 0 2px #5b9dff}100%{box-shadow:0 0 0 0 transparent}}
   #input{
-    flex:1; min-height:42px; max-height:140px; resize:none; padding:10px 14px; border-radius:16px;
+    flex:1; min-height:42px; max-height:min(240px,35vh); resize:none; padding:10px 14px; border-radius:16px;
     background:rgba(10,16,24,.38); color:var(--txt); border:1px solid rgba(255,255,255,.08); outline:none;
-    font:inherit; line-height:1.4; transition:border-color .15s;
+    font:inherit; line-height:1.4; transition:border-color .15s; overflow-y:auto;
     -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
   }
   #input::placeholder{color:#6f7d8d}
