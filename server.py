@@ -289,6 +289,77 @@ def server_status():
     }
 
 
+def compress_uploaded_photo(path, name, mime, size):
+    """Страховка: фото >200 КБ пережимаем на сервере.
+
+    1600 px / JPEG 78%, если всё ещё >200 КБ — 1280 px / 72%.
+    Возвращает обновлённые (name, mime, size). При любой ошибке — как было.
+    """
+    try:
+        low = (mime or "").lower()
+        if not low.startswith("image/") or "gif" in low or "svg" in low:
+            return name, mime, size
+        if size <= 200 * 1024:
+            return name, mime, size
+        from PIL import Image, ImageOps
+
+        with Image.open(path) as im:
+            if getattr(im, "is_animated", False):
+                return name, mime, size
+            im = ImageOps.exif_transpose(im)
+            has_alpha = im.mode in ("RGBA", "LA") or (
+                im.mode == "P" and "transparency" in im.info
+            )
+            base = im.convert("RGBA") if has_alpha else im.convert("RGB")
+
+            def enc(max_side, quality):
+                w, h = base.size
+                mx = max(w, h) or 1
+                scale = min(1.0, float(max_side) / mx)
+                nw = max(1, int(round(w * scale)))
+                nh = max(1, int(round(h * scale)))
+                out = base.resize((nw, nh), Image.LANCZOS) if scale < 1.0 else base
+                if has_alpha:
+                    bg = Image.new("RGB", out.size, (255, 255, 255))
+                    bg.paste(out, mask=out.split()[-1])
+                    out = bg
+                tmp = path + ".jpgpart"
+                out.save(tmp, "JPEG", quality=quality, optimize=True)
+                return tmp
+
+            tmp = enc(1600, 78)
+            new_size = os.path.getsize(tmp)
+            if new_size > 200 * 1024:
+                tmp2 = enc(1280, 72)
+                try:
+                    if os.path.getsize(tmp2) < new_size:
+                        os.remove(tmp)
+                        tmp = tmp2
+                        new_size = os.path.getsize(tmp)
+                    else:
+                        os.remove(tmp2)
+                except OSError:
+                    try:
+                        os.remove(tmp2)
+                    except OSError:
+                        pass
+            if new_size >= size:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                return name, mime, size
+            os.replace(tmp, path)
+            base_name = name
+            dot = base_name.rfind(".")
+            if dot > 0:
+                base_name = base_name[:dot]
+            return base_name + ".jpg", "image/jpeg", new_size
+    except Exception as exc:  # noqa: BLE001
+        print("[!] compress photo: %s" % exc)
+        return name, mime, size
+
+
 def human_size(n):
     for unit in ("Б", "КБ", "МБ", "ГБ", "ТБ"):
         if n < 1024 or unit == "ТБ":
@@ -2579,6 +2650,7 @@ class Handler(BaseHTTPRequestHandler):
         mime = self.headers.get("Content-Type") or mimetypes.guess_type(name)[0] or "application/octet-stream"
         if mime.startswith("application/octet-stream"):
             mime = mimetypes.guess_type(name)[0] or mime
+        name, mime, length = compress_uploaded_photo(final, name, mime, length)
         msg = STORE.add(
             {
                 "ts": int(time.time() * 1000),

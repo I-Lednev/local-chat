@@ -1275,6 +1275,21 @@ public class MainActivity extends Activity implements ServerHost {
                     in.close();
                     byte[] data = bos.toByteArray();
 
+                    // Фото >200 КБ сжимаем перед отправкой (JS-сжатие этот путь не покрывает).
+                    boolean photo = mime != null && mime.startsWith("image/")
+                            && !mime.contains("gif") && !mime.contains("svg");
+                    if (photo && data.length > 200 * 1024) {
+                        byte[] small = compressPhotoForUpload(uri, data);
+                        if (small != null && small != data) {
+                            data = small;
+                            mime = "image/jpeg";
+                            if (!name.toLowerCase().endsWith(".jpg")) {
+                                int dot = name.lastIndexOf('.');
+                                name = (dot > 0 ? name.substring(0, dot) : name) + ".jpg";
+                            }
+                        }
+                    }
+
                     String url;
                     if (cloud) {
                         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
@@ -1840,6 +1855,63 @@ public class MainActivity extends Activity implements ServerHost {
             }
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /**
+     * Сжимает фото перед отправкой: >200 КБ → до 1600 px / JPEG 78%,
+     * если всё ещё >200 КБ — второй проход 1280 px / 72%.
+     * При любой ошибке возвращает исходные байты.
+     */
+    byte[] compressPhotoForUpload(Uri uri, byte[] data) {
+        if (data == null || data.length <= 200 * 1024) return data;
+        Bitmap bmp = null;
+        try {
+            bmp = decodeSampled(uri, 1600);
+            if (bmp == null) return data;
+            bmp = orientBitmap(bmp, uri);
+            byte[] out = encodeJpegScaled(bmp, 1600, 78);
+            if (out == null) return data;
+            if (out.length > 200 * 1024) {
+                byte[] second = encodeJpegScaled(bmp, 1280, 72);
+                if (second != null && second.length < out.length) out = second;
+            }
+            if (out.length >= data.length) return data;
+            return out;
+        } catch (Throwable t) {
+            Log.w(TAG, "compressPhoto: " + t);
+            return data;
+        } finally {
+            try { if (bmp != null) bmp.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Масштабирует и кодирует в JPEG на белом фоне (прозрачные PNG не чернеют). */
+    static byte[] encodeJpegScaled(Bitmap src, int maxSide, int quality) {
+        if (src == null) return null;
+        Bitmap out = src;
+        Bitmap white = null;
+        try {
+            int w = src.getWidth(), h = src.getHeight();
+            if (w <= 0 || h <= 0) return null;
+            int max = Math.max(w, h);
+            if (max > maxSide) {
+                int nw = Math.max(1, Math.round(w * (float) maxSide / max));
+                int nh = Math.max(1, Math.round(h * (float) maxSide / max));
+                out = Bitmap.createScaledBitmap(src, nw, nh, true);
+            }
+            white = Bitmap.createBitmap(out.getWidth(), out.getHeight(), Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(white);
+            cv.drawColor(android.graphics.Color.WHITE);
+            cv.drawBitmap(out, 0, 0, null);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            if (!white.compress(Bitmap.CompressFormat.JPEG, quality, bos)) return null;
+            return bos.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            try { if (out != src) out.recycle(); } catch (Throwable ignored) {}
+            try { if (white != null) white.recycle(); } catch (Throwable ignored) {}
         }
     }
 
