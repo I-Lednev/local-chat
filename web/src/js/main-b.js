@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.56 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.57 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2099,6 +2099,7 @@ function hidePasteTray(){
   PASTE_ATTACH.files = []; PASTE_ATTACH.urls = [];
   const tray = $("#pasteTray");
   if (tray) tray.hidden = true;
+  try { updateSend(); } catch(e){}
 }
 function showPasteTray(files){
   const arr = Array.from(files || []);
@@ -2120,6 +2121,7 @@ function showPasteTray(files){
   if (count) count.textContent = arr.length > 1 ? (arr.length + " файла") : "Готово к отправке";
   const tray = $("#pasteTray");
   if (tray) tray.hidden = false;
+  try { updateSend(); } catch(e){}
   ta.focus();
 }
 function sendPasteTray(){
@@ -2135,7 +2137,6 @@ ta.addEventListener("paste", (e) => {
   const files = e.clipboardData && e.clipboardData.files;
   if (files && files.length) { e.preventDefault(); showPasteTray(files); }
 });
-$("#pasteSend").addEventListener("click", sendPasteTray);
 $("#pasteCancel").addEventListener("click", hidePasteTray);
 function openAttach(){
   if (S.offline && MODE !== "cloud") {

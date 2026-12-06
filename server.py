@@ -1943,7 +1943,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(SYNC.consume())
 
         if path.startswith("/files/") and len(path) > 7:
-            return self._serve_file(path[7:], inline=qs.get("inline", ["0"])[0] == "1", head=head)
+            return self._serve_file(path[7:], inline=qs.get("inline", ["0"])[0] == "1", head=head, thumb=qs.get("thumb", ["0"])[0] == "1")
 
         if path == "/manifest.webmanifest":
             return self._serve_manifest()
@@ -2047,7 +2047,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self._write(body)
 
-    def _serve_file(self, raw_id, inline=False, head=False):
+    def _serve_file(self, raw_id, inline=False, head=False, thumb=False):
         try:
             mid = int(raw_id.split("/")[0].split("?")[0])
         except ValueError:
@@ -2067,6 +2067,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._err(404, "файл удалён с диска")
         name = info.get("name") or os.path.basename(path)
         ctype = info.get("mime") or "application/octet-stream"
+        if thumb and ctype.startswith("image/"):
+            tp = path + ".thumb.jpg"
+            try:
+                if not os.path.isfile(tp):
+                    from PIL import Image
+                    im = Image.open(path)
+                    im.thumbnail((480, 480))
+                    if im.mode not in ("RGB", "L"):
+                        im = im.convert("RGB")
+                    im.save(tp, "JPEG", quality=70, optimize=True)
+                data = open(tp, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if not head:
+                    self.wfile.write(data)
+                return
+            except Exception:
+                pass
         size = os.path.getsize(path)
         disp = "inline" if inline else "attachment"
         ascii_name = re.sub(r'[^A-Za-z0-9._-]', "_", name) or "file"

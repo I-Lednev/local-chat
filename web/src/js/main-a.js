@@ -2314,51 +2314,72 @@ function videoPosterPlaceholder(){
   return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 /* загрузка фото с прогрессом: placeholder + кружок КБ, без прогрессивной отрисовки */
+/* ---------- кэш медиа 2 ГБ (IndexedDB, LRU) ---------- */
+const MEDIA_CACHE_DB = "lcMediaCache";
+const MEDIA_CACHE_LIMIT = 2 * 1024 * 1024 * 1024;
+let mediaCachePromise = null;
+function mediaCacheOpen(){
+  if (mediaCachePromise) return mediaCachePromise;
+  mediaCachePromise = new Promise(function(resolve){
+    try {
+      const rq = indexedDB.open(MEDIA_CACHE_DB, 1);
+      rq.onupgradeneeded = function(){
+        const db = rq.result;
+        if (!db.objectStoreNames.contains("items")) db.createObjectStore("items", { keyPath: "key" });
+      };
+      rq.onsuccess = function(){ resolve(rq.result); };
+      rq.onerror = function(){ resolve(null); };
+    } catch(e){ resolve(null); }
+  });
+  return mediaCachePromise;
+}
+async function mediaCacheGet(key){
+  const db = await mediaCacheOpen();
+  if (!db) return null;
+  return new Promise(function(resolve){
+    try {
+      const tx = db.transaction("items", "readonly");
+      const rq = tx.objectStore("items").get(key);
+      rq.onsuccess = function(){ resolve(rq.result && rq.result.blob ? rq.result.blob : null); };
+      rq.onerror = function(){ resolve(null); };
+    } catch(e){ resolve(null); }
+  });
+}
+async function mediaCachePut(key, blob){
+  const db = await mediaCacheOpen();
+  if (!db || !blob) return;
+  try {
+    const tx = db.transaction("items", "readwrite");
+    tx.objectStore("items").put({ key: key, blob: blob, size: blob.size || 0, ts: Date.now() });
+    await new Promise(function(r){ tx.oncomplete = r; tx.onerror = r; tx.onabort = r; });
+    const tx2 = db.transaction("items", "readonly");
+    const rq = tx2.objectStore("items").getAll();
+    rq.onsuccess = function(){
+      const all = rq.result || [];
+      let total = all.reduce(function(a,x){ return a + (x.size || 0); }, 0);
+      if (total <= MEDIA_CACHE_LIMIT) return;
+      all.sort(function(a,b){ return (a.ts || 0) - (b.ts || 0); });
+      const tx3 = db.transaction("items", "readwrite");
+      const st = tx3.objectStore("items");
+      for (const x of all) {
+        if (total <= MEDIA_CACHE_LIMIT) break;
+        total -= (x.size || 0);
+        st.delete(x.key);
+      }
+    };
+  } catch(e){}
+}
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
+
 async function loadChatImage(img, tw, url, size){
   if (!img || !tw) return;
-  const ph = document.createElement("div");
-  ph.className = "imgph";
-  tw.appendChild(ph);
-  const box = document.createElement("div");
-  box.className = "imgload";
-  box.innerHTML = '<span class="ring"><svg viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8"/><circle class="arc" cx="10" cy="10" r="8" stroke-dasharray="50.27" stroke-dashoffset="50.27"/></svg></span><span class="kb">0 КБ</span>';
-  tw.appendChild(box);
-  tw.classList.add("loading");
-  const arc = box.querySelector(".arc");
-  const kb = box.querySelector(".kb");
-  const total0 = Number(size) || 0;
-  function fmtKB(n){
-    n = Number(n) || 0;
-    return n >= 1024 * 1024 ? ((n / 1048576).toFixed(1) + " МБ") : (Math.max(0, Math.round(n / 1024)) + " КБ");
+  const cached = await mediaCacheGet("full:" + url);
+  if (cached) {
+    try { img.src = URL.createObjectURL(cached); img.style.opacity = "1"; } catch(e){}
+    return;
   }
-  function upd(loaded, total){
-    const pct = total > 0 ? Math.min(1, loaded / total) : 0;
-    if (arc) arc.style.strokeDashoffset = String(50.27 * (1 - pct));
-    if (kb) kb.textContent = fmtKB(loaded) + (total > 0 ? (" / " + fmtKB(total)) : "");
-  }
-  function cleanup(){
-    tw.classList.remove("loading");
-    try { ph.remove(); box.remove(); } catch(e){}
-    img.style.opacity = "1";
-  }
-  function fallback(){
-    cleanup();
-    const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 200'>" +
-      "<rect width='320' height='200' fill='#141c26'/>" +
-      "<text x='160' y='108' text-anchor='middle' font-family='Segoe UI,Arial' font-size='22' fill='#8b98a8'>ФОТО</text></svg>";
-    img.src = "data:image/svg+xml," + encodeURIComponent(svg);
-  }
-  function done(src, revoke){
-    img.onload = function(){
-      cleanup();
-      if (revoke) { try { setTimeout(function(){ URL.revokeObjectURL(src); }, 60000); } catch(e){} }
-    };
-    img.onerror = function(){
-      if (src !== url) { img.onerror = fallback; img.src = url; }
-      else fallback();
-    };
-    img.src = src;
-  }
+  const thumbUrl = url + (url.indexOf("?") >= 0 ? "&" : "?") + "thumb=1";
+  try { img.src = thumbUrl; img.style.opacity = "1"; } catch(e){}
   try {
     let resp = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -2366,31 +2387,14 @@ async function loadChatImage(img, tw, url, size){
         resp = await fetch(url, { headers: headers(), cache: "no-store" });
         if (resp.ok) break;
       } catch(e) { resp = null; }
-      if (attempt < 2) await new Promise(function(r){ setTimeout(r, 600 * (attempt + 1)); });
+      if (attempt < 2) await new Promise(function(r){ setTimeout(r, 500 * (attempt + 1)); });
     }
-    if (!resp || !resp.ok) throw new Error("http " + (resp ? resp.status : "network"));
-    const total = Number(resp.headers.get("Content-Length")) || total0;
-    if (resp.body && resp.body.getReader) {
-      const reader = resp.body.getReader();
-      const chunks = [];
-      let loaded = 0;
-      while (true) {
-        const r = await reader.read();
-        if (r.done) break;
-        chunks.push(r.value);
-        loaded += r.value.length;
-        upd(loaded, total);
-      }
-      const blob = new Blob(chunks, { type: resp.headers.get("Content-Type") || "image/jpeg" });
-      done(URL.createObjectURL(blob), true);
-    } else {
-      const blob = await resp.blob();
-      done(URL.createObjectURL(blob), true);
-    }
+    if (!resp || !resp.ok) return;
+    const blob = await resp.blob();
+    await mediaCachePut("full:" + url, blob);
+    try { img.src = URL.createObjectURL(blob); img.style.opacity = "1"; } catch(e){}
   } catch(e) {
-    cleanup();
-    img.onerror = fallback;
-    img.src = url;
+    /* оставляем лёгкое превью */
   }
 }
 function renderMessage(m){
