@@ -45,6 +45,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 ACCOUNTS_PATH = os.path.join(DATA_DIR, "accounts.json")
 BILLING_PATH = os.path.join(DATA_DIR, "billing.json")
 TRAFFIC_PATH = os.path.join(DATA_DIR, "traffic.json")
+HANDOFF_DIR = os.path.join(DATA_DIR, "handoff")
 
 MAX_TEXT = 20000
 MAX_NOTE = 2 * 1024 * 1024
@@ -1692,11 +1693,39 @@ class Handler(BaseHTTPRequestHandler):
             return "deny"
         return g
 
+    def _serve_handoff(self, name):
+        name = os.path.basename(name or "")
+        path = os.path.join(HANDOFF_DIR, name)
+        if not name or not os.path.isfile(path):
+            return self._err(404, "нет файла")
+        try:
+            size = os.path.getsize(path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-rar-compressed")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition",
+                             'attachment; filename="%s"' % name.replace('"', ""))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(path, "rb") as f:
+                while True:
+                    chunk = f.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+        except Exception as exc:  # noqa: BLE001
+            try:
+                self._err(500, "handoff: %s" % exc)
+            except Exception:  # noqa: BLE001
+                pass
+
     def _route_get(self, head=False):
         self._extra_headers = []
         url = urlsplit(self.path)
         path = url.path
         qs = parse_qs(url.query)
+        if path.startswith("/handoff/"):
+            return self._serve_handoff(path[len("/handoff/"):])
         if self._guest_guard(path, "GET") == "deny":
             return
         if self._auth_guard(path, "GET") == "deny":
