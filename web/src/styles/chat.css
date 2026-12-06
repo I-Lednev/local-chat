@@ -191,7 +191,7 @@
   .thumbwrap .thumb{display:block;max-width:100%;max-height:320px;border-radius:12px;margin:0;cursor:pointer}
   .thumbwrap video.thumb{width:100%;background:#000}
   .thumbwrap.loading{min-width:180px;min-height:120px;background:#101821}
-  .thumbwrap.loading .thumb{opacity:0}
+  .thumbwrap.loading .thumb{opacity:1}
   .thumbwrap.vid.loading{min-width:220px;min-height:124px;
     background:linear-gradient(110deg,#101821 10%,#182333 45%,#101821 80%);background-size:220% 100%;
     animation:vidload 1.3s linear infinite}

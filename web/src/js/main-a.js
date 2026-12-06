@@ -2247,12 +2247,12 @@ function getVideoPoster(url, key){
   if (key) {
     return posterGet(key).then(function(saved){
       if (saved) return saved;
-      return getVideoPoster(url, "");
-    }).then(function(data){
-      if (data) return data;
-      return new Promise(function(resolve){
-        posterQueue.push({ url: url, key: key, resolve: resolve });
-        pumpPosterQueue();
+      return getVideoPoster(url, "").then(function(data){
+        if (data) { try { posterPut(key, data); } catch(e){} return data; }
+        return new Promise(function(resolve){
+          posterQueue.push({ url: url, key: key, resolve: resolve });
+          pumpPosterQueue();
+        });
       });
     });
   }
@@ -2306,16 +2306,18 @@ function makeVideoPoster(url){
       if (data && data.length > 200) { finish(data); return; }
       if (!retried && v.readyState >= 1) {
         retried = true;
-        try { v.currentTime = 0.05; } catch(e){}
+        try { v.currentTime = 0.001; } catch(e){}
         setTimeout(grab, 450);
         return;
       }
       finish("");
     }
     v.addEventListener("loadedmetadata", function(){
-      try { v.currentTime = Math.min(0.2, (v.duration || 1) / 2); } catch(e){}
+      // 5.70: всегда берём самый первый кадр
+      try { v.currentTime = 0.001; } catch(e){}
+      setTimeout(grab, 300);
     });
-    v.addEventListener("loadeddata", function(){ setTimeout(grab, 700); });
+    v.addEventListener("loadeddata", function(){ setTimeout(grab, 250); });
     v.addEventListener("seeked", grab);
     v.addEventListener("error", function(){ finish(""); });
   });
@@ -2508,9 +2510,10 @@ function renderMessage(m){
       if (isVid) {
         media = document.createElement("img");
         media.className = "thumb"; media.alt = "";
-        media.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%230b0f14'/%3E%3C/svg%3E";
+        media.src = videoPosterPlaceholder();
         tw.classList.add("loading");
-        getVideoPoster(viewUrl).then(function(src){
+        const pkey = (f.name || "") + "|" + (f.size || 0);
+        getVideoPoster(viewUrl, pkey).then(function(src){
           tw.classList.remove("loading");
           if (media.isConnected) media.src = src || videoPosterPlaceholder();
         });
@@ -3226,6 +3229,16 @@ function openVideo(url, dlUrl, name, info){
   const v = $("#vidBig");
   if (!v) return;
   v.hidden = false;
+  // 5.70: пока видео грузится, показываем первый кадр (или заглушку), а не пустоту.
+  const pkey = info ? (String(info.name || "") + "|" + String(info.size || 0)) : "";
+  let cachedPoster = "";
+  try { cachedPoster = videoPosterCache.get(url) || ""; } catch(e){}
+  try { v.poster = cachedPoster || videoPosterPlaceholder(); } catch(e){}
+  getVideoPoster(url, pkey).then(function(src){
+    try {
+      if (src && !v.hidden && box.classList.contains("video")) v.poster = src;
+    } catch(e){}
+  }).catch(function(){});
   v.src = url;
   try { v.play().catch(function(){}); } catch(e){}
   const dl = $("#imgDl");
@@ -3242,6 +3255,7 @@ function closeImage(){
   if (v) {
     try { v.pause(); } catch(e){}
     v.hidden = true; v.removeAttribute("src");
+    try { v.removeAttribute("poster"); } catch(e){}
     v.style.transform = ""; v.style.opacity = ""; v.style.transition = "";
   }
   const img = $("#imgBig");
