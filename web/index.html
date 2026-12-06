@@ -1587,7 +1587,34 @@
   @media (min-width:900px){
     html.pc-web #uiBuilderScreen{left:384px;right:0;z-index:97;border-left:1px solid var(--line)}
   }
+  /* визуальный редактор */
+  #uiEditBar{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    z-index:400;display:none;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;
+    background:rgba(15,22,32,.94);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.5);
+    max-width:calc(100vw - 24px)}
+  #uiEditBar.on{display:flex}
+  #uiEditBar .uib-sel{font-size:12px;color:var(--mute);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #uiEditBar button{border:0;border-radius:9px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
+  #uiEditBar #uiEditSave{background:var(--accent);color:#fff}
+  #uiEditBar #uiEditExit{background:#1a2533;color:var(--mute);border:1px solid var(--line)}
+  body.ui-edit .ui-hover{outline:2px solid var(--accent)!important;outline-offset:2px}
+  body.ui-edit .ui-sel{outline:3px solid #3ddc84!important;outline-offset:2px}
+  #uiInspector{position:fixed;right:12px;bottom:12px;z-index:401;display:none;
+    width:min(350px,calc(100vw - 24px));max-height:72vh;overflow:auto;padding:12px;
+    border-radius:16px;background:rgba(15,22,32,.97);border:1px solid var(--line);
+    box-shadow:0 18px 50px rgba(0,0,0,.6)}
+  #uiInspector.on{display:block}
+  #uiInspector h3{margin:0 0 8px;font-size:14px}
+  #uiInspector .uib-row{margin:6px 0;padding:7px 9px}
+  #uiInspector .uib-row label{font-size:12px}
+  #uiInspector .uib-actions{margin:10px 0 0}
+  #uiInspector .uib-actions .btn{flex:1 1 100px;padding:9px}
+  @media (max-width:600px){
+    #uiInspector{left:8px;right:8px;bottom:8px;width:auto;max-height:62vh}
+    #uiEditBar{left:8px;right:8px;transform:none;width:auto}
+  }
 </style>
+<style id="uiElements"></style>
 </head>
 <body>
 <div id="authScreen" hidden>
@@ -2328,6 +2355,7 @@
     <div class="uib-actions">
       <button class="btn pri" id="uiSave" type="button">Сохранить</button>
       <button class="btn" id="uiApply" type="button">Применить</button>
+      <button class="btn" id="uiVisual" type="button">Визуально</button>
       <button class="btn" id="uiReset" type="button">Сбросить</button>
       <button class="btn" id="uiExport" type="button">Экспорт</button>
       <button class="btn" id="uiImport" type="button">Импорт</button>
@@ -2422,7 +2450,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.34 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.35 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2670,6 +2698,21 @@
   <div class="sheet">
     <h3><span id="choiceTitle"></span><button class="x" data-cclose="1" aria-label="Закрыть">×</button></h3>
     <div id="choiceList"></div>
+  </div>
+</div>
+
+<!-- визуальный редактор: панель и инспектор -->
+<div id="uiEditBar">
+  <span class="uib-sel" id="uiEditSel">Выбери элемент</span>
+  <button id="uiEditSave" type="button">Сохранить</button>
+  <button id="uiEditExit" type="button">Выход</button>
+</div>
+<div id="uiInspector">
+  <h3 id="uiInspTitle">Элемент</h3>
+  <div id="uiInspectorBody"></div>
+  <div class="uib-actions">
+    <button class="btn" id="uiInspReset" type="button">Сбросить элемент</button>
+    <button class="btn pri" id="uiInspClose" type="button">Готово</button>
   </div>
 </div>
 
@@ -6752,9 +6795,9 @@ const UI_DEFAULTS = {
   text: "#e7edf4", muted: "#8b98a8", bgApp: "#0f1620", bg: "#0b0f14",
   panel: "#141c26", line: "#1e2836", accent: "#4c9aff", accent2: "#2f7cf6",
   bubble: "#1a232f", own: "#1f5dbb", radius: 16, bubblePadX: 12, bubblePadY: 8,
-  feedPad: 22
+  feedPad: 22, elements: {}
 };
-let uiValues = Object.assign({}, UI_DEFAULTS);
+let uiValues = uiMerge(null);
 let uiTemplates = [];
 let uiSelectedId = 0;
 let uiScope = "web";
@@ -6769,8 +6812,52 @@ function uiLocalGet(scope){
 function uiLocalSet(scope, values){
   try { LS.set(uiCacheKey(scope), JSON.stringify(values || {})); } catch(e){}
 }
+function uiMerge(v){
+  const o = Object.assign({}, UI_DEFAULTS, v || {});
+  o.elements = Object.assign({}, (v && v.elements) || {});
+  return o;
+}
+const UI_ELEMENTS = [
+  { sel: "#chatHeader", name: "Шапка чата" },
+  { sel: "#chatHeader .titles", name: "Плашка названия" },
+  { sel: "#chatHeader h1", name: "Название чата" },
+  { sel: "#chatHeader .sub", name: "Статус чата" },
+  { sel: "#feed .msg:not(.own) .bubble", name: "Входящий пузырь" },
+  { sel: "#feed .msg.own .bubble", name: "Исходящий пузырь" },
+  { sel: "#feed .time", name: "Время сообщения" },
+  { sel: "#feed .who", name: "Имя отправителя" },
+  { sel: "#composer", name: "Панель ввода" },
+  { sel: "#input", name: "Поле ввода" },
+  { sel: "#btnSend", name: "Кнопка отправки" },
+  { sel: "#btnAttach", name: "Кнопка вложения" },
+  { sel: "#tabBar", name: "Нижнее меню" },
+  { sel: "#tabBar .tabitem", name: "Кнопка меню" },
+  { sel: ".homehead", name: "Шапка главной" },
+  { sel: ".homecard", name: "Карточка чата" },
+  { sel: ".homeavatar", name: "Аватар" },
+  { sel: ".homename", name: "Название в списке" },
+  { sel: ".homesub2", name: "Превью сообщения" },
+  { sel: ".sethead", name: "Шапка настроек" },
+  { sel: ".setrow", name: "Строка настроек" },
+  { sel: ".settitle", name: "Заголовок экрана" }
+];
+function uiApplyElementStyles(elements){
+  const tag = $("#uiElements");
+  if (!tag) return;
+  const allowed = new Set(UI_ELEMENTS.map(function(x){ return x.sel; }));
+  let css = "";
+  Object.keys(elements || {}).forEach(function(sel){
+    if (!allowed.has(sel)) return;
+    const st = elements[sel] || {};
+    const props = Object.keys(st).map(function(k){
+      return k + ":" + String(st[k]) + "!important";
+    }).join(";");
+    if (props) css += sel + "{" + props + "}";
+  });
+  tag.textContent = css;
+}
 function uiApply(values){
-  const v = Object.assign({}, UI_DEFAULTS, values || {});
+  const v = uiMerge(values);
   const r = document.documentElement.style;
   r.setProperty("--ui-font", UI_FONTS[v.font] || UI_FONTS.system);
   r.setProperty("--ui-font-size", Number(v.fontSize) + "px");
@@ -6792,6 +6879,7 @@ function uiApply(values){
   r.setProperty("--bubble", v.bubble);
   r.setProperty("--ui-own", v.own);
   r.setProperty("--ui-bg-app", v.bgApp);
+  uiApplyElementStyles(v.elements || {});
 }
 function uiControlRows(){
   return [
@@ -6873,19 +6961,19 @@ async function uiLoadTemplates(){
     }
     const active = uiTemplates.find(function(t){ return Number(t.id) === Number(uiSelectedId); });
     if (active && active.values) {
-      uiValues = Object.assign({}, UI_DEFAULTS, active.values);
+      uiValues = uiMerge(active.values);
       uiApply(uiValues);
       renderUiControls();
       if ($("#uiName")) $("#uiName").value = active.name || "";
       if ($("#uiHint")) $("#uiHint").textContent = "Активный шаблон: " + (active.name || active.id);
     } else {
       const local = uiLocalGet(uiScope);
-      if (local) { uiValues = Object.assign({}, UI_DEFAULTS, local); uiApply(uiValues); renderUiControls(); }
+      if (local) { uiValues = uiMerge(local); uiApply(uiValues); renderUiControls(); }
       if ($("#uiHint")) $("#uiHint").textContent = "Шаблонов на сервере нет — настрой и сохрани.";
     }
   } catch(e) {
     const local = uiLocalGet(uiScope);
-    if (local) { uiValues = Object.assign({}, UI_DEFAULTS, local); uiApply(uiValues); renderUiControls(); }
+    if (local) { uiValues = uiMerge(local); uiApply(uiValues); renderUiControls(); }
     if ($("#uiHint")) $("#uiHint").textContent = "Сервер недоступен — настройки применяются локально.";
   }
 }
@@ -6900,7 +6988,7 @@ function openUiBuilder(){
   uiScope = uiDeviceScope();
   if ($("#uiScope")) $("#uiScope").value = uiScope;
   const local = uiLocalGet(uiScope);
-  uiValues = Object.assign({}, UI_DEFAULTS, local || {});
+  uiValues = uiMerge(local);
   uiApply(uiValues);
   renderUiControls();
   uiLoadTemplates();
@@ -6929,7 +7017,7 @@ function uiApplySelected(){
   const id = Number($("#uiTemplate") && $("#uiTemplate").value) || 0;
   const t = uiTemplates.find(function(x){ return Number(x.id) === id; });
   if (!t) { toast("Выбери шаблон"); return; }
-  uiValues = Object.assign({}, UI_DEFAULTS, t.values || {});
+  uiValues = uiMerge(t.values);
   uiApply(uiValues);
   uiLocalSet(uiScope, uiValues);
   renderUiControls();
@@ -6941,7 +7029,7 @@ function uiApplySelected(){
   if ($("#uiHint")) $("#uiHint").textContent = "Применён: " + (t.name || id);
 }
 async function uiResetTemplate(){
-  uiValues = Object.assign({}, UI_DEFAULTS);
+  uiValues = uiMerge(null);
   uiApply(uiValues);
   renderUiControls();
   if ($("#uiName")) $("#uiName").value = "Заводской";
@@ -6963,6 +7051,169 @@ function uiInitBoot(){
     } catch(e){}
   }, 700);
 }
+
+const UI_EDIT = { on: false, sel: "", name: "", hover: null, el: null };
+function uiDepth(el){ let d = 0; while (el && el !== document.body){ d++; el = el.parentElement; } return d; }
+function uiFindElement(target){
+  if (!target || !target.closest) return null;
+  if (target.closest("#uiEditBar,#uiInspector")) return null;
+  let best = null;
+  UI_ELEMENTS.forEach(function(item){
+    let el = null;
+    try { el = target.closest(item.sel); } catch(e){}
+    if (!el) return;
+    if (!best || uiDepth(el) > best.depth) best = { sel: item.sel, name: item.name, el: el, depth: uiDepth(el) };
+  });
+  return best;
+}
+function uiStartVisual(){
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = true;
+  const ub = $("#uiBuilderScreen");
+  if (ub) ub.hidden = true;
+  document.body.classList.remove("settings-open");
+  if (!(VIEW === "chat" && C.id)) {
+    try { showHomeTab("chats", false); } catch(e){}
+  }
+  UI_EDIT.on = true;
+  UI_EDIT.sel = ""; UI_EDIT.name = ""; UI_EDIT.el = null;
+  document.body.classList.add("ui-edit");
+  const bar = $("#uiEditBar");
+  if (bar) { bar.hidden = false; bar.classList.add("on"); }
+  if ($("#uiEditSel")) $("#uiEditSel").textContent = "Выбери элемент";
+  const insp = $("#uiInspector");
+  if (insp) { insp.hidden = true; insp.classList.remove("on"); }
+  if ($("#uiHint")) $("#uiHint").textContent = "Режим редактирования: нажми на элемент.";
+}
+function uiStopVisual(){
+  UI_EDIT.on = false;
+  document.body.classList.remove("ui-edit");
+  document.querySelectorAll(".ui-hover,.ui-sel").forEach(function(el){ el.classList.remove("ui-hover", "ui-sel"); });
+  const bar = $("#uiEditBar");
+  if (bar) { bar.hidden = true; bar.classList.remove("on"); }
+  const insp = $("#uiInspector");
+  if (insp) { insp.hidden = true; insp.classList.remove("on"); }
+  UI_EDIT.el = null; UI_EDIT.sel = "";
+}
+function uiRgbHex(v){
+  if (!v) return "#000000";
+  if (v[0] === "#") return v.slice(0, 7);
+  const m = String(v).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) return "#000000";
+  function h(x){ return ("0" + Number(x).toString(16)).slice(-2); }
+  return "#" + h(m[1]) + h(m[2]) + h(m[3]);
+}
+function uiInspectorRow(label, key, type, value, opts){
+  if (type === "select"){
+    return '<div class="uib-row"><label>' + label + '</label><select data-insp="' + key + '">' +
+      opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(value) === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") +
+      '</select></div>';
+  }
+  if (type === "checkbox"){
+    return '<div class="uib-row"><label>' + label + '</label><input type="checkbox" data-insp="' + key + '"' + (value ? " checked" : "") + '></div>';
+  }
+  if (type === "color"){
+    return '<div class="uib-row"><label>' + label + '</label><input type="color" data-insp="' + key + '" value="' + uiRgbHex(value) + '"></div>';
+  }
+  return '<div class="uib-row"><label>' + label + '</label><input type="text" data-insp="' + key + '" value="' + String(value || "").replace(/"/g, "&quot;") + '"></div>';
+}
+function uiSelectElement(info){
+  if (!info) return;
+  document.querySelectorAll(".ui-sel").forEach(function(el){ el.classList.remove("ui-sel"); });
+  UI_EDIT.sel = info.sel; UI_EDIT.name = info.name; UI_EDIT.el = info.el;
+  try { info.el.classList.add("ui-sel"); } catch(e){}
+  if ($("#uiEditSel")) $("#uiEditSel").textContent = info.name;
+  const cs = getComputedStyle(info.el);
+  const cur = (uiValues.elements && uiValues.elements[info.sel]) || {};
+  const weight = cur["font-weight"] || cs.fontWeight;
+  const style = cur["font-style"] || cs.fontStyle;
+  const align = cur["text-align"] || cs.textAlign;
+  let fontKey = "system";
+  try {
+    Object.keys(UI_FONTS).forEach(function(k){
+      const head = UI_FONTS[k].split(",")[0];
+      if ((cur["font-family"] || cs.fontFamily).indexOf(head) >= 0) fontKey = k;
+    });
+  } catch(e){}
+  const html =
+    uiInspectorRow("Шрифт", "font-family", "select", fontKey, [
+      ["system", "Системный"], ["segoe", "Segoe UI"], ["arial", "Arial"],
+      ["georgia", "Georgia"], ["mono", "Моно"], ["verdana", "Verdana"]
+    ]) +
+    uiInspectorRow("Размер", "font-size", "text", cur["font-size"] || cs.fontSize) +
+    uiInspectorRow("Жирность", "font-weight", "select", String(weight), [
+      ["300", "Тонкий"], ["400", "Обычный"], ["500", "Средний"], ["600", "Полужирный"], ["700", "Жирный"]
+    ]) +
+    uiInspectorRow("Наклон", "font-style", "select", style, [["normal", "Нет"], ["italic", "Наклон"]]) +
+    uiInspectorRow("Цвет текста", "color", "color", cur.color || cs.color) +
+    uiInspectorRow("Фон", "background-color", "color", cur["background-color"] || cs.backgroundColor) +
+    uiInspectorRow("Радиус", "border-radius", "text", cur["border-radius"] || cs.borderRadius) +
+    uiInspectorRow("Отступ", "padding", "text", cur.padding || cs.padding) +
+    uiInspectorRow("Внешний отступ", "margin", "text", cur.margin || cs.margin) +
+    uiInspectorRow("Ширина", "width", "text", cur.width || cs.width) +
+    uiInspectorRow("Высота", "height", "text", cur.height || cs.height) +
+    uiInspectorRow("Выравнивание", "text-align", "select", align, [
+      ["left", "Слева"], ["center", "Центр"], ["right", "Справа"]
+    ]);
+  const body = $("#uiInspectorBody");
+  if (body) body.innerHTML = html;
+  if ($("#uiInspTitle")) $("#uiInspTitle").textContent = info.name;
+  const insp = $("#uiInspector");
+  if (insp) { insp.hidden = false; insp.classList.add("on"); }
+}
+function uiInspectorRead(){
+  if (!UI_EDIT.sel) return;
+  const st = {};
+  document.querySelectorAll("#uiInspectorBody [data-insp]").forEach(function(el){
+    const key = el.getAttribute("data-insp");
+    let v = el.type === "checkbox" ? (el.checked ? "italic" : "normal") : el.value;
+    if (!v) return;
+    if (key === "font-family") v = UI_FONTS[v] || v;
+    st[key] = v;
+  });
+  if (!uiValues.elements) uiValues.elements = {};
+  uiValues.elements[UI_EDIT.sel] = st;
+  uiApplyElementStyles(uiValues.elements);
+}
+document.addEventListener("mousemove", function(e){
+  if (!UI_EDIT.on) return;
+  const info = uiFindElement(e.target);
+  if (UI_EDIT.hover && UI_EDIT.hover !== (info && info.el)) {
+    UI_EDIT.hover.classList.remove("ui-hover");
+    UI_EDIT.hover = null;
+  }
+  if (info && info.el !== UI_EDIT.el) {
+    info.el.classList.add("ui-hover");
+    UI_EDIT.hover = info.el;
+  }
+}, true);
+document.addEventListener("click", function(e){
+  if (!UI_EDIT.on) return;
+  if (e.target.closest && e.target.closest("#uiEditBar,#uiInspector")) return;
+  const info = uiFindElement(e.target);
+  if (!info) return;
+  e.preventDefault();
+  e.stopPropagation();
+  uiSelectElement(info);
+}, true);
+$("#uiInspectorBody").addEventListener("input", uiInspectorRead);
+$("#uiInspectorBody").addEventListener("change", uiInspectorRead);
+$("#uiInspReset").addEventListener("click", function(){
+  if (!UI_EDIT.sel) return;
+  if (uiValues.elements) delete uiValues.elements[UI_EDIT.sel];
+  uiApplyElementStyles(uiValues.elements || {});
+  uiSelectElement({ sel: UI_EDIT.sel, name: UI_EDIT.name, el: UI_EDIT.el });
+});
+$("#uiInspClose").addEventListener("click", function(){
+  const insp = $("#uiInspector");
+  if (insp) { insp.hidden = true; insp.classList.remove("on"); }
+});
+$("#uiEditExit").addEventListener("click", uiStopVisual);
+$("#uiEditSave").addEventListener("click", async function(){
+  await uiSaveTemplate(true);
+  uiStopVisual();
+});
+$("#uiVisual").addEventListener("click", uiStartVisual);
 
 function hideSettingsPanels(except){
   ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen", "#uiBuilderScreen"].forEach(function(sel){
@@ -7037,7 +7288,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.34 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.35 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -8975,7 +9226,7 @@ $("#uiImport").addEventListener("click", async function(){
     const o = JSON.parse(s);
     const v = o && o.values ? o.values : o;
     if (!v || typeof v !== "object") throw new Error("нет values");
-    uiValues = Object.assign({}, UI_DEFAULTS, v);
+    uiValues = uiMerge(v);
     uiApply(uiValues);
     renderUiControls();
     if ($("#uiHint")) $("#uiHint").textContent = "Импортировано — проверь и сохрани.";
@@ -8984,7 +9235,7 @@ $("#uiImport").addEventListener("click", async function(){
 $("#uiScope").addEventListener("change", function(){
   uiScope = this.value;
   const local = uiLocalGet(uiScope);
-  uiValues = Object.assign({}, UI_DEFAULTS, local || {});
+  uiValues = uiMerge(local);
   uiApply(uiValues);
   renderUiControls();
   uiLoadTemplates();
@@ -8994,7 +9245,7 @@ $("#uiTemplate").addEventListener("change", function(){
   uiSelectedId = id;
   const t = uiTemplates.find(function(x){ return Number(x.id) === id; });
   if (!t) return;
-  uiValues = Object.assign({}, UI_DEFAULTS, t.values || {});
+  uiValues = uiMerge(t.values);
   uiApply(uiValues);
   renderUiControls();
   if ($("#uiName")) $("#uiName").value = t.name || "";
