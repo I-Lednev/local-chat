@@ -1548,6 +1548,45 @@
   .col{max-width:min(70%,540px)!important}
   @media (min-width:760px){ .col{max-width:min(59%,576px)!important} }
   html.tv .col{max-width:min(70%,684px)!important}
+  /* 5.34: настройки темы из конструктора UI */
+  body{
+    font-family:var(--ui-font, system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif);
+    font-size:var(--ui-font-size,15px);
+    font-style:var(--ui-font-style,normal);
+    font-weight:var(--ui-font-weight,400);
+    line-height:var(--ui-line-height,1.45);
+    background:var(--ui-bg-app,#0f1620)
+  }
+  .bubble{
+    border-radius:var(--ui-radius,16px);
+    padding:var(--ui-bubble-py,8px) var(--ui-bubble-px,12px)
+  }
+  .msg.own .bubble{background:var(--ui-own,linear-gradient(180deg,#2368cf,#1c58b4))}
+  #feed{
+    padding-left:var(--ui-feed-pad,22px);
+    padding-right:var(--ui-feed-pad,22px)
+  }
+  /* конструктор UI */
+  #uiBuilderScreen{
+    position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
+    padding-top:env(safe-area-inset-top);z-index:98
+  }
+  #uiBuilderScreen[hidden]{display:none}
+  .uib-row{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 12px;
+    background:#0e151e;border:1px solid var(--line);border-radius:10px}
+  .uib-row label{flex:1;min-width:0;font-size:13px;color:var(--mute)}
+  .uib-row input[type=range]{flex:1.2;min-width:90px;accent-color:var(--accent)}
+  .uib-row input[type=color]{width:42px;height:32px;border:1px solid var(--line);
+    border-radius:8px;background:#101821;padding:2px}
+  .uib-row input[type=text],.uib-row select,.uib-row input[type=number]{
+    flex:1.2;min-width:0;background:#101821;border:1px solid var(--line);color:var(--txt);
+    border-radius:8px;padding:8px;font:inherit;font-size:13px}
+  .uib-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+  .uib-actions .btn{flex:1 1 120px}
+  .uib-hint{font-size:12px;color:var(--mute);line-height:1.45;margin:8px 0 20px}
+  @media (min-width:900px){
+    html.pc-web #uiBuilderScreen{left:384px;right:0;z-index:97;border-left:1px solid var(--line)}
+  }
 </style>
 </head>
 <body>
@@ -2224,6 +2263,13 @@
       <div class="setmain"><b>Сервер</b><span>Диск, трафик, оплата, uptime</span></div>
       <div class="setarrow">›</div>
     </button>
+    <button class="setrow" id="admUI" type="button">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 6.5l4 4"/><path d="M3 4h6M3 8h4"/></svg>
+      </div>
+      <div class="setmain"><b>Конструктор UI</b><span>Шрифт, цвета, размеры, шаблоны</span></div>
+      <div class="setarrow">›</div>
+    </button>
   </div>
 </div>
 
@@ -2257,6 +2303,36 @@
   <div class="setbody">
     <div class="setmain" style="padding:2px 0 6px"><b>Фон чатов</b><span>Ненавязчивый фон во всех чатах</span></div>
     <div class="bgpicker" id="bgPicker"></div>
+  </div>
+</div>
+
+<!-- конструктор UI -->
+<div id="uiBuilderScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="uiBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Конструктор UI</div>
+  </div>
+  <div class="setbody">
+    <div class="uib-row"><label>Профиль</label>
+      <select id="uiScope">
+        <option value="phone">Телефон</option>
+        <option value="web">Веб / ПК</option>
+        <option value="tv">ТВ</option>
+      </select>
+    </div>
+    <div class="uib-row"><label>Шаблон</label><select id="uiTemplate"></select></div>
+    <div class="uib-row"><label>Название</label><input id="uiName" type="text" maxlength="80" placeholder="Например: Тёмный крупный"></div>
+    <div id="uiControls"></div>
+    <div class="uib-actions">
+      <button class="btn pri" id="uiSave" type="button">Сохранить</button>
+      <button class="btn" id="uiApply" type="button">Применить</button>
+      <button class="btn" id="uiReset" type="button">Сбросить</button>
+      <button class="btn" id="uiExport" type="button">Экспорт</button>
+      <button class="btn" id="uiImport" type="button">Импорт</button>
+    </div>
+    <div class="uib-hint" id="uiHint">Меняй параметры — интерфейс обновляется сразу. Шаблоны хранятся на сервере.</div>
   </div>
 </div>
 
@@ -2346,7 +2422,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.33 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.34 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6662,8 +6738,234 @@ function openServer(){
   loadServerStatus();
 }
 
+/* ---------- конструктор UI ---------- */
+const UI_FONTS = {
+  system: 'system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif',
+  segoe: '"Segoe UI",system-ui,Arial,sans-serif',
+  arial: 'Arial,Helvetica,sans-serif',
+  georgia: 'Georgia,"Times New Roman",serif',
+  mono: 'ui-monospace,Consolas,"Courier New",monospace',
+  verdana: 'Verdana,Geneva,sans-serif'
+};
+const UI_DEFAULTS = {
+  font: "system", fontSize: 15, fontWeight: 400, italic: false, lineHeight: 1.45,
+  text: "#e7edf4", muted: "#8b98a8", bgApp: "#0f1620", bg: "#0b0f14",
+  panel: "#141c26", line: "#1e2836", accent: "#4c9aff", accent2: "#2f7cf6",
+  bubble: "#1a232f", own: "#1f5dbb", radius: 16, bubblePadX: 12, bubblePadY: 8,
+  feedPad: 22
+};
+let uiValues = Object.assign({}, UI_DEFAULTS);
+let uiTemplates = [];
+let uiSelectedId = 0;
+let uiScope = "web";
+function uiDeviceScope(){
+  if (NATIVE) return TV ? "tv" : "phone";
+  return TV ? "tv" : "web";
+}
+function uiCacheKey(scope){ return "lc.ui.template." + scope; }
+function uiLocalGet(scope){
+  try { const raw = LS.get(uiCacheKey(scope), ""); return raw ? JSON.parse(raw) : null; } catch(e){ return null; }
+}
+function uiLocalSet(scope, values){
+  try { LS.set(uiCacheKey(scope), JSON.stringify(values || {})); } catch(e){}
+}
+function uiApply(values){
+  const v = Object.assign({}, UI_DEFAULTS, values || {});
+  const r = document.documentElement.style;
+  r.setProperty("--ui-font", UI_FONTS[v.font] || UI_FONTS.system);
+  r.setProperty("--ui-font-size", Number(v.fontSize) + "px");
+  r.setProperty("--ui-font-style", v.italic ? "italic" : "normal");
+  r.setProperty("--ui-font-weight", String(v.fontWeight));
+  r.setProperty("--ui-line-height", String(v.lineHeight));
+  r.setProperty("--ui-radius", Number(v.radius) + "px");
+  r.setProperty("--ui-bubble-px", Number(v.bubblePadX) + "px");
+  r.setProperty("--ui-bubble-py", Number(v.bubblePadY) + "px");
+  r.setProperty("--ui-feed-pad", Number(v.feedPad) + "px");
+  r.setProperty("--txt", v.text);
+  r.setProperty("--mute", v.muted);
+  r.setProperty("--bg", v.bg);
+  r.setProperty("--bg2", v.bg);
+  r.setProperty("--panel", v.panel);
+  r.setProperty("--line", v.line);
+  r.setProperty("--accent", v.accent);
+  r.setProperty("--accent2", v.accent2);
+  r.setProperty("--bubble", v.bubble);
+  r.setProperty("--ui-own", v.own);
+  r.setProperty("--ui-bg-app", v.bgApp);
+}
+function uiControlRows(){
+  return [
+    { key: "font", label: "Шрифт", type: "select", options: [
+      ["system", "Системный"], ["segoe", "Segoe UI"], ["arial", "Arial"],
+      ["georgia", "Georgia"], ["mono", "Моно"], ["verdana", "Verdana"]
+    ]},
+    { key: "fontSize", label: "Размер текста", type: "range", min: 11, max: 26, step: 1 },
+    { key: "fontWeight", label: "Жирность", type: "select", options: [
+      ["300", "Тонкий"], ["400", "Обычный"], ["500", "Средний"], ["600", "Полужирный"], ["700", "Жирный"]
+    ]},
+    { key: "italic", label: "Наклон", type: "checkbox" },
+    { key: "lineHeight", label: "Межстрочный", type: "range", min: 1.1, max: 1.9, step: 0.05 },
+    { key: "radius", label: "Радиус пузырей", type: "range", min: 0, max: 28, step: 1 },
+    { key: "bubblePadX", label: "Отступ пузыря X", type: "range", min: 4, max: 22, step: 1 },
+    { key: "bubblePadY", label: "Отступ пузыря Y", type: "range", min: 2, max: 18, step: 1 },
+    { key: "feedPad", label: "Отступ ленты", type: "range", min: 6, max: 50, step: 1 },
+    { key: "text", label: "Цвет текста", type: "color" },
+    { key: "muted", label: "Вторичный текст", type: "color" },
+    { key: "bgApp", label: "Фон приложения", type: "color" },
+    { key: "bg", label: "Фон", type: "color" },
+    { key: "panel", label: "Панели", type: "color" },
+    { key: "line", label: "Линии", type: "color" },
+    { key: "accent", label: "Акцент", type: "color" },
+    { key: "accent2", label: "Акцент 2", type: "color" },
+    { key: "bubble", label: "Пузырь входящий", type: "color" },
+    { key: "own", label: "Пузырь исходящий", type: "color" }
+  ];
+}
+function renderUiControls(){
+  const box = $("#uiControls");
+  if (!box) return;
+  box.innerHTML = uiControlRows().map(function(c){
+    const val = uiValues[c.key] != null ? uiValues[c.key] : UI_DEFAULTS[c.key];
+    if (c.type === "select") {
+      return '<div class="uib-row"><label>' + c.label + '</label><select data-ui-key="' + c.key + '">' +
+        c.options.map(function(o){ return '<option value="' + o[0] + '"' + (String(val) === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") +
+        '</select></div>';
+    }
+    if (c.type === "checkbox") {
+      return '<div class="uib-row"><label>' + c.label + '</label><input type="checkbox" data-ui-key="' + c.key + '"' + (val ? " checked" : "") + '></div>';
+    }
+    if (c.type === "color") {
+      return '<div class="uib-row"><label>' + c.label + '</label><input type="color" data-ui-key="' + c.key + '" value="' + String(val) + '"></div>';
+    }
+    return '<div class="uib-row"><label>' + c.label + '</label><input type="range" data-ui-key="' + c.key + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '" value="' + String(val) + '"><span class="srvsub" data-ui-val="' + c.key + '">' + String(val) + '</span></div>';
+  }).join("");
+}
+function uiReadValue(el){
+  if (el.type === "checkbox") return !!el.checked;
+  if (el.type === "range" || el.type === "number") return Number(el.value);
+  return el.value;
+}
+function uiRefreshValues(){
+  document.querySelectorAll("#uiControls [data-ui-key]").forEach(function(el){
+    uiValues[el.getAttribute("data-ui-key")] = uiReadValue(el);
+  });
+  const out = {};
+  Object.keys(UI_DEFAULTS).forEach(function(k){ out[k] = uiValues[k] != null ? uiValues[k] : UI_DEFAULTS[k]; });
+  uiValues = out;
+  uiApply(uiValues);
+  document.querySelectorAll("#uiControls [data-ui-val]").forEach(function(el){
+    const k = el.getAttribute("data-ui-val");
+    el.textContent = String(uiValues[k]);
+  });
+}
+async function uiLoadTemplates(){
+  uiTemplates = [];
+  uiSelectedId = 0;
+  const sel = $("#uiTemplate");
+  try {
+    const r = await api("/api/ui-templates?scope=" + encodeURIComponent(uiScope));
+    uiTemplates = (r && r.templates) || [];
+    uiSelectedId = Number(r && r.active) || 0;
+    if (sel) {
+      sel.innerHTML = '<option value="0">— новый шаблон —</option>' +
+        uiTemplates.map(function(t){ return '<option value="' + t.id + '">' + esc(t.name || ("Шаблон " + t.id)) + '</option>'; }).join("");
+      sel.value = String(uiSelectedId || 0);
+    }
+    const active = uiTemplates.find(function(t){ return Number(t.id) === Number(uiSelectedId); });
+    if (active && active.values) {
+      uiValues = Object.assign({}, UI_DEFAULTS, active.values);
+      uiApply(uiValues);
+      renderUiControls();
+      if ($("#uiName")) $("#uiName").value = active.name || "";
+      if ($("#uiHint")) $("#uiHint").textContent = "Активный шаблон: " + (active.name || active.id);
+    } else {
+      const local = uiLocalGet(uiScope);
+      if (local) { uiValues = Object.assign({}, UI_DEFAULTS, local); uiApply(uiValues); renderUiControls(); }
+      if ($("#uiHint")) $("#uiHint").textContent = "Шаблонов на сервере нет — настрой и сохрани.";
+    }
+  } catch(e) {
+    const local = uiLocalGet(uiScope);
+    if (local) { uiValues = Object.assign({}, UI_DEFAULTS, local); uiApply(uiValues); renderUiControls(); }
+    if ($("#uiHint")) $("#uiHint").textContent = "Сервер недоступен — настройки применяются локально.";
+  }
+}
+function openUiBuilder(){
+  const page = $("#uiBuilderScreen");
+  if (!page) return;
+  const sc = $("#settingsScreen");
+  if (sc) sc.hidden = false;
+  document.body.classList.add("settings-open");
+  hideSettingsPanels("#uiBuilderScreen");
+  page.hidden = false;
+  uiScope = uiDeviceScope();
+  if ($("#uiScope")) $("#uiScope").value = uiScope;
+  const local = uiLocalGet(uiScope);
+  uiValues = Object.assign({}, UI_DEFAULTS, local || {});
+  uiApply(uiValues);
+  renderUiControls();
+  uiLoadTemplates();
+}
+async function uiSaveTemplate(activate){
+  const name = ($("#uiName") && $("#uiName").value.trim()) || "Без названия";
+  uiRefreshValues();
+  try {
+    const t = await api("/api/ui-templates", {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ id: uiSelectedId || 0, name: name, scope: uiScope, values: uiValues, activate: !!activate })
+    });
+    uiLocalSet(uiScope, uiValues);
+    uiSelectedId = t && t.id ? Number(t.id) : uiSelectedId;
+    if ($("#uiHint")) $("#uiHint").textContent = "Сохранено: " + name;
+    toast(activate ? "Шаблон применён" : "Шаблон сохранён");
+    uiLoadTemplates();
+  } catch(e) {
+    uiLocalSet(uiScope, uiValues);
+    if ($("#uiHint")) $("#uiHint").textContent = "Сервер недоступен — сохранено локально.";
+    toast("Сохранено локально");
+  }
+}
+function uiApplySelected(){
+  const id = Number($("#uiTemplate") && $("#uiTemplate").value) || 0;
+  const t = uiTemplates.find(function(x){ return Number(x.id) === id; });
+  if (!t) { toast("Выбери шаблон"); return; }
+  uiValues = Object.assign({}, UI_DEFAULTS, t.values || {});
+  uiApply(uiValues);
+  uiLocalSet(uiScope, uiValues);
+  renderUiControls();
+  if ($("#uiName")) $("#uiName").value = t.name || "";
+  api("/api/ui-templates/activate", {
+    method: "POST", headers: jsonHeaders(),
+    body: JSON.stringify({ scope: uiScope, id: id })
+  }).catch(function(){});
+  if ($("#uiHint")) $("#uiHint").textContent = "Применён: " + (t.name || id);
+}
+async function uiResetTemplate(){
+  uiValues = Object.assign({}, UI_DEFAULTS);
+  uiApply(uiValues);
+  renderUiControls();
+  if ($("#uiName")) $("#uiName").value = "Заводской";
+  uiLocalSet(uiScope, uiValues);
+  await uiSaveTemplate(true);
+}
+function uiInitBoot(){
+  const scope = uiDeviceScope();
+  const local = uiLocalGet(scope);
+  if (local) uiApply(local);
+  setTimeout(async function(){
+    try {
+      const r = await api("/api/ui-templates?scope=" + encodeURIComponent(scope));
+      const active = (r && r.templates || []).find(function(t){ return Number(t.id) === Number(r.active); });
+      if (active && active.values) {
+        uiApply(active.values);
+        uiLocalSet(scope, active.values);
+      }
+    } catch(e){}
+  }, 700);
+}
+
 function hideSettingsPanels(except){
-  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen"].forEach(function(sel){
+  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen", "#uiBuilderScreen"].forEach(function(sel){
     if (sel === except) return;
     const el = $(sel);
     if (!el) return;
@@ -6735,7 +7037,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.33 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.34 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -6856,6 +7158,7 @@ function closeSheets(){
   if (!$("#serverScreen").hidden) { openAdmin(); return; }
   if (!$("#adminMsgScreen").hidden) { openAdmin(); return; }
   if (!$("#adminBgScreen").hidden) { openAdmin(); return; }
+  if (!$("#uiBuilderScreen").hidden) { openAdmin(); return; }
   if (!$("#adminScreen").hidden) { openSettings(); return; }
   if (!$("#localNet").hidden) { openSettings(); return; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return; }
@@ -8653,6 +8956,51 @@ $("#adminBack").addEventListener("click", openSettings);
 $("#admMsg").addEventListener("click", openAdminMessages);
 $("#admBg").addEventListener("click", openAdminBackgrounds);
 $("#admSrv").addEventListener("click", openServer);
+$("#admUI").addEventListener("click", openUiBuilder);
+$("#uiBack").addEventListener("click", openAdmin);
+$("#uiSave").addEventListener("click", function(){ uiSaveTemplate(true); });
+$("#uiApply").addEventListener("click", uiApplySelected);
+$("#uiReset").addEventListener("click", uiResetTemplate);
+$("#uiExport").addEventListener("click", async function(){
+  try {
+    const s = JSON.stringify({ scope: uiScope, values: uiValues }, null, 2);
+    if (await copyText(s)) toast("Шаблон скопирован");
+    else toast("Не удалось скопировать");
+  } catch(e){ toast("Ошибка экспорта"); }
+});
+$("#uiImport").addEventListener("click", async function(){
+  const s = await uiPrompt("Импорт шаблона", "", "вставь JSON");
+  if (!s) return;
+  try {
+    const o = JSON.parse(s);
+    const v = o && o.values ? o.values : o;
+    if (!v || typeof v !== "object") throw new Error("нет values");
+    uiValues = Object.assign({}, UI_DEFAULTS, v);
+    uiApply(uiValues);
+    renderUiControls();
+    if ($("#uiHint")) $("#uiHint").textContent = "Импортировано — проверь и сохрани.";
+  } catch(e){ toast("Плохой JSON"); }
+});
+$("#uiScope").addEventListener("change", function(){
+  uiScope = this.value;
+  const local = uiLocalGet(uiScope);
+  uiValues = Object.assign({}, UI_DEFAULTS, local || {});
+  uiApply(uiValues);
+  renderUiControls();
+  uiLoadTemplates();
+});
+$("#uiTemplate").addEventListener("change", function(){
+  const id = Number(this.value) || 0;
+  uiSelectedId = id;
+  const t = uiTemplates.find(function(x){ return Number(x.id) === id; });
+  if (!t) return;
+  uiValues = Object.assign({}, UI_DEFAULTS, t.values || {});
+  uiApply(uiValues);
+  renderUiControls();
+  if ($("#uiName")) $("#uiName").value = t.name || "";
+});
+$("#uiControls").addEventListener("input", uiRefreshValues);
+$("#uiControls").addEventListener("change", uiRefreshValues);
 $("#adminMsgBack").addEventListener("click", openAdmin);
 $("#adminBgBack").addEventListener("click", openAdmin);
 $("#serverBack").addEventListener("click", openAdmin);
@@ -10031,6 +10379,7 @@ function appBack(){
   if (!$("#serverScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminMsgScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminBgScreen").hidden) { openAdmin(); return true; }
+  if (!$("#uiBuilderScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminScreen").hidden) { openSettings(); return true; }
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
@@ -10075,6 +10424,7 @@ initPhoneStatus();
 startCloudHeartbeat();
 
 boot();
+uiInitBoot();
 
 })();
 </script>

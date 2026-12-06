@@ -46,6 +46,7 @@ ACCOUNTS_PATH = os.path.join(DATA_DIR, "accounts.json")
 BILLING_PATH = os.path.join(DATA_DIR, "billing.json")
 TRAFFIC_PATH = os.path.join(DATA_DIR, "traffic.json")
 HANDOFF_DIR = os.path.join(DATA_DIR, "handoff")
+UI_TEMPLATES_PATH = os.path.join(DATA_DIR, "ui_templates.json")
 
 MAX_TEXT = 20000
 MAX_NOTE = 2 * 1024 * 1024
@@ -196,6 +197,34 @@ def _dir_size(path):
     except Exception:  # noqa: BLE001
         pass
     return total
+
+
+UI_LOCK = threading.Lock()
+
+
+def _ui_load():
+    try:
+        with open(UI_TEMPLATES_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            data.setdefault("next", 1)
+            data.setdefault("templates", [])
+            data.setdefault("active", {})
+            return data
+    except Exception:  # noqa: BLE001
+        pass
+    return {"next": 1, "templates": [], "active": {}}
+
+
+def _ui_save(data):
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = UI_TEMPLATES_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, UI_TEMPLATES_PATH)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def server_status():
@@ -1693,6 +1722,12 @@ class Handler(BaseHTTPRequestHandler):
             return "deny"
         return g
 
+    def _ui_ok(self):
+        if CFG.get("auth"):
+            acc = self._current_account()
+            return bool(acc and acc.get("role") == "admin")
+        return self._pin_ok()
+
     def _serve_handoff(self, name):
         name = os.path.basename(name or "")
         path = os.path.join(HANDOFF_DIR, name)
@@ -1730,6 +1765,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self._auth_guard(path, "GET") == "deny":
             return
+
+        if path == "/api/ui-templates":
+            if not self._ui_ok():
+                return self._err(403, "только администратор")
+            scope = (qs.get("scope") or ["web"])[0]
+            with UI_LOCK:
+                data = _ui_load()
+            tpls = [t for t in data.get("templates", []) if t.get("scope") == scope]
+            active = data.get("active", {}).get(scope, 0)
+            return self._json({"templates": tpls, "active": active})
 
         if path == "/api/server-status":
             if CFG.get("auth"):
@@ -2094,6 +2139,62 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self._auth_guard(path, "POST") == "deny":
             return
+
+        if path == "/api/ui-templates":
+            if not self._ui_ok():
+                return self._err(403, "только администратор")
+            data = self._read_json() or {}
+            scope = str(data.get("scope") or "web")[:12]
+            name = str(data.get("name") or "Без названия")[:80]
+            values = data.get("values")
+            if not isinstance(values, dict):
+                values = {}
+            activate = bool(data.get("activate", True))
+            with UI_LOCK:
+                store = _ui_load()
+                tid = int(data.get("id") or 0)
+                found = None
+                for t in store.get("templates", []):
+                    if int(t.get("id", 0)) == tid:
+                        found = t
+                        break
+                if found:
+                    found["name"] = name
+                    found["values"] = values
+                    found["updated"] = int(time.time() * 1000)
+                else:
+                    tid = int(store.get("next", 1))
+                    store["next"] = tid + 1
+                    found = {"id": tid, "name": name, "scope": scope,
+                             "values": values, "updated": int(time.time() * 1000)}
+                    store.setdefault("templates", []).append(found)
+                if activate:
+                    store.setdefault("active", {})[scope] = tid
+                _ui_save(store)
+            return self._json(found)
+
+        if path == "/api/ui-templates/activate":
+            if not self._ui_ok():
+                return self._err(403, "только администратор")
+            data = self._read_json() or {}
+            scope = str(data.get("scope") or "web")[:12]
+            tid = int(data.get("id") or 0)
+            with UI_LOCK:
+                store = _ui_load()
+                if tid:
+                    found = None
+                    for t in store.get("templates", []):
+                        if int(t.get("id", 0)) == tid:
+                            found = t
+                            break
+                    if not found:
+                        return self._err(404, "шаблон не найден")
+                    scope = str(found.get("scope") or scope)
+                    store.setdefault("active", {})[scope] = tid
+                else:
+                    store.setdefault("active", {}).pop(scope, None)
+                _ui_save(store)
+            return self._json({"ok": True, "active": tid})
 
         if path == "/api/lan/join":
             if CFG.get("auth"):
@@ -2575,6 +2676,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self._auth_guard(path, "DELETE") == "deny":
             return
+
+        if path.startswith("/api/ui-templates/"):
+            if not self._ui_ok():
+                return self._err(403, "только администратор")
+            try:
+                tid = int(path.rsplit("/", 1)[-1])
+            except ValueError:
+                return self._err(400, "плохой id")
+            with UI_LOCK:
+                store = _ui_load()
+                store["templates"] = [t for t in store.get("templates", [])
+                                      if int(t.get("id", 0)) != tid]
+                for k in list(store.get("active", {}).keys()):
+                    if int(store["active"].get(k, 0)) == tid:
+                        store["active"].pop(k, None)
+                _ui_save(store)
+            return self._json({"ok": True})
 
         if path == "/api/devices":
             acc = getattr(self, "account", None)
