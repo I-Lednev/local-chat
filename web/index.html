@@ -327,7 +327,8 @@
   #replyBar{
     position:absolute; left:0; right:0; bottom:calc(78px + env(safe-area-inset-bottom)); z-index:5;
     display:flex; align-items:center; gap:10px;
-    padding:8px 12px; background:transparent; border-top:0;
+    padding:8px 12px; background:rgba(17,25,35,.82); border-top:0;
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
   }
   #replyBar[hidden]{display:none}
   #replyBar .rb-main{flex:1;min-width:0;border-left:3px solid var(--accent);padding-left:9px}
@@ -336,11 +337,14 @@
   #replyBar #replyCancel{border:0;background:#1a2431;color:var(--mute);width:32px;height:32px;border-radius:9px;font-size:19px;cursor:pointer}
   .replyquote{
     display:block;width:100%;text-align:left;border:0;border-left:3px solid #5b9dff;
-    background:rgba(76,154,255,.10);border-radius:7px;padding:6px 8px;margin:0 0 7px;
+    background:rgba(76,154,255,.24);border-radius:7px;padding:6px 8px;margin:0 0 7px;
     color:var(--txt);font:inherit;cursor:pointer
   }
-  .replyquote .rq-name{display:block;font-size:11.5px;color:#9ecbff;font-weight:650}
-  .replyquote .rq-text{display:block;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .replyquote .rq-name{display:block;font-size:11.5px;color:#cfe4ff;font-weight:650}
+  .replyquote .rq-text{display:block;font-size:12.5px;color:#e6f1ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .msg.own .replyquote{background:rgba(255,255,255,.22);border-left-color:#fff}
+  .msg.own .replyquote .rq-name{color:#fff}
+  .msg.own .replyquote .rq-text{color:#f2f8ff}
   .msg.flash .bubble{animation:msgflash .9s ease}
   @keyframes msgflash{0%{box-shadow:0 0 0 2px #5b9dff}100%{box-shadow:0 0 0 0 transparent}}
   #input{
@@ -1391,7 +1395,7 @@
   @media (min-width:900px){
     html.pc-web #app{flex-direction:row}
     html.pc-web #homeView{
-      width:320px;min-width:320px;max-width:320px;flex:0 0 320px;
+      width:384px;min-width:384px;max-width:384px;flex:0 0 384px;
       display:flex;flex-direction:column;border-right:1px solid var(--line);
       background:#0f1620;z-index:2
     }
@@ -1407,8 +1411,9 @@
     html.pc-web body.settings-open #pcPane{display:flex!important}
     html.pc-web body.settings-open #chatScreen{display:none!important}
     html.pc-web #chatScreen{flex:1 1 auto;min-width:0}
+    html.pc-web #feed{max-width:min(100%,820px);margin-left:auto;margin-right:auto;width:100%}
     html.pc-web #tabBar{
-      display:flex!important;left:12px;width:calc(320px - 24px);max-width:none;
+      display:flex!important;left:12px;width:calc(384px - 24px);max-width:none;
       transform:none;bottom:calc(8px + env(safe-area-inset-bottom))
     }
     html.pc-web body.in-chat #tabBar{display:flex!important}
@@ -1445,7 +1450,7 @@
     /* настройки и профиль: список слева, содержимое справа */
     html.pc-web #settingsScreen,
     html.pc-web #profileScreen{
-      left:0;right:auto;width:320px;min-width:320px;max-width:320px;
+      left:0;right:auto;width:384px;min-width:384px;max-width:384px;
       border-right:1px solid var(--line);z-index:96;background:var(--bg)
     }
     html.pc-web #settingsScreen:not([hidden]),
@@ -1473,11 +1478,11 @@
     html.pc-web #serverScreen,
     html.pc-web #deviceDetail,
     html.pc-web #cloudInfo,
-    html.pc-web #connInfo{left:320px;right:0;z-index:97;border-left:1px solid var(--line)}
+    html.pc-web #connInfo{left:384px;right:0;z-index:97;border-left:1px solid var(--line)}
     html.pc-web #sheet.set-full,
     html.pc-web #devicesSheet.set-full,
     html.pc-web #tvModal.set-full{
-      left:320px;right:0;top:0;bottom:0;z-index:97;
+      left:384px;right:0;top:0;bottom:0;z-index:97;
       align-items:stretch;justify-content:stretch
     }
     html.pc-web #sheet.set-full .scrim,
@@ -1491,7 +1496,7 @@
       padding:16px 20px calc(20px + env(safe-area-inset-bottom));animation:none
     }
     /* редактор заметок — справа от списка */
-    html.pc-web #editor{left:320px;right:0;top:0;bottom:0;z-index:70}
+    html.pc-web #editor{left:384px;right:0;top:0;bottom:0;z-index:70}
     /* правая панель: заглушка и профиль */
     .pc-empty{max-width:420px;text-align:center;padding:24px}
     .pc-empty-icon{
@@ -2341,7 +2346,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.32 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.33 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -4831,34 +4836,58 @@ $("#ocBarStop").addEventListener("click", async (ev) => {
   if (sent) pollNow();
 });
 
-/* кадр-постер для видео: без чёрного inline-видео в ленте */
+/* кадр-постер для видео: очередь, чтобы много видео не забивали декодер */
 const videoPosterCache = new Map();
+const posterQueue = [];
+let posterActive = 0;
+const POSTER_MAX = 2;
 function getVideoPoster(url){
   if (videoPosterCache.has(url)) return Promise.resolve(videoPosterCache.get(url));
   return new Promise(function(resolve){
+    posterQueue.push({ url: url, resolve: resolve });
+    pumpPosterQueue();
+  });
+}
+function pumpPosterQueue(){
+  while (posterActive < POSTER_MAX && posterQueue.length) {
+    const job = posterQueue.shift();
+    posterActive++;
+    makeVideoPoster(job.url).then(function(data){
+      if (data) videoPosterCache.set(job.url, data);
+      try { job.resolve(data || ""); } catch(e){}
+      posterActive--;
+      pumpPosterQueue();
+    });
+  }
+}
+function makeVideoPoster(url){
+  return new Promise(function(resolve){
     let done = false;
     const v = document.createElement("video");
-    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    v.muted = true; v.playsInline = true; v.preload = "metadata"; v.src = url;
+    const tm = setTimeout(finish, 8000);
     function finish(){
       if (done) return;
       done = true;
+      clearTimeout(tm);
+      let data = "";
       try {
-        const c = document.createElement("canvas");
-        const w = v.videoWidth || 320, h = v.videoHeight || 180;
-        c.width = w; c.height = h;
-        c.getContext("2d").drawImage(v, 0, 0, w, h);
-        const d = c.toDataURL("image/jpeg", 0.8);
-        if (d && d.length > 100) { videoPosterCache.set(url, d); resolve(d); return; }
-      } catch(e) {}
-      resolve("");
-      try { v.removeAttribute("src"); v.load(); } catch(e){}
+        if (v.videoWidth && v.videoHeight) {
+          const c = document.createElement("canvas");
+          const w = 320, h = Math.max(1, Math.round(320 * v.videoHeight / v.videoWidth));
+          c.width = w; c.height = h;
+          c.getContext("2d").drawImage(v, 0, 0, w, h);
+          data = c.toDataURL("image/jpeg", 0.78);
+        }
+      } catch(e){}
+      try { v.pause(); v.removeAttribute("src"); v.load(); } catch(e){}
+      resolve(data && data.length > 100 ? data : "");
     }
     v.addEventListener("loadeddata", function(){
       try { v.currentTime = Math.min(0.1, (v.duration || 1) / 2); } catch(e){ finish(); }
     });
     v.addEventListener("seeked", finish);
-    v.addEventListener("error", function(){ resolve(""); });
-    setTimeout(function(){ if (!done) finish(); }, 4000);
+    v.addEventListener("error", finish);
   });
 }
 /* загрузка фото с прогрессом: placeholder + кружок КБ, без прогрессивной отрисовки */
@@ -4928,7 +4957,9 @@ function renderMessage(m){
   if (oc && oc.statusId != null && String(oc.statusId) !== String(m.id)) removeOcStatus(oc.statusId);
   S.msgs.push(m);
   showEmpty(false);
-  const own = !!m.fromId && m.fromId === S.id;
+  const accOwn = (S.info && S.info.account) || CLOUD.account || null;
+  const own = (!!m.fromId && (m.fromId === S.id || (accOwn && m.fromId === accOwn.id)))
+    || (!!m.from && (m.from === S.name || (accOwn && m.from === (accOwn.name || accOwn.login))));
   const authorKey = own ? "__own__" : (m.from || "");
   const isGrp = S.lastAuthor !== authorKey;
   S.lastAuthor = authorKey;
@@ -6019,7 +6050,7 @@ async function sendText(){
     text: replySnippet(replyMsg),
     kind: replyMsg.kind || "text"
   } : null;
-  ta.value = ""; autosize(); updateSend();
+  ta.value = ""; autosize(); updateSend(); draftClear();
   try {
     const m = await api("/api/messages", {
       method: "POST", headers: jsonHeaders(),
@@ -6037,7 +6068,7 @@ async function sendText(){
     pollNow();
   } catch(e) {
     toast(e.message || "Не отправлено", 3500);
-    if (!ta.value) { ta.value = text; autosize(); updateSend(); }
+    if (!ta.value) { ta.value = text; autosize(); updateSend(); draftSet(text); }
     if (reply) { REPLY = replyMsg; const bar = $("#replyBar"); if (bar) bar.hidden = false; }
   }
 }
@@ -6316,7 +6347,14 @@ async function connectTo(url){
 
 /* разметка */
 const ta = $("#input");
-function autosize(){ ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px"; }
+function updateComposerSpace(){
+  const comp = $("#composer"), feed = $("#feed");
+  if (!comp || !feed) return;
+  const h = Math.max(64, comp.offsetHeight + 14);
+  feed.style.paddingBottom = "calc(" + h + "px + env(safe-area-inset-bottom))";
+  try { if (nearBottom()) feed.scrollTop = feed.scrollHeight; } catch(e){}
+}
+function autosize(){ ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 140) + "px"; updateComposerSpace(); }
 function updateSend(){
   const localOffline = !!S.offline && MODE !== "cloud";
   $("#btnSend").disabled = !ta.value.trim() || localOffline;
@@ -6697,7 +6735,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.32 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.33 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -7991,9 +8029,12 @@ async function openChat(id){
   S.last = 0; S.epoch = 0; S.seen.clear(); S.lastDay = ""; S.lastAuthor = ""; S.msgs = [];
   feed.querySelectorAll(".msg,.day").forEach(n => n.remove());
   showEmpty(true);
+  const draftText = draftGet();
+  if (ta) { ta.value = draftText || ""; try { autosize(); updateSend(); } catch(e){} }
   restoreHist();
   setView("chat");
   scrollBottom(true);
+  updateComposerSpace();
   setTimeout(loadFullHistory, 0);
   pollNow();
   loadGuests();
@@ -8668,11 +8709,17 @@ async function pullCloudFromPhone(){
 
 /* ============================ события ============================ */
 $("#btnSend").addEventListener("click", sendText);
-ta.addEventListener("input", () => { autosize(); updateSend(); });
+ta.addEventListener("input", () => { autosize(); updateSend(); draftSet(ta.value); });
 ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && isFine) { e.preventDefault(); sendText(); } });
 ta.addEventListener("paste", (e) => {
   const files = e.clipboardData && e.clipboardData.files;
-  if (files && files.length) { e.preventDefault(); askCaptionAndUpload(files); }
+  if (files && files.length) {
+    e.preventDefault();
+    const caption = ta.value.trim();
+    queueUploads(files, caption);
+    ta.value = "";
+    autosize(); updateSend(); draftClear();
+  }
 });
 function openAttach(){
   if (S.offline && MODE !== "cloud") {
@@ -8690,6 +8737,11 @@ function mediaDraftKey(){ return "lc.caption." + (C.id || "main"); }
 function mediaDraftGet(){ try { return LS.get(mediaDraftKey(), ""); } catch(e){ return ""; } }
 function mediaDraftSet(v){ try { LS.set(mediaDraftKey(), v || ""); } catch(e){} }
 function mediaDraftClear(){ try { LS.del(mediaDraftKey()); } catch(e){} }
+/* черновик обычного сообщения на чат */
+function draftKey(){ return "lc.draft." + (MODE === "cloud" ? "cloud:" : "local:") + (C.id || "main"); }
+function draftGet(){ try { return LS.get(draftKey(), ""); } catch(e){ return ""; } }
+function draftSet(v){ try { LS.set(draftKey(), v || ""); } catch(e){} }
+function draftClear(){ try { LS.del(draftKey()); } catch(e){} }
 function mediaBaseAuth(){
   return MODE === "cloud"
     ? { base: CLOUD.base, auth: CLOUD.token || "" }
@@ -9501,6 +9553,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("resize", () => {
   if (isHomeTab(VIEW)) selectHomePage(VIEW, false);
+  updateComposerSpace();
 });
 
 $("#btnShare").addEventListener("click", openShare);
