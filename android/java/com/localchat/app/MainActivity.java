@@ -1735,13 +1735,14 @@ public class MainActivity extends Activity implements ServerHost {
             int addedCol = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED);
             int mimeCol = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
             int takenCol = c.getColumnIndex("datetaken");
-            while (c.moveToNext() && out.size() < limit) {
+            int added = 0;
+            while (c.moveToNext() && added < limit) {
                 long id = idCol >= 0 ? c.getLong(idCol) : 0;
                 String name = nameCol >= 0 && !c.isNull(nameCol) ? c.getString(nameCol) : null;
-                long added = addedCol >= 0 && !c.isNull(addedCol) ? c.getLong(addedCol) : 0;
+                long addedTs = addedCol >= 0 && !c.isNull(addedCol) ? c.getLong(addedCol) : 0;
                 String mime = mimeCol >= 0 && !c.isNull(mimeCol) ? c.getString(mimeCol) : null;
                 long taken = takenCol >= 0 && !c.isNull(takenCol) ? c.getLong(takenCol) : 0;
-                long date = taken > 0 ? taken : added * 1000L;
+                long date = taken > 0 ? taken : addedTs * 1000L;
                 Uri uri = android.content.ContentUris.withAppendedId(table, id);
                 MediaItem it = new MediaItem();
                 it.id = id;
@@ -1751,6 +1752,7 @@ public class MainActivity extends Activity implements ServerHost {
                 it.date = date;
                 it.video = video;
                 out.add(it);
+                added++;
             }
         } catch (Throwable t) {
             Log.w(TAG, "collectMedia: " + t);
@@ -2312,6 +2314,28 @@ public class MainActivity extends Activity implements ServerHost {
                 startActivityForResult(i, REQ_GALLERY);
             } catch (Exception e) {
                 toast("Галерея недоступна: " + e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public void pickVideo(String chat, String devId, String devName) {
+            pickVideoTo(chat, devId, devName, "", "");
+        }
+
+        @JavascriptInterface
+        public void pickVideoTo(String chat, String devId, String devName,
+                                String baseUrl, String authToken) {
+            rememberPick(chat, devId, devName, baseUrl, authToken);
+            try {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("video/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                startActivityForResult(i, REQ_GALLERY);
+            } catch (Exception e) {
+                toast("Видео недоступны: " + e.getMessage());
             }
         }
 

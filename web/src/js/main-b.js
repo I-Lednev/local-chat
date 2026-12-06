@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.72 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.73 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2265,13 +2265,17 @@ function renderMediaSheet(){
   if (MEDIA.filter === "video" && visible.length === 0) {
     const hint = document.createElement("div");
     hint.className = "ms-video-hint";
+    const totalVids = (MEDIA.items || []).filter(function(m){
+      return m && (m.video || String(m.mime || "").indexOf("video/") === 0);
+    }).length;
     if (!MEDIA.videosFull || !MEDIA.videos) {
       hint.innerHTML = '<b>Доступ только к выбранным фото</b><div>Нажми «Разрешить доступ» и выбери «Фото и видео → Все».</div>' +
         '<button class="btn pri" id="msPermVid" type="button">Разрешить доступ</button>' +
         '<button class="btn" id="msRefreshVid" type="button">Обновить</button>' +
         '<button class="btn" id="msPickVideo" type="button">Выбрать видео</button>';
     } else {
-      hint.innerHTML = '<b>Видео не найдено</b><div>В галерее нет видео или они старше загруженного списка.</div>' +
+      hint.innerHTML = '<b>Видео не найдено</b><div>Найдено видео: ' + totalVids +
+        ' · всего медиа: ' + ((MEDIA.items || []).length) + '</div>' +
         '<button class="btn" id="msRefreshVid" type="button">Обновить</button>' +
         '<button class="btn" id="msPickVideo" type="button">Выбрать видео</button>';
     }
@@ -2281,7 +2285,7 @@ function renderMediaSheet(){
     const rfBtn = $("#msRefreshVid");
     if (rfBtn) rfBtn.onclick = function(){ loadMediaRecent(true); };
     const pickVid = $("#msPickVideo");
-    if (pickVid) pickVid.onclick = function(){ pickMediaFiles(); };
+    if (pickVid) pickVid.onclick = function(){ pickVideoFiles(); };
   }
   visible.forEach(function(m){
     const b = document.createElement("button");
@@ -2440,6 +2444,17 @@ function pickMediaFiles(){
     else if (NATIVE && Native.pickFile) Native.pickFile(C.id, S.id, S.name);
     else $("#filePicker").click();
   } catch(e){ toast("Файлы недоступны"); }
+}
+/* 5.73: выбор именно видео из системного списка */
+function pickVideoFiles(){
+  closeMediaSheet();
+  const { base, auth } = mediaBaseAuth();
+  try {
+    if (NATIVE && base && Native.pickVideoTo) Native.pickVideoTo(C.id, S.id, S.name, base, auth);
+    else if (NATIVE && Native.pickVideo) Native.pickVideo(C.id, S.id, S.name);
+    else if (NATIVE) Native.pickFile(C.id, S.id, S.name);
+    else $("#filePicker").click();
+  } catch(e){ toast("Видео недоступны"); }
 }
 function captureFromMediaSheet(){
   const capEl = $("#msCaption");
