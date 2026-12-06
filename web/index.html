@@ -2576,7 +2576,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.65 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.66 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -4146,9 +4146,11 @@ function resetHist(){
 let historyLoading = false;
 async function loadFullHistory(){
   if (historyLoading || !S.running) return;
+  const myChat = C.id, mySeq = CHAT_SWITCH;
   historyLoading = true;
   try {
-    const r = await api("/api/messages?chat=" + encodeURIComponent(C.id) + "&since=0&epoch=0&wait=0");
+    const r = await api("/api/messages?chat=" + encodeURIComponent(myChat) + "&since=0&epoch=0&wait=0");
+    if (C.id !== myChat || mySeq !== CHAT_SWITCH) return;
     if (!r || !Array.isArray(r.messages) || !r.messages.length) return;
     const msgs = r.messages;
     if (msgs.length <= (S.msgs || []).length && String(r.epoch || "") === String(S.epoch || "")) return;
@@ -6521,7 +6523,7 @@ function notifyIncoming(m){
   } catch(e){}
 }
 /* опрос чата */
-let pollTimer = null, pollAbort = null;
+let pollTimer = null, pollAbort = null, CHAT_SWITCH = 0;
 let lastHomeSync = 0;
 function pollNow(){
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
@@ -6531,12 +6533,14 @@ function pollNow(){
 async function poll(){
   if (!S.running) return;
   if (NATIVE && !API) { setTimeout(poll, 1500); return; }
+  const myChat = C.id, mySeq = CHAT_SWITCH;
   const ctrl = new AbortController();
   pollAbort = ctrl;
   const pollTimeout = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 26000);
   try {
     const hide = document.visibilityState === "hidden";
-    const r = await api("/api/messages?chat=" + encodeURIComponent(C.id) + "&since=" + S.last + "&epoch=" + S.epoch + "&wait=" + (hide ? 5 : 20), {}, ctrl.signal);
+    const r = await api("/api/messages?chat=" + encodeURIComponent(myChat) + "&since=" + S.last + "&epoch=" + S.epoch + "&wait=" + (hide ? 5 : 20), {}, ctrl.signal);
+    if (C.id !== myChat || mySeq !== CHAT_SWITCH) return;
     setOffline(false);
     S.fails = 0;
     if (!S.connected) { S.connected = true; hideConnectPanel(); }
@@ -6592,6 +6596,7 @@ async function poll(){
       if (!document.body.classList.contains("in-chat") && !document.hidden) refreshChatsHome();
     }
   } catch(e) {
+    if (C.id !== myChat || mySeq !== CHAT_SWITCH) return;
     if (e && e.name === "AbortError") return;
     if (/PIN/.test(e.message || "")) return;
     setOffline(true);
@@ -8442,7 +8447,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.65 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.66 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -9725,6 +9730,7 @@ function renderChats(){
 
 async function openChat(id){
   if (!id) return;
+  CHAT_SWITCH++;
   cancelReply();
   if (SEL.on) selExit();
   C.id = id;

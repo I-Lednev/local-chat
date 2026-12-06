@@ -1292,9 +1292,11 @@ function resetHist(){
 let historyLoading = false;
 async function loadFullHistory(){
   if (historyLoading || !S.running) return;
+  const myChat = C.id, mySeq = CHAT_SWITCH;
   historyLoading = true;
   try {
-    const r = await api("/api/messages?chat=" + encodeURIComponent(C.id) + "&since=0&epoch=0&wait=0");
+    const r = await api("/api/messages?chat=" + encodeURIComponent(myChat) + "&since=0&epoch=0&wait=0");
+    if (C.id !== myChat || mySeq !== CHAT_SWITCH) return;
     if (!r || !Array.isArray(r.messages) || !r.messages.length) return;
     const msgs = r.messages;
     if (msgs.length <= (S.msgs || []).length && String(r.epoch || "") === String(S.epoch || "")) return;
@@ -3667,7 +3669,7 @@ function notifyIncoming(m){
   } catch(e){}
 }
 /* опрос чата */
-let pollTimer = null, pollAbort = null;
+let pollTimer = null, pollAbort = null, CHAT_SWITCH = 0;
 let lastHomeSync = 0;
 function pollNow(){
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
@@ -3677,12 +3679,14 @@ function pollNow(){
 async function poll(){
   if (!S.running) return;
   if (NATIVE && !API) { setTimeout(poll, 1500); return; }
+  const myChat = C.id, mySeq = CHAT_SWITCH;
   const ctrl = new AbortController();
   pollAbort = ctrl;
   const pollTimeout = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 26000);
   try {
     const hide = document.visibilityState === "hidden";
-    const r = await api("/api/messages?chat=" + encodeURIComponent(C.id) + "&since=" + S.last + "&epoch=" + S.epoch + "&wait=" + (hide ? 5 : 20), {}, ctrl.signal);
+    const r = await api("/api/messages?chat=" + encodeURIComponent(myChat) + "&since=" + S.last + "&epoch=" + S.epoch + "&wait=" + (hide ? 5 : 20), {}, ctrl.signal);
+    if (C.id !== myChat || mySeq !== CHAT_SWITCH) return;
     setOffline(false);
     S.fails = 0;
     if (!S.connected) { S.connected = true; hideConnectPanel(); }
@@ -3738,6 +3742,7 @@ async function poll(){
       if (!document.body.classList.contains("in-chat") && !document.hidden) refreshChatsHome();
     }
   } catch(e) {
+    if (C.id !== myChat || mySeq !== CHAT_SWITCH) return;
     if (e && e.name === "AbortError") return;
     if (/PIN/.test(e.message || "")) return;
     setOffline(true);
