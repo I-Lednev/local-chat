@@ -86,7 +86,7 @@ Copy-Item (Join-Path $proj 'java') (Join-Path $work 'java') -Recurse -Force
 Copy-Item (Join-Path $root 'web\*') (Join-Path $work 'assets') -Recurse -Force
 # исходники web/src не нужны в APK
 $assetsSrc = Join-Path $work 'assets\src'
-if (Test-Path $assetsSrc) { Remove-Item $assetsSrc -Recurse -Force }
+if (Test-Path $assetsSrc) { Remove-Item $assetsSrc -Recurse -Force -ErrorAction SilentlyContinue }
 # установщик клиента для ТВ раздаётся телефоном как /app.apk
 $clientApk = Join-Path $root 'android-client\CleanLink-Client-TV.apk'
 if (-not (Test-Path $clientApk)) { $clientApk = Join-Path $root 'android-client\CleanLink-TV.apk' }

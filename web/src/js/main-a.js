@@ -3936,14 +3936,14 @@ const ta = $("#input");
 function updateComposerSpace(){
   const comp = $("#composer"), feed = $("#feed");
   if (!comp || !feed) return;
+  const stick = nearBottom();
   const h = Math.max(64, comp.offsetHeight + 14);
   feed.style.paddingBottom = "calc(" + h + "px + env(safe-area-inset-bottom))";
-  try { if (nearBottom()) feed.scrollTop = feed.scrollHeight; } catch(e){}
-  try {
-    requestAnimationFrame(function(){
-      try { if (nearBottom()) feed.scrollTop = feed.scrollHeight; } catch(e){}
-    });
-  } catch(e){}
+  const toBottom = function(){
+    try { if (stick) feed.scrollTop = feed.scrollHeight; } catch(e){}
+  };
+  toBottom();
+  try { requestAnimationFrame(toBottom); } catch(e){}
 }
 function autosize(){
   if (!ta) return;
