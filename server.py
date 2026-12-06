@@ -161,6 +161,13 @@ def _server_billing():
 
 
 def _server_tls_until():
+    try:
+        with open(os.path.join(DATA_DIR, "tls_until.txt"), "r", encoding="utf-8") as f:
+            v = f.read().strip()
+            if v:
+                return v
+    except Exception:  # noqa: BLE001
+        pass
     paths = [
         "/etc/letsencrypt/live/chat.l-chat.ru/cert.pem",
         "/etc/letsencrypt/live/l-chat.ru/cert.pem",
