@@ -257,6 +257,7 @@ public class ServerService extends Service implements ServerHost {
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             open.putExtra("chat", cid);
+            open.putExtra("route", "chat:" + cid);
             int req = MESSAGE_NOTIF_BASE + (cid.hashCode() & 0x3fff);
             int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
@@ -277,6 +278,49 @@ public class ServerService extends Service implements ServerHost {
             nm.notify(MESSAGE_NOTIF_BASE + (cid.hashCode() & 0x3fff), b.build());
         } catch (Throwable e) {
             Log.w(TAG, "notifyMessage: " + e);
+        }
+    }
+
+    /** Уведомление о запросе подключения: клик открывает полноэкранное подтверждение. */
+    static void notifyApproval(String name, String id) {
+        Context ctx = AppCtx.context();
+        if (ctx == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        } catch (Throwable ignored) {
+        }
+        try {
+            ensureMessagesChannel(ctx);
+            NotificationManager nm =
+                    (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            Intent open = new Intent(ctx, MainActivity.class);
+            open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            open.putExtra("route", "approval");
+            int req = 7000 + (id == null ? 0 : (id.hashCode() & 0x3fff));
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(ctx, req, open, piFlags);
+            String n = name == null || name.trim().length() == 0 ? "Устройство" : name.trim();
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(ctx, MESSAGES_CHANNEL)
+                    : new Notification.Builder(ctx);
+            b.setContentTitle("Запрос на подключение")
+                    .setContentText("«" + n + "» просит доступ к чатам")
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi);
+            if (Build.VERSION.SDK_INT >= 21) b.setCategory(Notification.CATEGORY_SOCIAL);
+            if (Build.VERSION.SDK_INT < 26) {
+                b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+            }
+            nm.notify(req, b.build());
+        } catch (Throwable e) {
+            Log.w(TAG, "notifyApproval: " + e);
         }
     }
 

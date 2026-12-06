@@ -1139,6 +1139,25 @@
   #approveWait .spin{width:34px;height:34px;margin:0 auto 16px;border-radius:50%;
     border:3px solid #24303f;border-top-color:var(--accent);animation:awspin 1s linear infinite}
   @keyframes awspin{to{transform:rotate(360deg)}}
+  /* полноэкранное подтверждение подключения на телефоне */
+  #approveFull{position:fixed;inset:0;z-index:300;display:none;place-items:center;
+    background:rgba(5,8,12,.94);backdrop-filter:blur(6px);padding:22px}
+  #approveFull.on{display:grid}
+  #approveFull .af{max-width:430px;width:100%;text-align:center;padding:26px 22px;
+    border:1px solid var(--line);border-radius:22px;background:#101821;
+    box-shadow:0 28px 70px rgba(0,0,0,.6)}
+  #approveFull .af-ico{width:62px;height:62px;margin:0 auto 14px;border-radius:18px;
+    display:grid;place-items:center;background:#16212e;color:#8ec2ff}
+  #approveFull .af-ico svg{width:32px;height:32px;stroke:currentColor;fill:none;
+    stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  #approveFull h2{margin:0 0 8px;font-size:20px}
+  #approveFull p{margin:0;color:var(--mute);font-size:14px;line-height:1.5}
+  #approveFull .af-btns{display:flex;gap:10px;margin-top:18px}
+  #approveFull .af-btns button{flex:1;border:0;border-radius:12px;padding:13px;font:inherit;
+    font-weight:650;cursor:pointer}
+  #approveFull #afAllow{background:var(--accent);color:#fff}
+  #approveFull #afDeny{background:#1a2533;color:var(--mute);border:1px solid var(--line)}
+  #approveFull .af-dev{font-size:12px;color:var(--mute);margin-top:10px;word-break:break-word}
 
   /* новости */
   #newsView{background:#fff;position:relative}
@@ -1521,9 +1540,9 @@
     .thumb, .thumbwrap .thumb { max-height: 38vh; }
   }
   /* 5.31: пузыри уже на 20% */
-  .col{max-width:min(62%,480px)!important}
-  @media (min-width:760px){ .col{max-width:min(53%,512px)!important} }
-  html.tv .col{max-width:min(78%,700px)!important}
+  .col{max-width:min(70%,540px)!important}
+  @media (min-width:760px){ .col{max-width:min(59%,576px)!important} }
+  html.tv .col{max-width:min(70%,684px)!important}
 </style>
 </head>
 <body>
@@ -1967,6 +1986,22 @@
   </div>
 </div>
 
+<!-- полноэкранное подтверждение подключения -->
+<div id="approveFull" hidden>
+  <div class="af">
+    <div class="af-ico">
+      <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/><path d="M4 9a8 8 0 0 1 2.5-2.5"/><path d="M20 9a8 8 0 0 0-2.5-2.5"/></svg>
+    </div>
+    <h2>Запрос на подключение</h2>
+    <p id="afText">Устройство просит доступ к чатам</p>
+    <div class="af-dev" id="afDev"></div>
+    <div class="af-btns">
+      <button id="afAllow" type="button">Разрешить</button>
+      <button id="afDeny" type="button">Отклонить</button>
+    </div>
+  </div>
+</div>
+
 <!-- установка приложений -->
 <div class="sheet-wrap" id="tvModal" hidden>
   <div class="scrim" data-close="1"></div>
@@ -2306,7 +2341,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.31 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.32 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6662,7 +6697,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.31 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.32 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -9603,9 +9638,27 @@ $("#btnReconnect").addEventListener("click", () => {
 
 /* --- подтверждение новых устройств на телефоне: карточка на главной --- */
 const PENDING = { device: null, busy: false, notified: "" };
+function updateApproveFull(){
+  const el = $("#approveFull");
+  if (!el) return;
+  const d = PENDING.device;
+  if (!d) { el.hidden = true; el.classList.remove("on"); return; }
+  el.hidden = false;
+  el.classList.add("on");
+  const name = d.name || "Устройство";
+  if ($("#afText")) $("#afText").textContent = "«" + name + "» просит доступ к чатам";
+  if ($("#afDev")) {
+    const when = d.ts ? new Date(Number(d.ts)).toLocaleString() : "";
+    $("#afDev").textContent = [d.id ? ("ID: " + d.id) : "", when].filter(Boolean).join(" · ");
+  }
+  const ok = $("#afAllow"), no = $("#afDeny");
+  if (ok) ok.onclick = function(){ approvePending(d.id, true); };
+  if (no) no.onclick = function(){ approvePending(d.id, false); };
+}
 function renderPendingCard(){
   const box = $("#pendingCard");
   if (!box) return;
+  updateApproveFull();
   const d = PENDING.device;
   if (!d) { box.hidden = true; box.innerHTML = ""; return; }
   const name = d.name || "Устройство";
@@ -9649,7 +9702,10 @@ async function checkPendingDevices(){
     renderPendingCard();
     if (d && d.id !== was && PENDING.notified !== d.id) {
       PENDING.notified = d.id;
-      toast("Устройство «" + (d.name || "Устройство") + "» просит доступ — откройте «Чаты»", 4200);
+      if (window.Native && typeof Native.notifyApproval === "function") {
+        try { Native.notifyApproval(d.name || "Устройство", d.id || ""); } catch(e){}
+      }
+      toast("Устройство «" + (d.name || "Устройство") + "» просит доступ", 4200);
     }
     if (!d) PENDING.notified = "";
   } catch(e){}
@@ -9738,6 +9794,13 @@ window.onNativeOpenChat = function(chatId){
       try { ok = openNativeChatById(chatId); } catch(e){}
       if (ok || tries >= 10) clearInterval(t);
     }, 500);
+  } catch(e){}
+};
+window.onNativeRoute = function(route){
+  try {
+    route = String(route == null ? "" : route);
+    if (route.indexOf("chat:") === 0) { window.onNativeOpenChat(route.slice(5)); return; }
+    if (route === "approval") { checkPendingDevices(); return; }
   } catch(e){}
 };
 
@@ -9903,6 +9966,7 @@ bannerEl.querySelector("#syncBannerGo").addEventListener("click", () => {
    На главной всегда true, чтобы Android не закрывал приложение. */
 function appBack(){
   if (SEL.on) { try { selExit(); } catch(e){} return true; }
+  if ($("#approveFull") && !$("#approveFull").hidden) return true;
   if (!$("#msgMenu").hidden) { closeMessageMenu(); return true; }
   if (!$("#mediaSheet").hidden) { closeMediaSheet(); return true; }
   if (PHONE.cardOpen) { closePhoneCard(); return true; }

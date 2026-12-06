@@ -106,6 +106,8 @@ public class MainActivity extends Activity implements ServerHost {
     boolean pageReady = false;
     /** Чат из нажатого уведомления, ждёт загрузки страницы. */
     String pendingChat;
+    /** Маршрут из уведомления: chat:<id> или approval. */
+    String pendingRoute;
 
     /* --- сетка медиа: фоновые превью и кэш --- */
     static final int MEDIA_THUMB_SIZE = 384;
@@ -217,6 +219,7 @@ public class MainActivity extends Activity implements ServerHost {
                 super.onPageFinished(view, url);
                 pageReady = true;
                 deliverPendingChat();
+                deliverPendingRoute();
             }
         });
 
@@ -297,9 +300,14 @@ public class MainActivity extends Activity implements ServerHost {
         handleOpenChatIntent(intent);
     }
 
-    /** Нажатие на уведомление о сообщении: открыть нужный чат. */
+    /** Нажатие на уведомление: открыть чат или экран подтверждения. */
     void handleOpenChatIntent(Intent intent) {
         if (intent == null) return;
+        String route = intent.getStringExtra("route");
+        if (route != null && route.trim().length() > 0) {
+            pendingRoute = route.trim();
+            deliverPendingRoute();
+        }
         String cid = intent.getStringExtra("chat");
         if (cid == null || cid.trim().length() == 0) return;
         pendingChat = cid.trim();
@@ -312,6 +320,13 @@ public class MainActivity extends Activity implements ServerHost {
         String cid = pendingChat;
         pendingChat = null;
         callJs("window.onNativeOpenChat(" + JSONObject.quote(cid) + ")");
+    }
+
+    void deliverPendingRoute() {
+        if (!pageReady || pendingRoute == null) return;
+        String route = pendingRoute;
+        pendingRoute = null;
+        callJs("window.onNativeRoute(" + JSONObject.quote(route) + ")");
     }
 
     /** Приём «Поделиться» из других приложений. */
@@ -2152,6 +2167,12 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public void notifyMessage(String chatId, String title, String text) {
             ServerService.notifyMessage(chatId, title, text);
+        }
+
+        /** Уведомление о запросе подключения: клик открывает подтверждение. */
+        @JavascriptInterface
+        public void notifyApproval(String name, String id) {
+            ServerService.notifyApproval(name, id);
         }
 
         /** Видимость веб-страницы (document.visibilityState) для дедупа уведомлений. */
