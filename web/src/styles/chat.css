@@ -44,7 +44,7 @@
   .bubble{
     background:var(--bubble);border-radius:16px;padding:8px 12px;word-wrap:break-word;
     overflow-wrap:anywhere;white-space:pre-wrap;cursor:default;position:relative;
-    box-shadow:0 1px 0 rgba(255,255,255,.03) inset;
+    box-shadow:0 1px 0 rgba(255,255,255,.03) inset;width:fit-content;max-width:100%;
   }
   .msg.own .bubble{background:linear-gradient(180deg,#2368cf,#1c58b4);color:#fff}
   .bubble.solo{border-bottom-left-radius:6px}

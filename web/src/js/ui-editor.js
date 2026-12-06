@@ -24,6 +24,7 @@ const UI_TEXT_DEFAULTS = {
   "#authSub": "Облачный чат — вход по аккаунту",
   "#homeBrandName": "CleanLink"
 };
+const UI_CAPTION_SELS = ["#feed .time","#feed .who","#feed .bubble .fname","#feed .bubble .fsize","#feed .bubble .linkcard .ln","#feed .bubble .linkcard .lu","#feed .bubble .octext","#feed .bubble .rq-text","#feed .bubble .msize"];
 const UI_CHAT_TEXT = [
   "#feed .msg:not(.own) .bubble",
   "#feed .msg.own .bubble",
@@ -117,6 +118,7 @@ function uiSanitizeValues(v){
       }
       out[k] = val;
     });
+    if (UI_WIDTH_ONLY[sel] && out.width) { out["max-width"] = out.width; delete out.width; }
     if (Object.keys(out).length) o.elements[sel] = out;
   });
   const ba = o.elements[UI_BUBBLE_SELS[0]] || null;
@@ -237,7 +239,7 @@ function uiApplyElementStyles(elements){
       props += k + ":" + String(st[k]) + "!important;";
       if (wonly && k === "width" && !st["max-width"]) props += "max-width:none!important;";
     });
-    if (wonly) props += "height:auto!important;max-height:none!important;";
+    if (wonly) props += "height:auto!important;max-height:none!important;width:fit-content!important;";
     if (props) css += sel + "{" + props + "}";
   });
   tag.textContent = css;
@@ -591,6 +593,7 @@ function uiSetElStyle(sel, key, val, nosync){
     if (key === "width" || key === "font-size") {
       const peer = uiBubblePeer(sel);
       if (peer) uiSetElStyle(peer, key, val, true);
+      if (key === "font-size" && val && UI_BUBBLE_SELS.indexOf(sel) >= 0) { UI_CAPTION_SELS.forEach(function(cs){ uiSetElStyle(cs, key, val, true); }); }
     }
     if (/^(font-family|font-weight|font-style)$/.test(key) && UI_CHAT_TEXT.indexOf(sel) >= 0) {
       UI_CHAT_TEXT.forEach(function(s){
@@ -853,7 +856,7 @@ function uiSelectElement(info){
     uiInspectorRow("Радиус", "border-radius", "text", cur["border-radius"] || cs.borderRadius) +
     uiInspectorRow("Отступ", "padding", "text", cur.padding || cs.padding) +
     uiInspectorRow("Внешний отступ", "margin", "text", cur.margin || cs.margin) +
-    uiInspectorRow("Ширина", "width", "text", cur.width || cs.width) +
+    uiInspectorRow("Ширина", "width", "text", cur["max-width"] || cur.width || cs.width) +
     (wonly
       ? '<div class="uib-row"><label>Высота</label><span class="uib-auto">по содержимому</span></div>'
       : uiInspectorRow("Высота", "height", "text", cur.height || cs.height)) +
