@@ -255,6 +255,10 @@
   .thumbwrap video.thumb{width:100%;background:#000}
   .thumbwrap.loading{min-width:180px;min-height:120px;background:#101821}
   .thumbwrap.loading .thumb{opacity:0}
+  .thumbwrap.vid.loading{min-width:220px;min-height:124px;
+    background:linear-gradient(110deg,#101821 10%,#182333 45%,#101821 80%);background-size:220% 100%;
+    animation:vidload 1.3s linear infinite}
+  @keyframes vidload{0%{background-position:0 0}100%{background-position:220% 0}}
   .imgph{position:absolute;inset:0;background:linear-gradient(135deg,#1a2634,#0e151e);filter:blur(10px);transform:scale(1.03)}
   .imgload{position:absolute;left:8px;top:8px;z-index:3;display:flex;align-items:center;gap:6px;
     padding:4px 8px;border-radius:99px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:1}
@@ -1230,6 +1234,9 @@
   #authScreen{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
   .authcard{width:min(92vw,420px);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45)}
   .authlogo{width:64px;height:64px;margin:0 auto 12px}
+  .ui-brand-img{display:block;flex:0 0 auto;object-fit:contain;border-radius:12px}
+  #authLogo .ui-brand-img{width:100%;height:100%}
+  #homeBrand .ui-brand-img{width:40px;height:40px}
   .authcard h2{margin:0 0 4px;font-size:22px;font-weight:700}
   .authsub{margin:0 0 18px;color:var(--mute);font-size:13.5px}
   .authcard .inp{width:100%;margin:0 0 10px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0e151e;color:var(--txt);font:inherit;outline:none}
@@ -1658,11 +1665,11 @@
 <body>
 <div id="authScreen" hidden>
   <div class="authcard">
-    <div class="authlogo">
+    <div class="authlogo" id="authLogo">
       <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
     </div>
-    <h2>CleanLink Cloud</h2>
-    <div class="authsub">Облачный чат — вход по аккаунту</div>
+    <h2 id="authTitle">CleanLink Cloud</h2>
+    <div class="authsub" id="authSub">Облачный чат — вход по аккаунту</div>
     <div id="authLoginBox">
       <input class="inp" id="authLogin" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
       <div id="authPassSlot"></div>
@@ -1706,7 +1713,7 @@
       </div>
       <div class="homebrand" id="homeBrand" role="button" tabindex="0" title="Обновить сеть" aria-label="Обновить сеть">
         <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
-        <span>CleanLink</span>
+        <span id="homeBrandName">CleanLink</span>
       </div>
       <div class="hbtns" id="homeActs"></div>
     </div>
@@ -2490,7 +2497,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.40 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.41 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5030,33 +5037,56 @@ function pumpPosterQueue(){
 }
 function makeVideoPoster(url){
   return new Promise(function(resolve){
-    let done = false;
+    let done = false, retried = false;
     const v = document.createElement("video");
-    v.muted = true; v.playsInline = true; v.preload = "metadata"; v.src = url;
-    const tm = setTimeout(finish, 8000);
-    function finish(){
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    const tm = setTimeout(grab, 6500);
+    function finish(data){
       if (done) return;
       done = true;
       clearTimeout(tm);
+      try { v.pause(); v.removeAttribute("src"); v.load(); } catch(e){}
+      resolve(data || "");
+    }
+    function grab(){
+      if (done) return;
       let data = "";
       try {
-        if (v.videoWidth && v.videoHeight) {
+        if (v.videoWidth && v.videoHeight && v.readyState >= 2) {
+          const w = Math.min(1280, v.videoWidth);
+          const h = Math.max(1, Math.round(w * v.videoHeight / v.videoWidth));
           const c = document.createElement("canvas");
-          const w = 320, h = Math.max(1, Math.round(320 * v.videoHeight / v.videoWidth));
           c.width = w; c.height = h;
           c.getContext("2d").drawImage(v, 0, 0, w, h);
-          data = c.toDataURL("image/jpeg", 0.78);
+          data = c.toDataURL("image/jpeg", 0.92);
         }
       } catch(e){}
-      try { v.pause(); v.removeAttribute("src"); v.load(); } catch(e){}
-      resolve(data && data.length > 100 ? data : "");
+      if (data && data.length > 200) { finish(data); return; }
+      if (!retried && v.readyState >= 1) {
+        retried = true;
+        try { v.currentTime = 0.05; } catch(e){}
+        setTimeout(grab, 450);
+        return;
+      }
+      finish("");
     }
-    v.addEventListener("loadeddata", function(){
-      try { v.currentTime = Math.min(0.1, (v.duration || 1) / 2); } catch(e){ finish(); }
+    v.addEventListener("loadedmetadata", function(){
+      try { v.currentTime = Math.min(0.2, (v.duration || 1) / 2); } catch(e){}
     });
-    v.addEventListener("seeked", finish);
-    v.addEventListener("error", finish);
+    v.addEventListener("loadeddata", function(){ setTimeout(grab, 700); });
+    v.addEventListener("seeked", grab);
+    v.addEventListener("error", function(){ finish(""); });
   });
+}
+function videoPosterPlaceholder(){
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 360'>" +
+    "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>" +
+    "<stop offset='0' stop-color='#12202f'/><stop offset='1' stop-color='#0b0f14'/></linearGradient></defs>" +
+    "<rect width='640' height='360' fill='url(#g)'/>" +
+    "<path d='M320 96c-70 0-128 48-128 107 0 34 19 63 50 83l-11 52 59-32c10 2 20 3 30 3 70 0 128-48 128-107S390 96 320 96z' fill='#4c9aff' opacity='0.9'/>" +
+    "<circle cx='272' cy='190' r='14' fill='#0b0f14'/><circle cx='320' cy='190' r='14' fill='#0b0f14'/><circle cx='368' cy='190' r='14' fill='#0b0f14'/>" +
+    "<text x='320' y='292' text-anchor='middle' font-family='Segoe UI,Arial' font-size='26' fill='#cfe3ff'>ВИДЕО</text></svg>";
+  return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 /* загрузка фото с прогрессом: placeholder + кружок КБ, без прогрессивной отрисовки */
 async function loadChatImage(img, tw, url, size){
@@ -5191,7 +5221,11 @@ function renderMessage(m){
         media = document.createElement("img");
         media.className = "thumb"; media.alt = "";
         media.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'%3E%3Crect width='16' height='9' fill='%230b0f14'/%3E%3C/svg%3E";
-        getVideoPoster(viewUrl).then(function(src){ if (src && media.isConnected) media.src = src; });
+        tw.classList.add("loading");
+        getVideoPoster(viewUrl).then(function(src){
+          tw.classList.remove("loading");
+          if (media.isConnected) media.src = src || videoPosterPlaceholder();
+        });
         media.addEventListener("click", function(){
           openVideo(viewUrl, dlUrl, f.name || "video", {
             name: f.name || "video", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || ""
@@ -6844,13 +6878,35 @@ const UI_DEFAULTS = {
   text: "#e7edf4", muted: "#8b98a8", bgApp: "#0f1620", bg: "#0b0f14",
   panel: "#141c26", line: "#1e2836", accent: "#4c9aff", accent2: "#2f7cf6",
   bubble: "#1a232f", own: "#1f5dbb", radius: 16, bubblePadX: 12, bubblePadY: 8,
-  feedPad: 22, elements: {}, pcSide: 384
+  feedPad: 22, elements: {}, pcSide: 384, brandLogo: "", texts: {}
 };
 const UI_WIDTH_ONLY = {
   "#feed .msg:not(.own) .bubble": 1,
   "#feed .msg.own .bubble": 1
 };
 const UI_BUBBLE_SELS = ["#feed .msg:not(.own) .bubble", "#feed .msg.own .bubble"];
+const UI_TEXT_DEFAULTS = {
+  "#authTitle": "CleanLink Cloud",
+  "#authSub": "Облачный чат — вход по аккаунту",
+  "#homeBrandName": "CleanLink"
+};
+const UI_CHAT_TEXT = [
+  "#feed .msg:not(.own) .bubble",
+  "#feed .msg.own .bubble",
+  "#input",
+  "#feed .time",
+  "#feed .who",
+  "#feed .bubble a",
+  "#feed .bubble .fname",
+  "#feed .bubble .fsize",
+  "#feed .bubble .linkcard .ln",
+  "#feed .bubble .linkcard .lu",
+  "#feed .bubble .linkcard a.open",
+  "#feed .bubble .ocstatus .octext",
+  "#feed .bubble .replyquote .rq-name",
+  "#feed .bubble .replyquote .rq-text",
+  "#feed .bubble .msize"
+];
 function uiBubblePeer(sel){
   if (sel === UI_BUBBLE_SELS[0]) return UI_BUBBLE_SELS[1];
   if (sel === UI_BUBBLE_SELS[1]) return UI_BUBBLE_SELS[0];
@@ -6881,10 +6937,12 @@ function uiLocalSet(scope, values){
 function uiSanitizeValues(v){
   const o = Object.assign({}, UI_DEFAULTS, v || {});
   o.elements = {};
+  o.brandLogo = "";
+  o.texts = {};
   const maxW = Math.max(120, (window.innerWidth || 1200) - 8);
   const maxH = Math.max(80, (window.innerHeight || 800) - 8);
   let allowed = null;
-  try { allowed = new Set(UI_ELEMENTS.map(function(x){ return x.sel; })); } catch(e){}
+  try { allowed = new Set(UI_ELEMENTS.map(function(x){ return x.sel; }).concat(UI_CHAT_TEXT)); } catch(e){ allowed = new Set(UI_CHAT_TEXT); }
   const src = (v && v.elements) || {};
   Object.keys(src).forEach(function(sel){
     if (allowed && !allowed.has(sel)) return;
@@ -6920,7 +6978,7 @@ function uiSanitizeValues(v){
       } else if (/^(padding|margin|border-radius)$/.test(k)) {
         const m = String(val).match(/^(-?\d+(?:\.\d+)?)px$/);
         if (m) val = Math.max(0, Math.min(200, Math.round(Number(m[1])))) + "px";
-      } else if (typeof val === "string" && val.length > 60) {
+      } else if (typeof val === "string" && val.length > 200) {
         return;
       }
       out[k] = val;
@@ -6950,6 +7008,32 @@ function uiSanitizeValues(v){
         delete st["max-height"];
       });
     }
+  }
+  const bl = String((v && v.brandLogo) || "");
+  if ((bl.indexOf("data:image/") === 0 && bl.length < 400000) || /^https?:\/\//i.test(bl)) o.brandLogo = bl;
+  const tx = (v && v.texts) || {};
+  Object.keys(UI_TEXT_DEFAULTS).forEach(function(sel){
+    const t = tx[sel];
+    if (typeof t === "string" && t.trim()) o.texts[sel] = t.slice(0, 80);
+  });
+  let gFs = 0, gFam = "", gWeight = "", gStyle = "";
+  UI_CHAT_TEXT.forEach(function(sel){
+    const st = o.elements[sel];
+    if (!st) return;
+    gFs = Math.max(gFs, uiPxNum(st["font-size"]));
+    if (!gFam && st["font-family"]) gFam = st["font-family"];
+    if (!gWeight && st["font-weight"]) gWeight = st["font-weight"];
+    if (!gStyle && st["font-style"]) gStyle = st["font-style"];
+  });
+  if (!gFs && !gFam && !gWeight && !gStyle) gFs = Math.max(6, Math.min(48, Number(o.fontSize) || 15));
+  if (gFs || gFam || gWeight || gStyle) {
+    UI_CHAT_TEXT.forEach(function(sel){
+      const st = o.elements[sel] || (o.elements[sel] = {});
+      if (gFs) st["font-size"] = Math.max(6, Math.min(48, Math.round(gFs))) + "px";
+      if (gFam) st["font-family"] = gFam;
+      if (gWeight) st["font-weight"] = gWeight;
+      if (gStyle) st["font-style"] = gStyle;
+    });
   }
   o.pcSide = Math.max(280, Math.min(520, Number(o.pcSide) || 384));
   return o;
@@ -6990,12 +7074,23 @@ const UI_ELEMENTS = [
   { sel: ".homesub2", name: "Превью сообщения" },
   { sel: ".sethead", name: "Шапка настроек" },
   { sel: ".setrow", name: "Строка настроек" },
-  { sel: ".settitle", name: "Заголовок экрана" }
+  { sel: ".settitle", name: "Заголовок экрана" },
+  { sel: "#authLogo", name: "Логотип входа" },
+  { sel: "#authTitle", name: "Заголовок входа" },
+  { sel: "#authSub", name: "Подзаголовок входа" },
+  { sel: "#homeBrand", name: "Логотип на главной" },
+  { sel: "#homeBrandName", name: "Текст CleanLink" },
+  { sel: "#feed .bubble .fname", name: "Имя файла" },
+  { sel: "#feed .bubble .fsize", name: "Размер файла" },
+  { sel: "#feed .bubble .linkcard .ln", name: "Название ссылки" },
+  { sel: "#feed .bubble .linkcard .lu", name: "Адрес ссылки" },
+  { sel: "#feed .bubble .ocstatus .octext", name: "Текст статуса" },
+  { sel: "#feed .bubble .replyquote .rq-text", name: "Текст цитаты" }
 ];
 function uiApplyElementStyles(elements){
   const tag = $("#uiElements");
   if (!tag) return;
-  const allowed = new Set(UI_ELEMENTS.map(function(x){ return x.sel; }));
+  const allowed = new Set(UI_ELEMENTS.map(function(x){ return x.sel; }).concat(UI_CHAT_TEXT));
   let css = "";
   Object.keys(elements || {}).forEach(function(sel){
     if (!allowed.has(sel)) return;
@@ -7038,6 +7133,71 @@ function uiApply(values){
   r.setProperty("--ui-bg-app", v.bgApp);
   r.setProperty("--pc-side", Number(v.pcSide || 384) + "px");
   uiApplyElementStyles(v.elements || {});
+  uiApplyBrand(v.brandLogo);
+  uiApplyTexts(v.texts || {});
+}
+function uiApplyBrand(logo){
+  ["#authLogo", "#homeBrand"].forEach(function(sel){
+    const box = $(sel);
+    if (!box) return;
+    let img = box.querySelector("img.ui-brand-img");
+    const svg = box.querySelector("svg");
+    if (logo) {
+      if (!img) {
+        img = document.createElement("img");
+        img.className = "ui-brand-img";
+        img.alt = "";
+        box.insertBefore(img, box.firstChild);
+      }
+      img.src = logo;
+      img.style.display = "block";
+      if (svg) svg.style.display = "none";
+    } else {
+      if (img) img.remove();
+      if (svg) svg.style.display = "";
+    }
+  });
+}
+function uiApplyTexts(texts){
+  Object.keys(UI_TEXT_DEFAULTS).forEach(function(sel){
+    const el = $(sel);
+    if (!el) return;
+    const v = texts && texts[sel];
+    el.textContent = (v && String(v).trim()) ? String(v) : UI_TEXT_DEFAULTS[sel];
+  });
+}
+function uiLogoFromFile(file){
+  if (!file || !/^image\//.test(file.type || "")) return;
+  if (file.size > 4 * 1024 * 1024) { try { toast("Картинка больше 4 МБ"); } catch(e){} return; }
+  const rd = new FileReader();
+  rd.onload = function(){
+    const img = new Image();
+    img.onload = function(){
+      const S = 192;
+      const c = document.createElement("canvas");
+      c.width = S; c.height = S;
+      const g = c.getContext("2d");
+      const k = Math.min(S / img.width, S / img.height);
+      const w = Math.max(1, Math.round(img.width * k));
+      const h = Math.max(1, Math.round(img.height * k));
+      g.drawImage(img, Math.round((S - w) / 2), Math.round((S - h) / 2), w, h);
+      let data = "";
+      try { data = c.toDataURL("image/png"); } catch(e){}
+      if (!data || data.length >= 380000) {
+        try { data = c.toDataURL("image/jpeg", 0.9); } catch(e){}
+      }
+      if (data && data.length < 390000) {
+        uiValues.brandLogo = data;
+        uiApplyBrand(data);
+        try { toast("Логотип обновлён"); } catch(e){}
+      } else {
+        try { toast("Не удалось подготовить картинку"); } catch(e){}
+      }
+    };
+    img.onerror = function(){ try { toast("Не удалось прочитать картинку"); } catch(e){} };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(file);
 }
 function uiControlRows(){
   return [
@@ -7291,9 +7451,16 @@ function uiSetElStyle(sel, key, val, nosync){
     }
   }
   if (key === "height" && val) st["max-height"] = "none";
-  if (!nosync && (key === "width" || key === "font-size")) {
-    const peer = uiBubblePeer(sel);
-    if (peer) uiSetElStyle(peer, key, val, true);
+  if (!nosync) {
+    if (key === "width") {
+      const peer = uiBubblePeer(sel);
+      if (peer) uiSetElStyle(peer, key, val, true);
+    }
+    if (/^(font-family|font-size|font-weight|font-style)$/.test(key) && UI_CHAT_TEXT.indexOf(sel) >= 0) {
+      UI_CHAT_TEXT.forEach(function(s){
+        if (s !== sel) uiSetElStyle(s, key, val, true);
+      });
+    }
   }
 }
 function uiSyncElements(){
@@ -7520,8 +7687,22 @@ function uiSelectElement(info){
       if ((cur["font-family"] || cs.fontFamily).indexOf(head) >= 0) fontKey = k;
     });
   } catch(e){}
+  const noteHtml = UI_CHAT_TEXT.indexOf(info.sel) >= 0
+    ? "Применяется ко всему чату"
+    : (UI_BUBBLE_SELS.indexOf(info.sel) >= 0 ? "Применяется к входящим и исходящим" : "");
+  const logoHtml = (info.sel === "#authLogo" || info.sel === "#homeBrand")
+    ? ('<div class="uib-row"><label>Картинка логотипа</label><input type="file" id="uiLogoFile" accept="image/*"></div>' +
+       '<div class="uib-row"><label>Ссылка</label><input type="text" id="uiLogoUrl" placeholder="https://…" value="' +
+       esc((uiValues.brandLogo && uiValues.brandLogo.indexOf("http") === 0) ? uiValues.brandLogo : "") + '"></div>' +
+       '<div class="uib-row"><button class="btn" id="uiLogoReset" type="button">Вернуть заводской пузырёк</button></div>')
+    : "";
+  const textHtml = UI_TEXT_DEFAULTS[info.sel]
+    ? ('<div class="uib-row"><label>Текст</label><input type="text" data-uitext="' + info.sel + '" value="' +
+       esc(uiValues.texts[info.sel] || UI_TEXT_DEFAULTS[info.sel]) + '"></div>')
+    : "";
   const html =
-    (UI_BUBBLE_SELS.indexOf(info.sel) >= 0 ? '<div class="uib-hint" style="margin:0 0 6px">Применяется к входящим и исходящим</div>' : '') +
+    (noteHtml ? '<div class="uib-hint" style="margin:0 0 6px">' + noteHtml + '</div>' : '') +
+    textHtml + logoHtml +
     uiInspectorRow("Шрифт", "font-family", "select", fontKey, [
       ["system", "Системный"], ["segoe", "Segoe UI"], ["arial", "Arial"],
       ["georgia", "Georgia"], ["mono", "Моно"], ["verdana", "Verdana"]
@@ -7555,6 +7736,25 @@ function uiInspectorRead(e){
   if (!UI_EDIT.sel) return;
   const el = e && e.target;
   if (!el || !el.getAttribute) return;
+  if (el.id === "uiLogoFile") {
+    const f = el.files && el.files[0];
+    if (f) uiLogoFromFile(f);
+    return;
+  }
+  if (el.id === "uiLogoUrl") {
+    const v = String(el.value || "").trim();
+    if (!v) uiValues.brandLogo = "";
+    else if (!/^https?:\/\//i.test(v)) { try { toast("Нужна ссылка http(s)"); } catch(err){} return; }
+    else uiValues.brandLogo = v;
+    uiApplyBrand(uiValues.brandLogo);
+    return;
+  }
+  const tk = el.getAttribute("data-uitext");
+  if (tk) {
+    uiValues.texts[tk] = String(el.value || "").slice(0, 80);
+    uiApplyTexts(uiValues.texts);
+    return;
+  }
   const key = el.getAttribute("data-insp");
   if (!key) return;
   let v = el.type === "checkbox" ? (el.checked ? "italic" : "normal") : el.value;
@@ -7765,6 +7965,13 @@ $("#pcSplitter").addEventListener("pointerdown", function(e){
 });
 $("#uiInspectorBody").addEventListener("input", uiInspectorRead);
 $("#uiInspectorBody").addEventListener("change", uiInspectorRead);
+$("#uiInspectorBody").addEventListener("click", function(e){
+  if (e.target.closest && e.target.closest("#uiLogoReset")) {
+    uiValues.brandLogo = "";
+    uiApplyBrand("");
+    try { toast("Заводской логотип"); } catch(err){}
+  }
+});
 $("#uiInspReset").addEventListener("click", function(){
   if (!UI_EDIT.sel) return;
   if (uiValues.elements) delete uiValues.elements[UI_EDIT.sel];
@@ -7929,7 +8136,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.40 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.41 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
