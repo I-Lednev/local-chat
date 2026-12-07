@@ -1259,6 +1259,7 @@ public class MainActivity extends Activity implements ServerHost {
         new Thread(new Runnable() {
             public void run() {
                 boolean ok = false;
+                File tmp = null;
                 try {
                     String base = baseUrl == null ? "" : baseUrl.trim();
                     boolean cloud = base.length() > 0;
@@ -1266,26 +1267,37 @@ public class MainActivity extends Activity implements ServerHost {
                     String mime = getContentResolver().getType(uri);
                     if (mime == null) mime = "application/octet-stream";
                     String name = displayName(uri, "image.jpg");
-                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                    InputStream in = getContentResolver().openInputStream(uri);
-                    if (in == null) throw new IOException("не прочитать файл");
-                    byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                    in.close();
-                    byte[] data = bos.toByteArray();
+                    long size = fileSize(uri);
+                    // Если размер неизвестен — копируем потоком во временный файл.
+                    if (size <= 0) {
+                        tmp = copyUriToTemp(uri);
+                        size = tmp.length();
+                    }
 
-                    // Фото >200 КБ сжимаем перед отправкой (JS-сжатие этот путь не покрывает).
+                    // Фото >200 КБ сжимаем перед отправкой. Видео и фото >40 МБ
+                    // не читаем в память — отправляем потоком.
                     boolean photo = mime != null && mime.startsWith("image/")
                             && !mime.contains("gif") && !mime.contains("svg");
-                    if (photo && data.length > 200 * 1024) {
-                        byte[] small = compressPhotoForUpload(uri, data);
-                        if (small != null && small != data) {
-                            data = small;
-                            mime = "image/jpeg";
-                            if (!name.toLowerCase().endsWith(".jpg")) {
-                                int dot = name.lastIndexOf('.');
-                                name = (dot > 0 ? name.substring(0, dot) : name) + ".jpg";
+                    byte[] data = null;
+                    if (photo && size > 0 && size <= 40L * 1024 * 1024) {
+                        InputStream in = tmp != null
+                                ? new FileInputStream(tmp)
+                                : getContentResolver().openInputStream(uri);
+                        if (in == null) throw new IOException("не прочитать файл");
+                        try {
+                            data = readAllBytes(in);
+                        } finally {
+                            try { in.close(); } catch (Exception ignored) {}
+                        }
+                        if (data.length > 200 * 1024) {
+                            byte[] small = compressPhotoForUpload(uri, data);
+                            if (small != null && small != data) {
+                                data = small;
+                                mime = "image/jpeg";
+                                if (!name.toLowerCase().endsWith(".jpg")) {
+                                    int dot = name.lastIndexOf('.');
+                                    name = (dot > 0 ? name.substring(0, dot) : name) + ".jpg";
+                                }
                             }
                         }
                     }
@@ -1307,10 +1319,12 @@ public class MainActivity extends Activity implements ServerHost {
                     }
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(15000);
-                    c.setReadTimeout(60000);
+                    c.setReadTimeout(120000);
                     c.setRequestMethod("PUT");
                     c.setDoOutput(true);
-                    c.setFixedLengthStreamingMode(data.length);
+                    if (data != null) c.setFixedLengthStreamingMode(data.length);
+                    else if (size > 0) c.setFixedLengthStreamingMode(size);
+                    else c.setFixedLengthStreamingMode(0);
                     c.setRequestProperty("Content-Type", mime);
                     c.setRequestProperty("X-Device-Id", devId == null ? "" : devId);
                     c.setRequestProperty("X-Device-Name",
@@ -1325,18 +1339,59 @@ public class MainActivity extends Activity implements ServerHost {
                         if (pin.length() > 0) c.setRequestProperty("X-Pin", pin);
                     }
                     OutputStream os = c.getOutputStream();
-                    os.write(data);
+                    if (data != null) {
+                        os.write(data);
+                    } else if (size > 0) {
+                        InputStream in = tmp != null
+                                ? new FileInputStream(tmp)
+                                : getContentResolver().openInputStream(uri);
+                        if (in == null) throw new IOException("не прочитать файл");
+                        try {
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                        } finally {
+                            try { in.close(); } catch (Exception ignored) {}
+                        }
+                    }
                     os.close();
                     int code = c.getResponseCode();
                     ok = code >= 200 && code < 300;
                     c.disconnect();
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     Log.w(TAG, "upload: " + e);
+                } finally {
+                    if (tmp != null) { try { tmp.delete(); } catch (Exception ignored) {} }
                 }
                 if (ok && deleteSource) deleteCameraSource(uri);
                 callJs("window.onNativeUploaded(" + ok + ")");
             }
         }).start();
+    }
+
+    /** Копирует content:// в кэш потоком, чтобы узнать размер без чтения в память. */
+    File copyUriToTemp(Uri uri) throws IOException {
+        File f = File.createTempFile("lc-upload", ".tmp", getCacheDir());
+        InputStream in = getContentResolver().openInputStream(uri);
+        if (in == null) { try { f.delete(); } catch (Exception ignored) {} throw new IOException("не прочитать файл"); }
+        FileOutputStream out = new FileOutputStream(f);
+        try {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        } finally {
+            try { in.close(); } catch (Exception ignored) {}
+            try { out.close(); } catch (Exception ignored) {}
+        }
+        return f;
+    }
+
+    static byte[] readAllBytes(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(65536);
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        return bos.toByteArray();
     }
 
     /** Камера пишет во временный getCacheDir()/camera.jpg — после копии его удаляем. */
