@@ -135,8 +135,11 @@
   .vwave{display:flex;align-items:center;gap:2px;height:34px;cursor:pointer;min-width:100px}
   .vwave i{flex:1 1 2px;min-width:1px;border-radius:2px;background:currentColor;opacity:.45;transition:opacity .12s}
   .vdur{font-size:11px;opacity:.8;line-height:1.2}
-  .vtt{width:36px;height:36px;border-radius:11px;border:1px solid rgba(255,255,255,.18);
+  .vtt{width:34px;height:34px;border-radius:11px;border:1px solid rgba(255,255,255,.18);
     background:rgba(255,255,255,.10);color:inherit;font-weight:700;font-size:15px;cursor:pointer;flex:0 0 auto}
+  .vbtns{display:flex;flex-direction:column;align-items:center;gap:3px;flex:0 0 auto}
+  .vspeed{height:24px;min-width:38px;border-radius:8px;border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.10);color:inherit;font-size:11px;font-weight:600;cursor:pointer;padding:0 5px}
   .msg:not(.own) .vtt{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.06)}
   .vtt.wait{opacity:.35;cursor:default}
   .vtt.on{background:rgba(255,255,255,.25)}
@@ -2636,7 +2639,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.83 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.84 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -5540,6 +5543,20 @@ function renderMessage(m){
       mid.appendChild(wave); mid.appendChild(dur);
       const tbtn = document.createElement("button");
       tbtn.type = "button"; tbtn.className = "vtt"; tbtn.textContent = "T"; tbtn.title = "Расшифровка";
+      const spd = document.createElement("button");
+      spd.type = "button"; spd.className = "vspeed"; spd.textContent = "1×"; spd.title = "Скорость";
+      const rates = [1, 1.5, 2];
+      let rate = 1;
+      spd.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        const idx = rates.indexOf(rate);
+        rate = rates[(idx + 1) % rates.length];
+        spd.textContent = rate === 1 ? "1×" : (rate === 1.5 ? "1.5×" : "2×");
+        try { audio.playbackRate = rate; } catch(e){}
+      });
+      const vbtns = document.createElement("div");
+      vbtns.className = "vbtns";
+      vbtns.appendChild(tbtn); vbtns.appendChild(spd);
       const vtrans = document.createElement("div"); vtrans.className = "vtrans"; vtrans.hidden = true;
       const known = STT_TEXT.get(String(m.id));
       if (known) vtrans.textContent = known; else tbtn.classList.add("wait");
@@ -5549,7 +5566,7 @@ function renderMessage(m){
         vtrans.hidden = !vtrans.hidden;
         tbtn.classList.toggle("on", !vtrans.hidden);
       });
-      vb.appendChild(play); vb.appendChild(mid); vb.appendChild(tbtn);
+      vb.appendChild(play); vb.appendChild(mid); vb.appendChild(vbtns);
       vb.appendChild(vtrans); vb.appendChild(audio);
       b.appendChild(vb);
       const fmt = function(sec){
@@ -5583,6 +5600,7 @@ function renderMessage(m){
         else audio.pause();
       });
       audio.addEventListener("play", function(){
+        try { audio.playbackRate = rate; } catch(e){}
         play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
         play.classList.add("playing");
       });
@@ -8665,7 +8683,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.83 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.84 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),

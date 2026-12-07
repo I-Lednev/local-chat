@@ -2625,6 +2625,20 @@ function renderMessage(m){
       mid.appendChild(wave); mid.appendChild(dur);
       const tbtn = document.createElement("button");
       tbtn.type = "button"; tbtn.className = "vtt"; tbtn.textContent = "T"; tbtn.title = "Расшифровка";
+      const spd = document.createElement("button");
+      spd.type = "button"; spd.className = "vspeed"; spd.textContent = "1×"; spd.title = "Скорость";
+      const rates = [1, 1.5, 2];
+      let rate = 1;
+      spd.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        const idx = rates.indexOf(rate);
+        rate = rates[(idx + 1) % rates.length];
+        spd.textContent = rate === 1 ? "1×" : (rate === 1.5 ? "1.5×" : "2×");
+        try { audio.playbackRate = rate; } catch(e){}
+      });
+      const vbtns = document.createElement("div");
+      vbtns.className = "vbtns";
+      vbtns.appendChild(tbtn); vbtns.appendChild(spd);
       const vtrans = document.createElement("div"); vtrans.className = "vtrans"; vtrans.hidden = true;
       const known = STT_TEXT.get(String(m.id));
       if (known) vtrans.textContent = known; else tbtn.classList.add("wait");
@@ -2634,7 +2648,7 @@ function renderMessage(m){
         vtrans.hidden = !vtrans.hidden;
         tbtn.classList.toggle("on", !vtrans.hidden);
       });
-      vb.appendChild(play); vb.appendChild(mid); vb.appendChild(tbtn);
+      vb.appendChild(play); vb.appendChild(mid); vb.appendChild(vbtns);
       vb.appendChild(vtrans); vb.appendChild(audio);
       b.appendChild(vb);
       const fmt = function(sec){
@@ -2668,6 +2682,7 @@ function renderMessage(m){
         else audio.pause();
       });
       audio.addEventListener("play", function(){
+        try { audio.playbackRate = rate; } catch(e){}
         play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
         play.classList.add("playing");
       });
