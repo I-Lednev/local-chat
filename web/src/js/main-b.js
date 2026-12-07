@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.86 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.87 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2284,7 +2284,7 @@ function openAttach(){
   $("#attachSheet").hidden = false;
 }
 /* ---------- своя сетка медиа (Android) ---------- */
-const MEDIA = { items: [], selected: new Set(), permission: true, images: true, videos: true, imagesFull: true, videosFull: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60, previewUri: "" };
+const MEDIA = { items: [], selected: new Set(), permission: true, images: true, videos: true, imagesFull: true, videosFull: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60, previewUri: "", voiceUri: "", voiceDur: 0 };
 /* черновик подписи на чат: не теряем текст, если закрыли/отменили/ошибка */
 function mediaDraftKey(){ return "lc.caption." + (C.id || "main"); }
 function mediaDraftGet(){ try { return LS.get(mediaDraftKey(), ""); } catch(e){ return ""; } }
@@ -2301,6 +2301,8 @@ function mediaBaseAuth(){
     : { base: "", auth: "" };
 }
 function closeMediaSheet(restoreText){
+  if (typeof MSREC !== "undefined" && MSREC.on) msStopRec(false);
+  if (!MEDIA.sent && MEDIA.voiceUri) msClearVoice();
   const el = $("#mediaSheet");
   if (el) { el.hidden = true; el.classList.remove("preview", "expanded"); }
   MEDIA.msNoExpandUntil = 0;
@@ -2332,6 +2334,65 @@ function mediaFiltered(){
     if (f === "image") return !isV;
     return true;
   });
+}
+/* 5.87: запись голосового прямо в окне выбора фото */
+const MSREC = { on: false, timer: 0, started: 0 };
+function msRecUi(on){
+  const rec = $("#msRecInline"), cap = $("#msCaption"), files = $("#msFiles"),
+        send = $("#msSend"), mic = $("#msMic");
+  if (rec) rec.hidden = !on;
+  if (cap) cap.hidden = !!on;
+  if (files) files.hidden = !!on;
+  if (send) send.hidden = !!on;
+  if (mic) mic.classList.toggle("rec", on);
+  if (on) { const chip = $("#msVoiceChip"); if (chip) chip.hidden = true; }
+}
+function msUpdateSend(){
+  const send = $("#msSend");
+  if (send) send.disabled = MEDIA.selected.size === 0 && !MEDIA.voiceUri;
+}
+function msStartRec(){
+  if (!NATIVE || typeof Native.startVoiceRecording !== "function") { toast("Запись недоступна"); return; }
+  if (MSREC.on) return;
+  let ok = false;
+  try { ok = !!Native.startVoiceRecording(); } catch(e){}
+  if (!ok) return;
+  MSREC.on = true; MSREC.started = Date.now();
+  msRecUi(true);
+  const t0 = Date.now();
+  const el = $("#msRecTime"); if (el) el.textContent = "0:00";
+  MSREC.timer = setInterval(function(){
+    const sec = Math.floor((Date.now() - t0) / 1000);
+    const t = $("#msRecTime"); if (t) t.textContent = fmtDur(sec * 1000);
+    if (sec >= 300) msStopRec(true);
+  }, 250);
+}
+function msStopRec(send){
+  if (!MSREC.on) return;
+  MSREC.on = false;
+  if (MSREC.timer) { clearInterval(MSREC.timer); MSREC.timer = 0; }
+  msRecUi(false);
+  if (!send) { try { Native.cancelVoiceRecording(); } catch(e){} return; }
+  let uri = "";
+  try { uri = Native.stopVoiceRecordingFile(); } catch(e){}
+  if (!uri) { toast("Не удалось записать"); return; }
+  if (MEDIA.voiceUri && typeof Native.deleteVoiceFile === "function") {
+    try { Native.deleteVoiceFile(MEDIA.voiceUri); } catch(e){}
+  }
+  MEDIA.voiceUri = uri;
+  MEDIA.voiceDur = Math.round((Date.now() - MSREC.started) / 1000);
+  const chip = $("#msVoiceChip"); if (chip) chip.hidden = false;
+  const d = $("#msVoiceDur"); if (d) d.textContent = fmtDur(MEDIA.voiceDur * 1000);
+  msUpdateSend();
+  toast("Голосовое добавлено");
+}
+function msClearVoice(){
+  if (MEDIA.voiceUri && typeof Native.deleteVoiceFile === "function") {
+    try { Native.deleteVoiceFile(MEDIA.voiceUri); } catch(e){}
+  }
+  MEDIA.voiceUri = ""; MEDIA.voiceDur = 0;
+  const chip = $("#msVoiceChip"); if (chip) chip.hidden = true;
+  msUpdateSend();
 }
 /* 5.74: длительность видео — 1:23 или 1:02:03 */
 function fmtDur(ms){
@@ -2371,7 +2432,7 @@ function renderMediaSheet(){
   }
   if (empty) empty.hidden = true;
   if (title) title.textContent = MEDIA.selected.size ? ("Выбрано: " + MEDIA.selected.size) : "Выберите фото и видео";
-  if (send) send.disabled = MEDIA.selected.size === 0;
+  if (send) send.disabled = MEDIA.selected.size === 0 && !MEDIA.voiceUri;
   const previewItem = MEDIA.previewUri
     ? (MEDIA.items || []).find(function(x){ return x && x.uri === MEDIA.previewUri; })
     : null;
@@ -2566,6 +2627,13 @@ function openMediaSheet(){
   MEDIA.selected.clear();
   MEDIA.previewUri = "";
   MEDIA.sent = false;
+  MEDIA.voiceUri = "";
+  MEDIA.voiceDur = 0;
+  MSREC.on = false;
+  if (MSREC.timer) { clearInterval(MSREC.timer); MSREC.timer = 0; }
+  msRecUi(false);
+  const chip0 = $("#msVoiceChip"); if (chip0) chip0.hidden = true;
+  msUpdateSend();
   const inp = $("#input");
   MEDIA.originalText = inp ? String(inp.value || "") : "";
   const cap = $("#msCaption");
@@ -2619,10 +2687,11 @@ function captureFromMediaSheet(){
   } catch(e){ toast("Камера недоступна"); }
 }
 function sendMediaSelection(){
-  if (!MEDIA.selected.size) return;
+  if (!MEDIA.selected.size && !MEDIA.voiceUri) return;
   const capEl = $("#msCaption");
   const caption = capEl ? capEl.value.trim() : "";
   const uris = Array.from(MEDIA.selected);
+  if (MEDIA.voiceUri) uris.push(MEDIA.voiceUri);
   const { base, auth } = mediaBaseAuth();
   if (typeof Native.uploadMediaTo !== "function") { toast("Обновите приложение CleanLink", 3500); return; }
   nativeCaption = caption;
@@ -2652,6 +2721,8 @@ function sendMediaSelection(){
     toast("Не удалось отправить");
     return;
   }
+  MEDIA.voiceUri = ""; MEDIA.voiceDur = 0;
+  const vchip = $("#msVoiceChip"); if (vchip) vchip.hidden = true;
   closeMediaSheet();
   toast("Отправляю…", 1600);
 }
@@ -2674,6 +2745,12 @@ const msFilesBtn = $("#msFiles");
 if (msFilesBtn) msFilesBtn.addEventListener("click", pickMediaFiles);
 const msSendBtn = $("#msSend");
 if (msSendBtn) msSendBtn.addEventListener("click", sendMediaSelection);
+const msMicBtn = $("#msMic");
+if (msMicBtn) msMicBtn.addEventListener("click", function(){ if (MSREC.on) msStopRec(true); else msStartRec(); });
+const msRecCancelBtn = $("#msRecCancel");
+if (msRecCancelBtn) msRecCancelBtn.addEventListener("click", function(){ msStopRec(false); });
+const msVoiceDelBtn = $("#msVoiceDel");
+if (msVoiceDelBtn) msVoiceDelBtn.addEventListener("click", msClearVoice);
 const msCaptionEl = $("#msCaption");
 if (msCaptionEl) msCaptionEl.addEventListener("input", function(){
   this.style.height = "44px";

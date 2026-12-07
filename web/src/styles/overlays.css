@@ -21,8 +21,9 @@
   #mediaSheet{
     position:fixed;left:50%;bottom:0;transform:translateX(-50%);
     width:min(760px,100vw);height:42dvh;max-height:45dvh;min-height:320px;
-    z-index:135;background:#0b0f14;border:1px solid var(--line);border-bottom:none;
-    border-radius:18px 18px 0 0;box-shadow:0 -18px 50px rgba(0,0,0,.55);
+    z-index:135;background:rgba(11,15,20,.84);border:1px solid rgba(255,255,255,.08);border-bottom:none;
+    border-radius:24px 24px 0 0;box-shadow:0 -18px 60px rgba(0,0,0,.6);
+    -webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);
     display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);
     animation:msup .18s ease-out
   }
@@ -78,8 +79,12 @@
   .ms-empty .btn{max-width:260px}
   .ms-bottom{
     flex:0 0 auto;display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
-    border-top:1px solid var(--line);background:#101821
+    border-top:1px solid rgba(255,255,255,.08);background:rgba(16,24,33,.55);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)
   }
+  #msVoiceChip{display:flex;align-items:center;gap:4px;height:44px;padding:0 8px;border-radius:12px;
+    background:rgba(76,154,255,.15);border:1px solid #2f5175;color:#bfe0ff;font-size:12px;flex:0 0 auto}
+  #msVoiceChip button{border:0;background:transparent;color:#ffb3b3;font-size:18px;line-height:1;cursor:pointer;padding:0 2px}
   .ms-files{height:44px;border:1px solid #22303f;background:#151d27;color:#a9b7c6;border-radius:12px;padding:0 10px;display:flex;align-items:center;gap:5px;font:inherit;font-size:12px;cursor:pointer;flex:0 0 auto}
   .ms-files svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   #msCaption{flex:1;min-height:44px;max-height:110px;resize:none;border:1px solid #22303f;background:#151d27;color:var(--txt);border-radius:14px;padding:11px 12px;font:inherit;font-size:14px;outline:none}

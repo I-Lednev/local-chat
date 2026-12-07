@@ -419,14 +419,14 @@
   .cbtn.mic:hover{color:#fff;background:rgba(26,36,49,.85)}
   .cbtn.mic.rec{background:#e5484d;color:#fff;border-color:#e5484d;animation:micpulse 1.2s infinite}
   @keyframes micpulse{0%,100%{box-shadow:0 0 0 4px rgba(229,72,77,.22)}50%{box-shadow:0 0 0 9px rgba(229,72,77,.08)}}
-  #recInline,#imgRecInline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
+  #recInline,#imgRecInline,#msRecInline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
     border-radius:16px;background:rgba(229,72,77,.10);border:1px solid rgba(229,72,77,.35);
     color:#e7edf4;font-size:13px}
-  #recInline[hidden],#imgRecInline[hidden]{display:none !important}
+  #recInline[hidden],#imgRecInline[hidden],#msRecInline[hidden]{display:none !important}
   .recdot{width:10px;height:10px;border-radius:50%;background:#ff5c5c;animation:recdot 1s infinite}
   @keyframes recdot{0%,100%{opacity:1}50%{opacity:.25}}
   .rechint{flex:1;min-width:0;color:#8b98a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #recCancel,#imgRecCancel{border:1px solid #2b3b4f;background:#1a2431;color:#ffb3b3;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+  #recCancel,#imgRecCancel,#msRecCancel{border:1px solid #2b3b4f;background:#1a2431;color:#ffb3b3;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
   .cbtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
   /* ---------- нижнее плавающее меню (Telegram-style) ---------- */
@@ -558,8 +558,9 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   #mediaSheet{
     position:fixed;left:50%;bottom:0;transform:translateX(-50%);
     width:min(760px,100vw);height:42dvh;max-height:45dvh;min-height:320px;
-    z-index:135;background:#0b0f14;border:1px solid var(--line);border-bottom:none;
-    border-radius:18px 18px 0 0;box-shadow:0 -18px 50px rgba(0,0,0,.55);
+    z-index:135;background:rgba(11,15,20,.84);border:1px solid rgba(255,255,255,.08);border-bottom:none;
+    border-radius:24px 24px 0 0;box-shadow:0 -18px 60px rgba(0,0,0,.6);
+    -webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);
     display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);
     animation:msup .18s ease-out
   }
@@ -615,8 +616,12 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   .ms-empty .btn{max-width:260px}
   .ms-bottom{
     flex:0 0 auto;display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
-    border-top:1px solid var(--line);background:#101821
+    border-top:1px solid rgba(255,255,255,.08);background:rgba(16,24,33,.55);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)
   }
+  #msVoiceChip{display:flex;align-items:center;gap:4px;height:44px;padding:0 8px;border-radius:12px;
+    background:rgba(76,154,255,.15);border:1px solid #2f5175;color:#bfe0ff;font-size:12px;flex:0 0 auto}
+  #msVoiceChip button{border:0;background:transparent;color:#ffb3b3;font-size:18px;line-height:1;cursor:pointer;padding:0 2px}
   .ms-files{height:44px;border:1px solid #22303f;background:#151d27;color:#a9b7c6;border-radius:12px;padding:0 10px;display:flex;align-items:center;gap:5px;font:inherit;font-size:12px;cursor:pointer;flex:0 0 auto}
   .ms-files svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   #msCaption{flex:1;min-height:44px;max-height:110px;resize:none;border:1px solid #22303f;background:#151d27;color:var(--txt);border-radius:14px;padding:11px 12px;font:inherit;font-size:14px;outline:none}
@@ -2669,7 +2674,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.86 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.87 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2786,7 +2791,17 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <svg viewBox="0 0 24 24"><path d="M21 12.5V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.5"/><path d="M8 12h8M8 16h5"/><path d="M18 16.5v5M15.5 19h5"/></svg>
       Файлы
     </button>
+    <div id="msRecInline" hidden>
+      <span class="recdot"></span>
+      <span id="msRecTime">0:00</span>
+      <span class="rechint">Запись голосового…</span>
+      <button id="msRecCancel" type="button">Отмена</button>
+    </div>
+    <span id="msVoiceChip" hidden>🎤 <b id="msVoiceDur">0:00</b><button id="msVoiceDel" type="button" aria-label="Убрать">×</button></span>
     <textarea id="msCaption" rows="1" placeholder="Добавить подпись…"></textarea>
+    <button class="cbtn mic ms-mic" id="msMic" type="button" aria-label="Голосовое" title="Записать голосовое">
+      <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8 21h8"/></svg>
+    </button>
     <button class="ms-send" id="msSend" type="button" disabled aria-label="Отправить">
       <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
     </button>
@@ -8779,7 +8794,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.86 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.87 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10992,7 +11007,7 @@ function openAttach(){
   $("#attachSheet").hidden = false;
 }
 /* ---------- своя сетка медиа (Android) ---------- */
-const MEDIA = { items: [], selected: new Set(), permission: true, images: true, videos: true, imagesFull: true, videosFull: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60, previewUri: "" };
+const MEDIA = { items: [], selected: new Set(), permission: true, images: true, videos: true, imagesFull: true, videosFull: true, loading: false, originalText: "", sent: false, metaMode: false, thumbsDone: false, loadedAt: 0, filter: "all", shown: 60, previewUri: "", voiceUri: "", voiceDur: 0 };
 /* черновик подписи на чат: не теряем текст, если закрыли/отменили/ошибка */
 function mediaDraftKey(){ return "lc.caption." + (C.id || "main"); }
 function mediaDraftGet(){ try { return LS.get(mediaDraftKey(), ""); } catch(e){ return ""; } }
@@ -11009,6 +11024,8 @@ function mediaBaseAuth(){
     : { base: "", auth: "" };
 }
 function closeMediaSheet(restoreText){
+  if (typeof MSREC !== "undefined" && MSREC.on) msStopRec(false);
+  if (!MEDIA.sent && MEDIA.voiceUri) msClearVoice();
   const el = $("#mediaSheet");
   if (el) { el.hidden = true; el.classList.remove("preview", "expanded"); }
   MEDIA.msNoExpandUntil = 0;
@@ -11040,6 +11057,65 @@ function mediaFiltered(){
     if (f === "image") return !isV;
     return true;
   });
+}
+/* 5.87: запись голосового прямо в окне выбора фото */
+const MSREC = { on: false, timer: 0, started: 0 };
+function msRecUi(on){
+  const rec = $("#msRecInline"), cap = $("#msCaption"), files = $("#msFiles"),
+        send = $("#msSend"), mic = $("#msMic");
+  if (rec) rec.hidden = !on;
+  if (cap) cap.hidden = !!on;
+  if (files) files.hidden = !!on;
+  if (send) send.hidden = !!on;
+  if (mic) mic.classList.toggle("rec", on);
+  if (on) { const chip = $("#msVoiceChip"); if (chip) chip.hidden = true; }
+}
+function msUpdateSend(){
+  const send = $("#msSend");
+  if (send) send.disabled = MEDIA.selected.size === 0 && !MEDIA.voiceUri;
+}
+function msStartRec(){
+  if (!NATIVE || typeof Native.startVoiceRecording !== "function") { toast("Запись недоступна"); return; }
+  if (MSREC.on) return;
+  let ok = false;
+  try { ok = !!Native.startVoiceRecording(); } catch(e){}
+  if (!ok) return;
+  MSREC.on = true; MSREC.started = Date.now();
+  msRecUi(true);
+  const t0 = Date.now();
+  const el = $("#msRecTime"); if (el) el.textContent = "0:00";
+  MSREC.timer = setInterval(function(){
+    const sec = Math.floor((Date.now() - t0) / 1000);
+    const t = $("#msRecTime"); if (t) t.textContent = fmtDur(sec * 1000);
+    if (sec >= 300) msStopRec(true);
+  }, 250);
+}
+function msStopRec(send){
+  if (!MSREC.on) return;
+  MSREC.on = false;
+  if (MSREC.timer) { clearInterval(MSREC.timer); MSREC.timer = 0; }
+  msRecUi(false);
+  if (!send) { try { Native.cancelVoiceRecording(); } catch(e){} return; }
+  let uri = "";
+  try { uri = Native.stopVoiceRecordingFile(); } catch(e){}
+  if (!uri) { toast("Не удалось записать"); return; }
+  if (MEDIA.voiceUri && typeof Native.deleteVoiceFile === "function") {
+    try { Native.deleteVoiceFile(MEDIA.voiceUri); } catch(e){}
+  }
+  MEDIA.voiceUri = uri;
+  MEDIA.voiceDur = Math.round((Date.now() - MSREC.started) / 1000);
+  const chip = $("#msVoiceChip"); if (chip) chip.hidden = false;
+  const d = $("#msVoiceDur"); if (d) d.textContent = fmtDur(MEDIA.voiceDur * 1000);
+  msUpdateSend();
+  toast("Голосовое добавлено");
+}
+function msClearVoice(){
+  if (MEDIA.voiceUri && typeof Native.deleteVoiceFile === "function") {
+    try { Native.deleteVoiceFile(MEDIA.voiceUri); } catch(e){}
+  }
+  MEDIA.voiceUri = ""; MEDIA.voiceDur = 0;
+  const chip = $("#msVoiceChip"); if (chip) chip.hidden = true;
+  msUpdateSend();
 }
 /* 5.74: длительность видео — 1:23 или 1:02:03 */
 function fmtDur(ms){
@@ -11079,7 +11155,7 @@ function renderMediaSheet(){
   }
   if (empty) empty.hidden = true;
   if (title) title.textContent = MEDIA.selected.size ? ("Выбрано: " + MEDIA.selected.size) : "Выберите фото и видео";
-  if (send) send.disabled = MEDIA.selected.size === 0;
+  if (send) send.disabled = MEDIA.selected.size === 0 && !MEDIA.voiceUri;
   const previewItem = MEDIA.previewUri
     ? (MEDIA.items || []).find(function(x){ return x && x.uri === MEDIA.previewUri; })
     : null;
@@ -11274,6 +11350,13 @@ function openMediaSheet(){
   MEDIA.selected.clear();
   MEDIA.previewUri = "";
   MEDIA.sent = false;
+  MEDIA.voiceUri = "";
+  MEDIA.voiceDur = 0;
+  MSREC.on = false;
+  if (MSREC.timer) { clearInterval(MSREC.timer); MSREC.timer = 0; }
+  msRecUi(false);
+  const chip0 = $("#msVoiceChip"); if (chip0) chip0.hidden = true;
+  msUpdateSend();
   const inp = $("#input");
   MEDIA.originalText = inp ? String(inp.value || "") : "";
   const cap = $("#msCaption");
@@ -11327,10 +11410,11 @@ function captureFromMediaSheet(){
   } catch(e){ toast("Камера недоступна"); }
 }
 function sendMediaSelection(){
-  if (!MEDIA.selected.size) return;
+  if (!MEDIA.selected.size && !MEDIA.voiceUri) return;
   const capEl = $("#msCaption");
   const caption = capEl ? capEl.value.trim() : "";
   const uris = Array.from(MEDIA.selected);
+  if (MEDIA.voiceUri) uris.push(MEDIA.voiceUri);
   const { base, auth } = mediaBaseAuth();
   if (typeof Native.uploadMediaTo !== "function") { toast("Обновите приложение CleanLink", 3500); return; }
   nativeCaption = caption;
@@ -11360,6 +11444,8 @@ function sendMediaSelection(){
     toast("Не удалось отправить");
     return;
   }
+  MEDIA.voiceUri = ""; MEDIA.voiceDur = 0;
+  const vchip = $("#msVoiceChip"); if (vchip) vchip.hidden = true;
   closeMediaSheet();
   toast("Отправляю…", 1600);
 }
@@ -11382,6 +11468,12 @@ const msFilesBtn = $("#msFiles");
 if (msFilesBtn) msFilesBtn.addEventListener("click", pickMediaFiles);
 const msSendBtn = $("#msSend");
 if (msSendBtn) msSendBtn.addEventListener("click", sendMediaSelection);
+const msMicBtn = $("#msMic");
+if (msMicBtn) msMicBtn.addEventListener("click", function(){ if (MSREC.on) msStopRec(true); else msStartRec(); });
+const msRecCancelBtn = $("#msRecCancel");
+if (msRecCancelBtn) msRecCancelBtn.addEventListener("click", function(){ msStopRec(false); });
+const msVoiceDelBtn = $("#msVoiceDel");
+if (msVoiceDelBtn) msVoiceDelBtn.addEventListener("click", msClearVoice);
 const msCaptionEl = $("#msCaption");
 if (msCaptionEl) msCaptionEl.addEventListener("input", function(){
   this.style.height = "44px";

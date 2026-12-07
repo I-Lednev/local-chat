@@ -1498,6 +1498,23 @@ public class MainActivity extends Activity implements ServerHost {
         callJs("window.onVoiceStopped(true)");
     }
 
+    String stopVoiceRecordingFile() {
+        final android.media.MediaRecorder r = voiceRecorder;
+        final File f = voiceFile;
+        final long dur = System.currentTimeMillis() - voiceStartedAt;
+        voiceRecorder = null;
+        voiceFile = null;
+        if (r == null || f == null) return "";
+        boolean stopped = false;
+        try { r.stop(); stopped = true; } catch (Throwable t) { Log.w(TAG, "voice stop file: " + t); }
+        try { r.release(); } catch (Throwable ignored) {}
+        if (!stopped || f.length() <= 0 || dur < 500) {
+            try { f.delete(); } catch (Exception ignored) {}
+            return "";
+        }
+        return Uri.fromFile(f).toString();
+    }
+
     void cancelVoiceRecording() {
         releaseVoiceRecorder();
         callJs("window.onVoiceStopped(false)");
@@ -2339,6 +2356,23 @@ public class MainActivity extends Activity implements ServerHost {
         @JavascriptInterface
         public void cancelVoiceRecording() {
             MainActivity.this.cancelVoiceRecording();
+        }
+
+        @JavascriptInterface
+        public String stopVoiceRecordingFile() {
+            return MainActivity.this.stopVoiceRecordingFile();
+        }
+
+        @JavascriptInterface
+        public void deleteVoiceFile(String uri) {
+            try {
+                Uri u = Uri.parse(uri);
+                if ("file".equals(u.getScheme())) {
+                    File f = new File(u.getPath());
+                    if (f.getAbsolutePath().startsWith(getCacheDir().getAbsolutePath())) f.delete();
+                }
+            } catch (Exception ignored) {
+            }
         }
 
         @JavascriptInterface

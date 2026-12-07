@@ -53,14 +53,14 @@
   .cbtn.mic:hover{color:#fff;background:rgba(26,36,49,.85)}
   .cbtn.mic.rec{background:#e5484d;color:#fff;border-color:#e5484d;animation:micpulse 1.2s infinite}
   @keyframes micpulse{0%,100%{box-shadow:0 0 0 4px rgba(229,72,77,.22)}50%{box-shadow:0 0 0 9px rgba(229,72,77,.08)}}
-  #recInline,#imgRecInline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
+  #recInline,#imgRecInline,#msRecInline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
     border-radius:16px;background:rgba(229,72,77,.10);border:1px solid rgba(229,72,77,.35);
     color:#e7edf4;font-size:13px}
-  #recInline[hidden],#imgRecInline[hidden]{display:none !important}
+  #recInline[hidden],#imgRecInline[hidden],#msRecInline[hidden]{display:none !important}
   .recdot{width:10px;height:10px;border-radius:50%;background:#ff5c5c;animation:recdot 1s infinite}
   @keyframes recdot{0%,100%{opacity:1}50%{opacity:.25}}
   .rechint{flex:1;min-width:0;color:#8b98a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #recCancel,#imgRecCancel{border:1px solid #2b3b4f;background:#1a2431;color:#ffb3b3;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+  #recCancel,#imgRecCancel,#msRecCancel{border:1px solid #2b3b4f;background:#1a2431;color:#ffb3b3;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
   .cbtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
   /* ---------- нижнее плавающее меню (Telegram-style) ---------- */

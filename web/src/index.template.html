@@ -885,7 +885,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.86 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.87 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -1002,7 +1002,17 @@
       <svg viewBox="0 0 24 24"><path d="M21 12.5V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.5"/><path d="M8 12h8M8 16h5"/><path d="M18 16.5v5M15.5 19h5"/></svg>
       Файлы
     </button>
+    <div id="msRecInline" hidden>
+      <span class="recdot"></span>
+      <span id="msRecTime">0:00</span>
+      <span class="rechint">Запись голосового…</span>
+      <button id="msRecCancel" type="button">Отмена</button>
+    </div>
+    <span id="msVoiceChip" hidden>🎤 <b id="msVoiceDur">0:00</b><button id="msVoiceDel" type="button" aria-label="Убрать">×</button></span>
     <textarea id="msCaption" rows="1" placeholder="Добавить подпись…"></textarea>
+    <button class="cbtn mic ms-mic" id="msMic" type="button" aria-label="Голосовое" title="Записать голосовое">
+      <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8 21h8"/></svg>
+    </button>
     <button class="ms-send" id="msSend" type="button" disabled aria-label="Отправить">
       <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
     </button>
