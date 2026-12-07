@@ -366,7 +366,7 @@ def video_poster(src):
     try:
         if os.path.isfile(dst) and os.path.getsize(dst) > 200:
             return dst
-        tmp = dst + ".part"
+        tmp = dst + ".part.jpg"
         cmd = [
             "ffmpeg", "-y", "-loglevel", "error",
             "-ss", "0.1", "-i", src,
@@ -384,7 +384,7 @@ def video_poster(src):
             return dst
     except Exception as exc:  # noqa: BLE001
         print("[!] video poster: %s" % exc)
-    for p in (dst + ".part", dst):
+    for p in (dst + ".part.jpg", dst):
         try:
             if os.path.isfile(p) and os.path.getsize(p) <= 200:
                 os.remove(p)
