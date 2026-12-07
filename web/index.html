@@ -125,6 +125,24 @@
     box-shadow:0 1px 0 rgba(255,255,255,.03) inset;width:fit-content;max-width:100%;
   }
   .msg.own .bubble{background:linear-gradient(180deg,#2368cf,#1c58b4);color:#fff}
+  .bubble.voice{padding:8px 10px;max-width:min(360px,84vw)}
+  .voicebubble{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:220px}
+  .vplaybtn{width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#2f7cf6;
+    display:grid;place-items:center;cursor:pointer;flex:0 0 auto;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  .vplaybtn svg{width:24px;height:24px;fill:currentColor;stroke:none}
+  .msg.own .vplaybtn{color:#2368cf}
+  .vmid{flex:1;min-width:120px;display:flex;flex-direction:column;gap:3px}
+  .vwave{display:flex;align-items:center;gap:2px;height:34px;cursor:pointer;min-width:100px}
+  .vwave i{flex:1 1 2px;min-width:1px;border-radius:2px;background:currentColor;opacity:.45;transition:opacity .12s}
+  .vdur{font-size:11px;opacity:.8;line-height:1.2}
+  .vtt{width:36px;height:36px;border-radius:11px;border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.10);color:inherit;font-weight:700;font-size:15px;cursor:pointer;flex:0 0 auto}
+  .msg:not(.own) .vtt{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.06)}
+  .vtt.wait{opacity:.35;cursor:default}
+  .vtt.on{background:rgba(255,255,255,.25)}
+  .vtrans{flex-basis:100%;width:100%;font-size:13px;line-height:1.35;padding:8px 10px;border-radius:12px;
+    background:rgba(0,0,0,.18);white-space:pre-wrap;word-break:break-word}
+  .msg.own .vtrans{background:rgba(0,0,0,.14)}
   .bubble.solo{border-bottom-left-radius:6px}
   .bubble a{color:#8ec2ff;text-decoration:underline;text-underline-offset:2px;word-break:break-all}
   .msg.own .bubble a{color:#d9ebff}
@@ -2618,7 +2636,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.82 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.83 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -3153,6 +3171,7 @@ const S = {
   offline: false,
   connected: !NATIVE || !!API
 };
+const STT_TEXT = new Map();
 /* id устройства из ссылки l-chat.ru: ?did=...&remember=0|1 */
 (function takeDeviceFromUrl(){
   try {
@@ -5354,7 +5373,26 @@ async function loadChatImage(img, tw, url, size){
     /* оставляем лёгкое превью */
   }
 }
+function updateVoiceTranscript(audioId, txt){
+  if (audioId == null || !txt) return;
+  STT_TEXT.set(String(audioId), txt);
+  const row = document.getElementById("m" + audioId);
+  if (!row) return;
+  const panel = row.querySelector(".vtrans");
+  const btn = row.querySelector(".vtt");
+  if (panel) panel.textContent = txt;
+  if (btn) btn.classList.remove("wait");
+}
 function renderMessage(m){
+  if (!m) return null;
+  if (m.hidden) {
+    S.seen.add(m.id);
+    if (m.meta && m.meta.sttFor != null) {
+      const txt = String(m.text || "").replace(/^🎤\s*/, "").trim();
+      if (txt) updateVoiceTranscript(m.meta.sttFor, txt);
+    }
+    return null;
+  }
   if (S.seen.has(m.id)) return null;
   S.seen.add(m.id);
   const oc = (m.meta && typeof m.meta === "object") ? m.meta : null;
@@ -5475,14 +5513,92 @@ function renderMessage(m){
       });
       tw.appendChild(mdl);
       b.appendChild(tw);
-    } else {
-      if (isAud) {
-        const a = document.createElement("audio");
-        a.controls = true; a.preload = "metadata";
-        a.src = inlineUrl(fileUrl(m.id, f.name));
-        a.style.width = "100%";
-        b.appendChild(a);
+    } else if (isAud) {
+      b.classList.add("voice");
+      const vb = document.createElement("div");
+      vb.className = "voicebubble";
+      const audio = document.createElement("audio");
+      audio.preload = "metadata";
+      audio.src = inlineUrl(fileUrl(m.id, f.name));
+      audio.style.display = "none";
+      const play = document.createElement("button");
+      play.type = "button"; play.className = "vplaybtn"; play.setAttribute("aria-label", "Play");
+      play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+      const mid = document.createElement("div"); mid.className = "vmid";
+      const wave = document.createElement("div"); wave.className = "vwave";
+      let seed = 0;
+      const vkey = String(f.name || "") + "|" + String(f.size || 0);
+      for (let i = 0; i < vkey.length; i++) seed = (seed * 31 + vkey.charCodeAt(i)) >>> 0;
+      const bars = 30;
+      const hs = [];
+      for (let i = 0; i < bars; i++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        hs.push(20 + (seed % 72));
       }
+      hs.forEach(function(h){ const bar = document.createElement("i"); bar.style.height = h + "%"; wave.appendChild(bar); });
+      const dur = document.createElement("span"); dur.className = "vdur"; dur.textContent = "0:00";
+      mid.appendChild(wave); mid.appendChild(dur);
+      const tbtn = document.createElement("button");
+      tbtn.type = "button"; tbtn.className = "vtt"; tbtn.textContent = "T"; tbtn.title = "Расшифровка";
+      const vtrans = document.createElement("div"); vtrans.className = "vtrans"; vtrans.hidden = true;
+      const known = STT_TEXT.get(String(m.id));
+      if (known) vtrans.textContent = known; else tbtn.classList.add("wait");
+      tbtn.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        if (!vtrans.textContent) { try { toast("Расшифровка ещё не готова"); } catch(e){} return; }
+        vtrans.hidden = !vtrans.hidden;
+        tbtn.classList.toggle("on", !vtrans.hidden);
+      });
+      vb.appendChild(play); vb.appendChild(mid); vb.appendChild(tbtn);
+      vb.appendChild(vtrans); vb.appendChild(audio);
+      b.appendChild(vb);
+      const fmt = function(sec){
+        sec = Math.max(0, Math.round(Number(sec) || 0));
+        const mnt = Math.floor(sec / 60), s = sec % 60;
+        return mnt + ":" + String(s).padStart(2, "0");
+      };
+      const setBars = function(ratio){
+        const n = wave.children.length;
+        const at = Math.round(ratio * n);
+        for (let i = 0; i < n; i++) wave.children[i].style.opacity = i < at ? "1" : ".45";
+      };
+      audio.addEventListener("loadedmetadata", function(){
+        if (isFinite(audio.duration) && audio.duration > 0) dur.textContent = fmt(audio.duration);
+      });
+      audio.addEventListener("timeupdate", function(){
+        const d = audio.duration || 0;
+        if (d > 0) {
+          dur.textContent = fmt(audio.currentTime) + " / " + fmt(d);
+          setBars(audio.currentTime / d);
+        }
+      });
+      audio.addEventListener("ended", function(){
+        play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+        play.classList.remove("playing");
+        setBars(0);
+      });
+      play.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        if (audio.paused) audio.play().catch(function(){});
+        else audio.pause();
+      });
+      audio.addEventListener("play", function(){
+        play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+        play.classList.add("playing");
+      });
+      audio.addEventListener("pause", function(){
+        play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+        play.classList.remove("playing");
+      });
+      wave.addEventListener("click", function(ev){
+        const d = audio.duration || 0;
+        if (!d) return;
+        const r = wave.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+        try { audio.currentTime = ratio * d; } catch(e){}
+        setBars(ratio);
+      });
+    } else {
       const card = document.createElement("div");
       card.className = "filecard";
       card.innerHTML =
@@ -8549,7 +8665,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.82 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.83 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10612,6 +10728,7 @@ function stopRec(send){
   if (!REC.rec) return;
   if (REC.native) {
     REC.native = false;
+    REC.rec = null;
     if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
     setRecUi(false);
     if (!send) { try { Native.cancelVoiceRecording(); } catch(e){} return; }
@@ -10686,6 +10803,7 @@ async function startRec(){
 }
 window.onVoiceStopped = function(ok){
   REC.native = false;
+  REC.rec = null;
   if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
   setRecUi(false);
   if (ok) { try { toast("Голосовое отправлено"); } catch(e){} }

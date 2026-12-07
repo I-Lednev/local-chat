@@ -256,6 +256,7 @@ const S = {
   offline: false,
   connected: !NATIVE || !!API
 };
+const STT_TEXT = new Map();
 /* id устройства из ссылки l-chat.ru: ?did=...&remember=0|1 */
 (function takeDeviceFromUrl(){
   try {
@@ -2457,7 +2458,26 @@ async function loadChatImage(img, tw, url, size){
     /* оставляем лёгкое превью */
   }
 }
+function updateVoiceTranscript(audioId, txt){
+  if (audioId == null || !txt) return;
+  STT_TEXT.set(String(audioId), txt);
+  const row = document.getElementById("m" + audioId);
+  if (!row) return;
+  const panel = row.querySelector(".vtrans");
+  const btn = row.querySelector(".vtt");
+  if (panel) panel.textContent = txt;
+  if (btn) btn.classList.remove("wait");
+}
 function renderMessage(m){
+  if (!m) return null;
+  if (m.hidden) {
+    S.seen.add(m.id);
+    if (m.meta && m.meta.sttFor != null) {
+      const txt = String(m.text || "").replace(/^🎤\s*/, "").trim();
+      if (txt) updateVoiceTranscript(m.meta.sttFor, txt);
+    }
+    return null;
+  }
   if (S.seen.has(m.id)) return null;
   S.seen.add(m.id);
   const oc = (m.meta && typeof m.meta === "object") ? m.meta : null;
@@ -2578,14 +2598,92 @@ function renderMessage(m){
       });
       tw.appendChild(mdl);
       b.appendChild(tw);
-    } else {
-      if (isAud) {
-        const a = document.createElement("audio");
-        a.controls = true; a.preload = "metadata";
-        a.src = inlineUrl(fileUrl(m.id, f.name));
-        a.style.width = "100%";
-        b.appendChild(a);
+    } else if (isAud) {
+      b.classList.add("voice");
+      const vb = document.createElement("div");
+      vb.className = "voicebubble";
+      const audio = document.createElement("audio");
+      audio.preload = "metadata";
+      audio.src = inlineUrl(fileUrl(m.id, f.name));
+      audio.style.display = "none";
+      const play = document.createElement("button");
+      play.type = "button"; play.className = "vplaybtn"; play.setAttribute("aria-label", "Play");
+      play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+      const mid = document.createElement("div"); mid.className = "vmid";
+      const wave = document.createElement("div"); wave.className = "vwave";
+      let seed = 0;
+      const vkey = String(f.name || "") + "|" + String(f.size || 0);
+      for (let i = 0; i < vkey.length; i++) seed = (seed * 31 + vkey.charCodeAt(i)) >>> 0;
+      const bars = 30;
+      const hs = [];
+      for (let i = 0; i < bars; i++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        hs.push(20 + (seed % 72));
       }
+      hs.forEach(function(h){ const bar = document.createElement("i"); bar.style.height = h + "%"; wave.appendChild(bar); });
+      const dur = document.createElement("span"); dur.className = "vdur"; dur.textContent = "0:00";
+      mid.appendChild(wave); mid.appendChild(dur);
+      const tbtn = document.createElement("button");
+      tbtn.type = "button"; tbtn.className = "vtt"; tbtn.textContent = "T"; tbtn.title = "Расшифровка";
+      const vtrans = document.createElement("div"); vtrans.className = "vtrans"; vtrans.hidden = true;
+      const known = STT_TEXT.get(String(m.id));
+      if (known) vtrans.textContent = known; else tbtn.classList.add("wait");
+      tbtn.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        if (!vtrans.textContent) { try { toast("Расшифровка ещё не готова"); } catch(e){} return; }
+        vtrans.hidden = !vtrans.hidden;
+        tbtn.classList.toggle("on", !vtrans.hidden);
+      });
+      vb.appendChild(play); vb.appendChild(mid); vb.appendChild(tbtn);
+      vb.appendChild(vtrans); vb.appendChild(audio);
+      b.appendChild(vb);
+      const fmt = function(sec){
+        sec = Math.max(0, Math.round(Number(sec) || 0));
+        const mnt = Math.floor(sec / 60), s = sec % 60;
+        return mnt + ":" + String(s).padStart(2, "0");
+      };
+      const setBars = function(ratio){
+        const n = wave.children.length;
+        const at = Math.round(ratio * n);
+        for (let i = 0; i < n; i++) wave.children[i].style.opacity = i < at ? "1" : ".45";
+      };
+      audio.addEventListener("loadedmetadata", function(){
+        if (isFinite(audio.duration) && audio.duration > 0) dur.textContent = fmt(audio.duration);
+      });
+      audio.addEventListener("timeupdate", function(){
+        const d = audio.duration || 0;
+        if (d > 0) {
+          dur.textContent = fmt(audio.currentTime) + " / " + fmt(d);
+          setBars(audio.currentTime / d);
+        }
+      });
+      audio.addEventListener("ended", function(){
+        play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+        play.classList.remove("playing");
+        setBars(0);
+      });
+      play.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        if (audio.paused) audio.play().catch(function(){});
+        else audio.pause();
+      });
+      audio.addEventListener("play", function(){
+        play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+        play.classList.add("playing");
+      });
+      audio.addEventListener("pause", function(){
+        play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+        play.classList.remove("playing");
+      });
+      wave.addEventListener("click", function(ev){
+        const d = audio.duration || 0;
+        if (!d) return;
+        const r = wave.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+        try { audio.currentTime = ratio * d; } catch(e){}
+        setBars(ratio);
+      });
+    } else {
       const card = document.createElement("div");
       card.className = "filecard";
       card.innerHTML =

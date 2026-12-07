@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.82 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.83 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2134,6 +2134,7 @@ function stopRec(send){
   if (!REC.rec) return;
   if (REC.native) {
     REC.native = false;
+    REC.rec = null;
     if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
     setRecUi(false);
     if (!send) { try { Native.cancelVoiceRecording(); } catch(e){} return; }
@@ -2208,6 +2209,7 @@ async function startRec(){
 }
 window.onVoiceStopped = function(ok){
   REC.native = false;
+  REC.rec = null;
   if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
   setRecUi(false);
   if (ok) { try { toast("Голосовое отправлено"); } catch(e){} }

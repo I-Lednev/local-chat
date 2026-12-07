@@ -410,6 +410,7 @@ def transcribe_and_post(chat, msg_id, path, name):
             "fromInfo": "",
             "text": "🎤 " + text[:MAX_TEXT],
             "meta": {"sttFor": msg_id},
+            "hidden": True,
         })
         print("[%s] STT: %s" % (time.strftime("%H:%M"), text[:100]))
     except Exception as exc:  # noqa: BLE001
@@ -1082,10 +1083,11 @@ class Store:
                 if owner and c.get("owner") != owner:
                     continue
                 msgs = [m for m in self.messages if m.get("chat") == c["id"]]
-                last = max([int(m.get("ts", 0)) for m in msgs], default=0)
+                vis = [m for m in msgs if not m.get("hidden")]
+                last = max([int(m.get("ts", 0)) for m in vis], default=0)
                 last_msg = None
                 last_id = 0
-                for m in msgs:
+                for m in vis:
                     mid = int(m.get("id", 0))
                     if mid >= last_id:
                         last_id = mid
@@ -1094,7 +1096,7 @@ class Store:
                 # нет ключа в lastRead (старый чат) — непрочитанных не показываем
                 mark = last_read.get(key)
                 unread = 0 if mark is None else sum(
-                    1 for m in msgs if int(m.get("id", 0)) > int(mark)
+                    1 for m in vis if int(m.get("id", 0)) > int(mark)
                 )
                 out.append(
                     {
@@ -1104,7 +1106,7 @@ class Store:
                         "last": last,
                         "lastId": last_id,
                         "lastText": message_preview(last_msg),
-                        "count": len(msgs),
+                        "count": len(vis),
                         "kind": c.get("kind", ""),
                         "type": c.get("type", ""),
                         "locked": bool(c.get("password_hash")),
