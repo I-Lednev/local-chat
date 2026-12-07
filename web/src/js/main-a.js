@@ -23,6 +23,19 @@ if (NATIVE) document.documentElement.classList.add("native");
 // веб/ПК (не телефон и не ТВ) — постоянная левая колонка и две панели
 const PC_WEB = !NATIVE && !TV;
 if (PC_WEB) document.documentElement.classList.add("pc-web");
+/* 5.85: при клавиатуре шапка/затемнение остаются у видимой области */
+function syncVvTop(){
+  try {
+    const vv = window.visualViewport;
+    const top = vv ? Math.max(0, vv.offsetTop || 0) : 0;
+    document.documentElement.style.setProperty("--vv-top", top + "px");
+  } catch(e){}
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncVvTop);
+  window.visualViewport.addEventListener("scroll", syncVvTop);
+}
+syncVvTop();
 const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem(k, v); } catch(e){} },

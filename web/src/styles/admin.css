@@ -156,7 +156,7 @@
   .homeempty .btn{margin-top:4px}
 
   /* экран чата: слайд как в Telegram */
-  #chatScreen{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; position:relative}
+  #chatScreen{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; position:relative; overflow:hidden}
   #chatScreen[hidden]{display:none}
   #chatScreen.anim{position:absolute; inset:0; z-index:35; background:transparent}
   #chatScreen.anim.in{animation:chatIn .24s cubic-bezier(.22,.75,.25,1) both}

@@ -19,13 +19,13 @@
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   [hidden]{display:none !important}
-  html,body{height:100%}
+  html,body{height:100%;overflow:hidden}
   body{
     margin:0; background:#0f1620; color:var(--txt);
     font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
     overscroll-behavior:none;
   }
-  #app{display:flex; flex-direction:column; height:100dvh; height:100vh}
+  #app{display:flex; flex-direction:column; height:100dvh; height:100vh; overflow:hidden}
   @supports (height:100dvh){#app{height:100dvh}}
 
   /* ---------- header ---------- */
@@ -73,6 +73,7 @@
     -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
     -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent 100%);
     mask-image:linear-gradient(180deg,#000 62%,transparent 100%);
+    transform:translateY(var(--vv-top,0px));
   }
   html.native:not(.tv) body.in-chat #composer{
     background:linear-gradient(0deg,rgba(6,10,15,.9) 0%,rgba(6,10,15,.58) 62%,rgba(6,10,15,0) 100%);
@@ -1118,7 +1119,7 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   .homeempty .btn{margin-top:4px}
 
   /* экран чата: слайд как в Telegram */
-  #chatScreen{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; position:relative}
+  #chatScreen{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; position:relative; overflow:hidden}
   #chatScreen[hidden]{display:none}
   #chatScreen.anim{position:absolute; inset:0; z-index:35; background:transparent}
   #chatScreen.anim.in{animation:chatIn .24s cubic-bezier(.22,.75,.25,1) both}
@@ -2639,7 +2640,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.84 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.85 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2941,6 +2942,19 @@ if (NATIVE) document.documentElement.classList.add("native");
 // веб/ПК (не телефон и не ТВ) — постоянная левая колонка и две панели
 const PC_WEB = !NATIVE && !TV;
 if (PC_WEB) document.documentElement.classList.add("pc-web");
+/* 5.85: при клавиатуре шапка/затемнение остаются у видимой области */
+function syncVvTop(){
+  try {
+    const vv = window.visualViewport;
+    const top = vv ? Math.max(0, vv.offsetTop || 0) : 0;
+    document.documentElement.style.setProperty("--vv-top", top + "px");
+  } catch(e){}
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncVvTop);
+  window.visualViewport.addEventListener("scroll", syncVvTop);
+}
+syncVvTop();
 const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem(k, v); } catch(e){} },
@@ -8683,7 +8697,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.84 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.85 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
