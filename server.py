@@ -360,6 +360,62 @@ def compress_uploaded_photo(path, name, mime, size):
         return name, mime, size
 
 
+STT_PY = "/opt/cleanlink/stt-venv/bin/python"
+STT_ONCE = "/opt/cleanlink/stt_once.py"
+STT_MODEL = os.environ.get("CLEANLINK_STT_MODEL", "base")
+
+
+def transcribe_audio(path):
+    """Распознаёт русскую речь через faster-whisper (отдельный venv)."""
+    if not os.path.exists(STT_PY) or not os.path.exists(STT_ONCE):
+        return ""
+    wav = path + ".16k.wav"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", path,
+             "-ar", "16000", "-ac", "1", wav],
+            check=True, timeout=120,
+        )
+        r = subprocess.run(
+            [STT_PY, STT_ONCE, wav, STT_MODEL],
+            capture_output=True, text=True, timeout=300,
+        )
+        if r.returncode != 0:
+            print("[!] stt:", (r.stderr or "").strip()[:300])
+            return ""
+        return (r.stdout or "").strip()
+    except Exception as exc:  # noqa: BLE001
+        print("[!] stt:", exc)
+        return ""
+    finally:
+        try:
+            os.remove(wav)
+        except OSError:
+            pass
+
+
+def transcribe_and_post(chat, msg_id, path, name):
+    """После загрузки аудио добавляет в чат текстовую расшифровку."""
+    try:
+        text = transcribe_audio(path)
+        if not text:
+            print("[!] STT: пусто для", name)
+            return
+        STORE.add({
+            "ts": int(time.time() * 1000),
+            "kind": "text",
+            "chat": chat,
+            "from": "Расшифровка",
+            "fromId": "stt",
+            "fromInfo": "",
+            "text": "🎤 " + text[:MAX_TEXT],
+            "meta": {"sttFor": msg_id},
+        })
+        print("[%s] STT: %s" % (time.strftime("%H:%M"), text[:100]))
+    except Exception as exc:  # noqa: BLE001
+        print("[!] STT error:", exc)
+
+
 def human_size(n):
     for unit in ("Б", "КБ", "МБ", "ГБ", "ТБ"):
         if n < 1024 or unit == "ТБ":
@@ -2669,6 +2725,15 @@ class Handler(BaseHTTPRequestHandler):
             }
         )
         print("[%s] %s: файл %s (%s)" % (time.strftime("%H:%M"), msg["from"], name, human_size(length)))
+        if (mime or "").startswith("audio/"):
+            try:
+                threading.Thread(
+                    target=transcribe_and_post,
+                    args=(chat, msg.get("id"), final, name),
+                    daemon=True,
+                ).start()
+            except Exception as exc:  # noqa: BLE001
+                print("[!] stt start:", exc)
         return self._json(msg)
 
     # --- PUT -------------------------------------------------------------
