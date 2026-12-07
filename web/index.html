@@ -2619,7 +2619,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.80 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.81 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -8550,7 +8550,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.80 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.81 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10583,7 +10583,7 @@ ta.addEventListener("input", () => { autosize(); updateSend(); draftSet(ta.value
 ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && isFine) { e.preventDefault(); sendText(); } });
 
 /* 5.79: голосовые сообщения через MediaRecorder */
-const REC = { rec: null, stream: null, chunks: [], timer: 0, started: 0, discard: false, busy: false };
+const REC = { rec: null, stream: null, chunks: [], timer: 0, started: 0, discard: false, busy: false, native: false };
 function recTimeText(sec){
   const m = Math.floor(sec / 60), s = sec % 60;
   return m + ":" + String(s).padStart(2, "0");
@@ -10596,8 +10596,28 @@ function setRecUi(on){
   }
   if (bar) bar.hidden = !on;
 }
+function recTimerStart(t0){
+  const el = $("#recTime"); if (el) el.textContent = "0:00";
+  REC.timer = setInterval(function(){
+    const sec = Math.floor((Date.now() - t0) / 1000);
+    const t = $("#recTime"); if (t) t.textContent = recTimeText(sec);
+    if (sec >= 300) stopRec(true);
+  }, 250);
+}
 function stopRec(send){
   if (!REC.rec) return;
+  if (REC.native) {
+    REC.native = false;
+    if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
+    setRecUi(false);
+    if (!send) { try { Native.cancelVoiceRecording(); } catch(e){} return; }
+    const cap = ta ? String(ta.value || "").trim() : "";
+    if (cap && ta) { ta.value = ""; try { autosize(); updateSend(); draftClear(); } catch(e){} }
+    const { base, auth } = mediaBaseAuth();
+    try { Native.stopVoiceRecording(C.id, S.id, S.name, base, auth, cap); }
+    catch(e){ toast("Не удалось отправить голосовое"); }
+    return;
+  }
   REC.discard = !send;
   try { REC.rec.stop(); } catch(e){}
   if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
@@ -10605,6 +10625,15 @@ function stopRec(send){
 }
 async function startRec(){
   if (REC.busy || REC.rec) return;
+  if (NATIVE && Native && typeof Native.startVoiceRecording === "function") {
+    let ok = false;
+    try { ok = !!Native.startVoiceRecording(); } catch(e){ ok = false; }
+    if (!ok) return;
+    REC.native = true; REC.rec = { native: true }; REC.started = Date.now();
+    setRecUi(true);
+    recTimerStart(Date.now());
+    return;
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
     toast("Запись голоса недоступна"); return;
   }
@@ -10618,6 +10647,7 @@ async function startRec(){
     }
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     REC.stream = stream; REC.rec = rec; REC.chunks = []; REC.discard = false; REC.started = Date.now();
+    REC.native = false;
     rec.ondataavailable = function(e){ if (e.data && e.data.size) REC.chunks.push(e.data); };
     rec.onstop = function(){
       const chunks = REC.chunks.slice();
@@ -10639,20 +10669,23 @@ async function startRec(){
     };
     rec.start(250);
     setRecUi(true);
-    const t0 = Date.now();
-    const el = $("#recTime"); if (el) el.textContent = "0:00";
-    REC.timer = setInterval(function(){
-      const sec = Math.floor((Date.now() - t0) / 1000);
-      const t = $("#recTime"); if (t) t.textContent = recTimeText(sec);
-      if (sec >= 300) stopRec(true);
-    }, 250);
+    recTimerStart(Date.now());
   } catch(e) {
     REC.busy = false;
     try { if (REC.stream) REC.stream.getTracks().forEach(function(t){ t.stop(); }); } catch(err){}
     REC.stream = null; REC.rec = null;
-    toast(e && e.name === "NotAllowedError" ? "Нет доступа к микрофону" : "Не удалось начать запись");
+    const nm = (e && e.name) || "";
+    toast((nm === "NotAllowedError" || nm === "PermissionDeniedError")
+      ? "Нет доступа к микрофону"
+      : ("Запись: " + (nm || "ошибка") + (e && e.message ? " · " + e.message : "")));
   }
 }
+window.onVoiceStopped = function(ok){
+  REC.native = false;
+  if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
+  setRecUi(false);
+  if (ok) { try { toast("Голосовое отправлено"); } catch(e){} }
+};
 $("#btnMic").addEventListener("click", function(){ if (REC.rec) stopRec(true); else startRec(); });
 $("#recCancel").addEventListener("click", function(){ stopRec(false); });
 const PASTE_ATTACH = { files: [], urls: [] };

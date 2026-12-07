@@ -94,6 +94,9 @@ public class MainActivity extends Activity implements ServerHost {
     SharedPreferences prefs;
     ValueCallback<Uri[]> pendingFiles;
     Uri cameraUri;
+    android.media.MediaRecorder voiceRecorder;
+    File voiceFile;
+    long voiceStartedAt;
     String pickChat, pickDevId, pickDevName;
     /** Куда грузить выбранное: пусто — локальный сервер, иначе облако. */
     String pickBase = "", pickAuth = "";
@@ -1280,6 +1283,13 @@ public class MainActivity extends Activity implements ServerHost {
                     String mime = getContentResolver().getType(uri);
                     if (mime == null) mime = "application/octet-stream";
                     String name = displayName(uri, "image.jpg");
+                    if (mime == null || mime.startsWith("application/octet-stream")) {
+                        String byName = mimeByName(name);
+                        if (byName != null && byName.length() > 0
+                                && !byName.startsWith("application/octet-stream")) {
+                            mime = byName;
+                        }
+                    }
                     long size = fileSize(uri);
                     // Если размер неизвестен — копируем потоком во временный файл.
                     if (size <= 0) {
@@ -1419,6 +1429,91 @@ public class MainActivity extends Activity implements ServerHost {
                 getContentResolver().delete(uri, null, null);
             }
         } catch (Exception ignored) {
+        }
+        try {
+            if (uri != null && "file".equals(uri.getScheme())) {
+                File f = new File(uri.getPath());
+                if (f.getAbsolutePath().startsWith(getCacheDir().getAbsolutePath())) f.delete();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Нативная запись голосового: WebView MediaRecorder работает не на всех прошивках. */
+    boolean startVoiceRecording() {
+        try {
+            if (voiceRecorder != null) return true;
+            if (checkSelfPermission("android.permission.RECORD_AUDIO")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                askAudioPermission();
+                toast("Разрешите доступ к микрофону");
+                return false;
+            }
+            File f = new File(getCacheDir(), "voice-" + System.currentTimeMillis() + ".m4a");
+            android.media.MediaRecorder r = Build.VERSION.SDK_INT >= 31
+                    ? new android.media.MediaRecorder(this)
+                    : new android.media.MediaRecorder();
+            r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);
+            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);
+            r.setAudioEncodingBitRate(64000);
+            r.setAudioSamplingRate(44100);
+            r.setOutputFile(f.getAbsolutePath());
+            r.prepare();
+            r.start();
+            voiceRecorder = r;
+            voiceFile = f;
+            voiceStartedAt = System.currentTimeMillis();
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "voice start: " + t);
+            releaseVoiceRecorder();
+            toast("Не удалось начать запись: " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    void stopVoiceRecording(final String chat, final String devId, final String devName,
+                            final String baseUrl, final String authToken, final String caption) {
+        final android.media.MediaRecorder r = voiceRecorder;
+        final File f = voiceFile;
+        final long dur = System.currentTimeMillis() - voiceStartedAt;
+        voiceRecorder = null;
+        voiceFile = null;
+        if (r == null || f == null) {
+            callJs("window.onVoiceStopped(false)");
+            return;
+        }
+        boolean stopped = false;
+        try { r.stop(); stopped = true; } catch (Throwable t) { Log.w(TAG, "voice stop: " + t); }
+        try { r.release(); } catch (Throwable ignored) {}
+        if (!stopped || f.length() <= 0 || dur < 800) {
+            try { f.delete(); } catch (Exception ignored) {}
+            toast("Слишком коротко");
+            callJs("window.onVoiceStopped(false)");
+            return;
+        }
+        uploadUri(Uri.fromFile(f), chat, devId, devName, true, baseUrl, authToken,
+                caption == null ? "" : caption);
+        callJs("window.onVoiceStopped(true)");
+    }
+
+    void cancelVoiceRecording() {
+        releaseVoiceRecorder();
+        callJs("window.onVoiceStopped(false)");
+    }
+
+    void releaseVoiceRecorder() {
+        android.media.MediaRecorder r = voiceRecorder;
+        File f = voiceFile;
+        voiceRecorder = null;
+        voiceFile = null;
+        if (r != null) {
+            try { r.stop(); } catch (Throwable ignored) {}
+            try { r.release(); } catch (Throwable ignored) {}
+        }
+        if (f != null) {
+            try { f.delete(); } catch (Exception ignored) {}
         }
     }
 
@@ -2228,6 +2323,22 @@ public class MainActivity extends Activity implements ServerHost {
             } catch (Exception e) {
                 toast("Не удалось открыть: " + e.getMessage());
             }
+        }
+
+        @JavascriptInterface
+        public boolean startVoiceRecording() {
+            return MainActivity.this.startVoiceRecording();
+        }
+
+        @JavascriptInterface
+        public void stopVoiceRecording(String chat, String devId, String devName,
+                                       String baseUrl, String authToken, String caption) {
+            MainActivity.this.stopVoiceRecording(chat, devId, devName, baseUrl, authToken, caption);
+        }
+
+        @JavascriptInterface
+        public void cancelVoiceRecording() {
+            MainActivity.this.cancelVoiceRecording();
         }
 
         @JavascriptInterface
