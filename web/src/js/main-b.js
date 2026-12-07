@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.88 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.89 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2011,6 +2011,7 @@ $("#admUI").addEventListener("click", openUiBuilder);
 $("#uiBack").addEventListener("click", openAdmin);
 $("#uiSave").addEventListener("click", function(){ uiSaveTemplate(true); });
 $("#uiApply").addEventListener("click", uiApplySelected);
+$("#uiSync").addEventListener("click", function(){ uiSyncNow(); });
 $("#uiReset").addEventListener("click", uiResetTemplate);
 $("#uiExport").addEventListener("click", async function(){
   try {

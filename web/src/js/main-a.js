@@ -2566,10 +2566,27 @@ function renderMessage(m){
         media.src = videoPosterPlaceholder();
         tw.classList.add("loading");
         const pkey = (f.name || "") + "|" + (f.size || 0);
-        getVideoPoster(viewUrl, pkey).then(function(src){
+        // 5.89: серверное превью (1-й кадр, лёгкий JPEG) грузится сразу, без видео
+        const thumbUrl = dlUrl + (dlUrl.indexOf("?") >= 0 ? "&" : "?") + "thumb=1";
+        let posterDone = false;
+        const applyPoster = function(src){
+          if (posterDone) return;
+          posterDone = true;
           tw.classList.remove("loading");
-          if (media.isConnected) media.src = src || videoPosterPlaceholder();
-        });
+          if (src && media.isConnected && media.src !== src) media.src = src;
+        };
+        media.onload = function(){
+          try { if (media.naturalWidth > 8) applyPoster(""); } catch(e){}
+        };
+        media.onerror = function(){
+          media.onerror = null;
+          getVideoPoster(viewUrl, pkey).then(function(src){ applyPoster(src); });
+        };
+        media.src = thumbUrl;
+        setTimeout(function(){
+          if (posterDone) return;
+          getVideoPoster(viewUrl, pkey).then(function(src){ if (src) applyPoster(src); });
+        }, 2500);
         media.addEventListener("click", function(){
           openVideo(viewUrl, dlUrl, f.name || "video", {
             name: f.name || "video", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || ""
@@ -3380,14 +3397,17 @@ function openVideo(url, dlUrl, name, info){
   v.hidden = false;
   // 5.70: пока видео грузится, показываем первый кадр (или заглушку), а не пустоту.
   const pkey = info ? (String(info.name || "") + "|" + String(info.size || 0)) : "";
+  const thumbUrl = url + (url.indexOf("?") >= 0 ? "&" : "?") + "thumb=1";
   let cachedPoster = "";
   try { cachedPoster = videoPosterCache.get(url) || ""; } catch(e){}
-  try { v.poster = cachedPoster || videoPosterPlaceholder(); } catch(e){}
-  getVideoPoster(url, pkey).then(function(src){
-    try {
-      if (src && !v.hidden && box.classList.contains("video")) v.poster = src;
-    } catch(e){}
-  }).catch(function(){});
+  try { v.poster = thumbUrl || cachedPoster || videoPosterPlaceholder(); } catch(e){}
+  setTimeout(function(){
+    getVideoPoster(url, pkey).then(function(src){
+      try {
+        if (src && !v.hidden && box.classList.contains("video")) v.poster = src;
+      } catch(e){}
+    }).catch(function(){});
+  }, 2500);
   v.src = url;
   try { v.play().catch(function(){}); } catch(e){}
   const dl = $("#imgDl");

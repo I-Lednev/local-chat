@@ -71,6 +71,67 @@ function uiLocalGet(scope){
 function uiLocalSet(scope, values){
   try { LS.set(uiCacheKey(scope), JSON.stringify(values || {})); } catch(e){}
 }
+/* 5.89: единый шаблон — сервер главный, локальные правки ждут отправки */
+function uiPendingKey(scope){ return "lc.ui.pending." + scope; }
+function uiPendingGet(scope){
+  try { const raw = LS.get(uiPendingKey(scope), ""); return raw ? JSON.parse(raw) : null; } catch(e){ return null; }
+}
+function uiPendingSet(scope, values){
+  try { LS.set(uiPendingKey(scope), JSON.stringify(values || {})); } catch(e){}
+}
+function uiPendingClear(scope){
+  try { LS.del(uiPendingKey(scope)); } catch(e){}
+}
+function uiCloudDiffers(){
+  try {
+    return !!(typeof CLOUD !== "undefined" && CLOUD && CLOUD.token && CLOUD.base)
+      && String(CLOUD.base).replace(/\/+$/, "") !== String(reqBase()).replace(/\/+$/, "");
+  } catch(e){ return false; }
+}
+async function uiTplGet(scope){
+  const path = "/api/ui-templates?scope=" + encodeURIComponent(scope);
+  if (uiCloudDiffers()) {
+    try {
+      const r = await cloudApi(path);
+      if (r && Array.isArray(r.templates) && r.templates.length) return r;
+    } catch(e){}
+  }
+  return await api(path);
+}
+function uiSettle(promises){
+  return Promise.all(promises.map(function(p){
+    return p.then(
+      function(v){ return { status: "fulfilled", value: v }; },
+      function(e){ return { status: "rejected", reason: e }; }
+    );
+  }));
+}
+function uiJsonHeaders(cloud){
+  const ctype = { "Content-Type": "application/json; charset=utf-8" };
+  return cloud ? Object.assign(ctype, cloudHeaders()) : Object.assign(ctype, headers());
+}
+async function uiTplPost(payload){
+  const body = JSON.stringify(payload);
+  const jobs = [api("/api/ui-templates", { method: "POST", headers: uiJsonHeaders(false), body: body })];
+  if (uiCloudDiffers()) jobs.push(cloudApi("/api/ui-templates", { method: "POST", headers: uiJsonHeaders(true), body: body }));
+  const res = await uiSettle(jobs);
+  const ok = res.filter(function(r){ return r.status === "fulfilled"; });
+  if (!ok.length) {
+    const bad = res.find(function(r){ return r.status === "rejected"; });
+    throw (bad && bad.reason) || new Error("save failed");
+  }
+  return ok[0].value || null;
+}
+async function uiTplActivate(scope, id){
+  const body = JSON.stringify({ scope: scope, id: id });
+  const jobs = [api("/api/ui-templates/activate", { method: "POST", headers: uiJsonHeaders(false), body: body })];
+  if (uiCloudDiffers()) jobs.push(cloudApi("/api/ui-templates/activate", { method: "POST", headers: uiJsonHeaders(true), body: body }));
+  try { await uiSettle(jobs); } catch(e){}
+}
+function uiSetStatus(text){
+  const h = $("#uiHint");
+  if (h) h.textContent = text;
+}
 function uiSanitizeValues(v){
   const o = Object.assign({}, UI_DEFAULTS, v || {});
   o.elements = {};
@@ -412,7 +473,7 @@ async function uiLoadTemplates(){
   uiSelectedId = 0;
   const sel = $("#uiTemplate");
   try {
-    const r = await api("/api/ui-templates?scope=" + encodeURIComponent(uiScope));
+    const r = await uiTplGet(uiScope);
     uiTemplates = (r && r.templates) || [];
     uiSelectedId = Number(r && r.active) || 0;
     if (sel) {
@@ -426,16 +487,16 @@ async function uiLoadTemplates(){
       uiApply(uiValues);
       renderUiControls();
       if ($("#uiName")) $("#uiName").value = active.name || "";
-      if ($("#uiHint")) $("#uiHint").textContent = "Активный шаблон: " + (active.name || active.id);
+      uiSetStatus("Общий шаблон на сервере: " + (active.name || active.id));
     } else {
       const local = uiLocalGet(uiScope);
       if (local) { uiValues = uiMerge(local); uiApply(uiValues); renderUiControls(); }
-      if ($("#uiHint")) $("#uiHint").textContent = "Шаблонов на сервере нет — настрой и сохрани.";
+      uiSetStatus("Шаблонов на сервере нет — настрой и сохрани.");
     }
   } catch(e) {
     const local = uiLocalGet(uiScope);
     if (local) { uiValues = uiMerge(local); uiApply(uiValues); renderUiControls(); }
-    if ($("#uiHint")) $("#uiHint").textContent = "Сервер недоступен — настройки применяются локально.";
+    uiSetStatus("Сервер недоступен — шаблон только на этом устройстве.");
   }
 }
 function openUiBuilder(){
@@ -460,20 +521,38 @@ async function uiSaveTemplate(activate){
   uiValues = uiSanitizeValues(uiValues);
   uiApply(uiValues);
   try {
-    const t = await api("/api/ui-templates", {
-      method: "POST",
-      headers: jsonHeaders(),
-      body: JSON.stringify({ id: uiSelectedId || 0, name: name, scope: uiScope, values: uiValues, activate: !!activate })
-    });
+    const t = await uiTplPost({ id: uiSelectedId || 0, name: name, scope: uiScope, values: uiValues, activate: !!activate });
     uiLocalSet(uiScope, uiValues);
+    uiPendingClear(uiScope);
     uiSelectedId = t && t.id ? Number(t.id) : uiSelectedId;
-    if ($("#uiHint")) $("#uiHint").textContent = "Сохранено: " + name;
+    uiSetStatus("Сохранено на сервере и общее для всех устройств: " + name);
     toast(activate ? "Шаблон применён" : "Шаблон сохранён");
     uiLoadTemplates();
   } catch(e) {
     uiLocalSet(uiScope, uiValues);
-    if ($("#uiHint")) $("#uiHint").textContent = "Сервер недоступен — сохранено локально.";
-    toast("Сохранено локально");
+    uiPendingSet(uiScope, uiValues);
+    uiSetStatus("Только на этом устройстве — нажми «На сервер», чтобы отправить.");
+    toast("Сохранено только здесь");
+  }
+}
+async function uiSyncNow(){
+  const name = ($("#uiName") && $("#uiName").value.trim()) || "Без названия";
+  uiRefreshValues();
+  uiValues = uiSanitizeValues(uiValues);
+  uiApply(uiValues);
+  uiSetStatus("Отправляю на сервер…");
+  try {
+    const t = await uiTplPost({ id: uiSelectedId || 0, name: name, scope: uiScope, values: uiValues, activate: true });
+    uiLocalSet(uiScope, uiValues);
+    uiPendingClear(uiScope);
+    uiSelectedId = t && t.id ? Number(t.id) : uiSelectedId;
+    uiSetStatus("Синхронизировано: " + name + " — теперь на ПК и телефоне.");
+    toast("Отправлено на сервер");
+    uiLoadTemplates();
+  } catch(e) {
+    uiPendingSet(uiScope, uiValues);
+    uiSetStatus("Сервер недоступен — правки сохранены здесь и уйдут позже.");
+    toast("Сервер недоступен");
   }
 }
 function uiApplySelected(){
@@ -485,11 +564,8 @@ function uiApplySelected(){
   uiLocalSet(uiScope, uiValues);
   renderUiControls();
   if ($("#uiName")) $("#uiName").value = t.name || "";
-  api("/api/ui-templates/activate", {
-    method: "POST", headers: jsonHeaders(),
-    body: JSON.stringify({ scope: uiScope, id: id })
-  }).catch(function(){});
-  if ($("#uiHint")) $("#uiHint").textContent = "Применён: " + (t.name || id);
+  uiTplActivate(uiScope, id);
+  uiSetStatus("Применён общий шаблон: " + (t.name || id));
 }
 async function uiResetTemplate(){
   uiValues = uiMerge(null);
@@ -534,15 +610,30 @@ function uiInitBoot(){
   }
   const local = uiLocalGet(scope);
   if (local) uiApply(local);
+  // 5.89: сервер — источник правды; локальный кэш только до ответа сервера
   setTimeout(async function(){
-    try {
-      const r = await api("/api/ui-templates?scope=" + encodeURIComponent(scope));
-      const active = (r && r.templates || []).find(function(t){ return Number(t.id) === Number(r.active); });
+    let r = null;
+    try { r = await uiTplGet(scope); } catch(e){ r = null; }
+    const pend = uiPendingGet(scope);
+    if (r && Array.isArray(r.templates)) {
+      const active = r.templates.find(function(t){ return Number(t.id) === Number(r.active); });
+      if (pend) {
+        // несохранённые локальные правки важнее серверных — применяем и отправляем
+        uiValues = uiMerge(pend);
+        uiApply(uiValues);
+        try {
+          await uiTplPost({ id: 0, name: "Синхронизация", scope: scope, values: uiValues, activate: true });
+          uiPendingClear(scope);
+          uiLocalSet(scope, uiValues);
+        } catch(e){}
+        return;
+      }
       if (active && active.values) {
-        uiApply(active.values);
+        uiValues = uiMerge(active.values);
+        uiApply(uiValues);
         uiLocalSet(scope, active.values);
       }
-    } catch(e){}
+    }
   }, 700);
 }
 

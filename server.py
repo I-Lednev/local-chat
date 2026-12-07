@@ -360,6 +360,39 @@ def compress_uploaded_photo(path, name, mime, size):
         return name, mime, size
 
 
+def video_poster(src):
+    """Первый кадр видео -> JPEG (кэш рядом с файлом). Возвращает путь или ''."""
+    dst = src + ".poster.jpg"
+    try:
+        if os.path.isfile(dst) and os.path.getsize(dst) > 200:
+            return dst
+        tmp = dst + ".part"
+        cmd = [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-ss", "0.1", "-i", src,
+            "-frames:v", "1",
+            "-vf", "scale=640:-2",
+            "-q:v", "4",
+            tmp,
+        ]
+        subprocess.run(
+            cmd, timeout=25, check=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if os.path.isfile(tmp) and os.path.getsize(tmp) > 200:
+            os.replace(tmp, dst)
+            return dst
+    except Exception as exc:  # noqa: BLE001
+        print("[!] video poster: %s" % exc)
+    for p in (dst + ".part", dst):
+        try:
+            if os.path.isfile(p) and os.path.getsize(p) <= 200:
+                os.remove(p)
+        except OSError:
+            pass
+    return ""
+
+
 STT_PY = "/opt/cleanlink/stt-venv/bin/python"
 STT_ONCE = "/opt/cleanlink/stt_once.py"
 STT_MODEL = os.environ.get("CLEANLINK_STT_MODEL", "base")
@@ -2218,6 +2251,22 @@ class Handler(BaseHTTPRequestHandler):
                 return
             except Exception:
                 pass
+        if thumb and ctype.startswith("video/"):
+            tp = video_poster(path)
+            if tp:
+                try:
+                    data = open(tp, "rb").read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    if not head:
+                        self.wfile.write(data)
+                    return
+                except OSError:
+                    pass
         size = os.path.getsize(path)
         disp = "inline" if inline else "attachment"
         ascii_name = re.sub(r'[^A-Za-z0-9._-]', "_", name) or "file"
@@ -2727,6 +2776,11 @@ class Handler(BaseHTTPRequestHandler):
             }
         )
         print("[%s] %s: файл %s (%s)" % (time.strftime("%H:%M"), msg["from"], name, human_size(length)))
+        if (mime or "").startswith("video/"):
+            try:
+                threading.Thread(target=video_poster, args=(final,), daemon=True).start()
+            except Exception as exc:  # noqa: BLE001
+                print("[!] poster start:", exc)
         if (mime or "").startswith("audio/"):
             try:
                 threading.Thread(
