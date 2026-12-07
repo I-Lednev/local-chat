@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.81 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.82 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2110,12 +2110,17 @@ function recTimeText(sec){
   return m + ":" + String(s).padStart(2, "0");
 }
 function setRecUi(on){
-  const b = $("#btnMic"), bar = $("#recBar");
+  const b = $("#btnMic"), bar = $("#recInline");
   if (b) {
     b.classList.toggle("rec", on);
     b.title = on ? "Остановить и отправить" : "Голосовое сообщение";
   }
   if (bar) bar.hidden = !on;
+  const inp = $("#input"), att = $("#btnAttach"), snd = $("#btnSend");
+  if (inp) inp.hidden = !!on;
+  if (att) att.hidden = !!on;
+  if (snd) snd.hidden = !!on;
+  try { updateComposerSpace(); } catch(e){}
 }
 function recTimerStart(t0){
   const el = $("#recTime"); if (el) el.textContent = "0:00";

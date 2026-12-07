@@ -397,11 +397,10 @@
   .cbtn.mic:hover{color:#fff;background:rgba(26,36,49,.85)}
   .cbtn.mic.rec{background:#e5484d;color:#fff;border-color:#e5484d;animation:micpulse 1.2s infinite}
   @keyframes micpulse{0%,100%{box-shadow:0 0 0 4px rgba(229,72,77,.22)}50%{box-shadow:0 0 0 9px rgba(229,72,77,.08)}}
-  #recBar{position:absolute;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:7;
-    display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:14px;
-    background:#141c26;border:1px solid #2b3b4f;box-shadow:0 10px 30px rgba(0,0,0,.45);
+  #recInline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
+    border-radius:16px;background:rgba(229,72,77,.10);border:1px solid rgba(229,72,77,.35);
     color:#e7edf4;font-size:13px}
-  #recBar[hidden]{display:none !important}
+  #recInline[hidden]{display:none !important}
   .recdot{width:10px;height:10px;border-radius:50%;background:#ff5c5c;animation:recdot 1s infinite}
   @keyframes recdot{0%,100%{opacity:1}50%{opacity:.25}}
   .rechint{flex:1;min-width:0;color:#8b98a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1976,16 +1975,16 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="paste-meta"><b id="pasteName">Файл</b><span id="pasteCount"></span></div>
       <button id="pasteCancel" type="button" aria-label="Отмена">×</button>
     </div>
-    <div id="recBar" hidden>
-      <span class="recdot"></span>
-      <span id="recTime">0:00</span>
-      <span class="rechint">Запись голосового…</span>
-      <button id="recCancel" type="button">Отмена</button>
-    </div>
     <footer id="composer">
       <button class="cbtn attach" id="btnAttach" title="Прикрепить файл" aria-label="Прикрепить файл">
         <svg viewBox="0 0 24 24"><path d="M21 12.5V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.5"/><path d="M8 12h8M8 16h5"/><path d="M18 16.5v5M15.5 19h5"/></svg>
       </button>
+      <div id="recInline" hidden>
+        <span class="recdot"></span>
+        <span id="recTime">0:00</span>
+        <span class="rechint">Запись голосового…</span>
+        <button id="recCancel" type="button">Отмена</button>
+      </div>
       <textarea id="input" rows="1" placeholder="Сообщение или ссылка…" autocomplete="off" spellcheck="false"></textarea>
       <button class="cbtn mic" id="btnMic" title="Голосовое сообщение" aria-label="Голосовое">
         <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8 21h8"/></svg>
@@ -2619,7 +2618,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.81 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.82 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -8550,7 +8549,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.81 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.82 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10589,12 +10588,17 @@ function recTimeText(sec){
   return m + ":" + String(s).padStart(2, "0");
 }
 function setRecUi(on){
-  const b = $("#btnMic"), bar = $("#recBar");
+  const b = $("#btnMic"), bar = $("#recInline");
   if (b) {
     b.classList.toggle("rec", on);
     b.title = on ? "Остановить и отправить" : "Голосовое сообщение";
   }
   if (bar) bar.hidden = !on;
+  const inp = $("#input"), att = $("#btnAttach"), snd = $("#btnSend");
+  if (inp) inp.hidden = !!on;
+  if (att) att.hidden = !!on;
+  if (snd) snd.hidden = !!on;
+  try { updateComposerSpace(); } catch(e){}
 }
 function recTimerStart(t0){
   const el = $("#recTime"); if (el) el.textContent = "0:00";
