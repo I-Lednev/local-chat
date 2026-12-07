@@ -37,6 +37,7 @@ import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -238,6 +239,7 @@ public class MainActivity extends Activity implements ServerHost {
         chat = AppCtx.chat();
         notes = AppCtx.notes();
         askNotificationPermission();
+        askAudioPermission();
         startServerService();
         registerNetworkWatch();
         handleShareIntent(getIntent());
@@ -276,6 +278,17 @@ public class MainActivity extends Activity implements ServerHost {
                     && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Микрофон для голосовых сообщений (WebView MediaRecorder). */
+    void askAudioPermission() {
+        try {
+            if (checkSelfPermission("android.permission.RECORD_AUDIO")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 8);
             }
         } catch (Exception ignored) {
         }
@@ -2610,6 +2623,25 @@ public class MainActivity extends Activity implements ServerHost {
                 pendingFiles = null;
                 return false;
             }
+        }
+
+        @Override
+        public void onPermissionRequest(final PermissionRequest request) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        for (String r : request.getResources()) {
+                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                                request.grant(new String[]{r});
+                                return;
+                            }
+                        }
+                        request.deny();
+                    } catch (Exception e) {
+                        try { request.deny(); } catch (Exception ignored) {}
+                    }
+                }
+            });
         }
 
         @Override

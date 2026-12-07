@@ -392,6 +392,20 @@
   .cbtn.attach:hover{color:#fff;background:rgba(26,36,49,.85)}
   .cbtn.send{background:linear-gradient(180deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 4px 14px rgba(47,124,246,.35)}
   .cbtn.send:disabled{opacity:.45;box-shadow:none;cursor:default}
+  .cbtn.mic{background:rgba(10,16,24,.38);border:1px solid rgba(255,255,255,.08);color:#a9b7c6;
+            -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  .cbtn.mic:hover{color:#fff;background:rgba(26,36,49,.85)}
+  .cbtn.mic.rec{background:#e5484d;color:#fff;border-color:#e5484d;animation:micpulse 1.2s infinite}
+  @keyframes micpulse{0%,100%{box-shadow:0 0 0 4px rgba(229,72,77,.22)}50%{box-shadow:0 0 0 9px rgba(229,72,77,.08)}}
+  #recBar{position:absolute;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:7;
+    display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:14px;
+    background:#141c26;border:1px solid #2b3b4f;box-shadow:0 10px 30px rgba(0,0,0,.45);
+    color:#e7edf4;font-size:13px}
+  #recBar[hidden]{display:none !important}
+  .recdot{width:10px;height:10px;border-radius:50%;background:#ff5c5c;animation:recdot 1s infinite}
+  @keyframes recdot{0%,100%{opacity:1}50%{opacity:.25}}
+  .rechint{flex:1;min-width:0;color:#8b98a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #recCancel{border:1px solid #2b3b4f;background:#1a2431;color:#ffb3b3;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
   .cbtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
   /* ---------- нижнее плавающее меню (Telegram-style) ---------- */
@@ -1962,11 +1976,20 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="paste-meta"><b id="pasteName">Файл</b><span id="pasteCount"></span></div>
       <button id="pasteCancel" type="button" aria-label="Отмена">×</button>
     </div>
+    <div id="recBar" hidden>
+      <span class="recdot"></span>
+      <span id="recTime">0:00</span>
+      <span class="rechint">Запись голосового…</span>
+      <button id="recCancel" type="button">Отмена</button>
+    </div>
     <footer id="composer">
       <button class="cbtn attach" id="btnAttach" title="Прикрепить файл" aria-label="Прикрепить файл">
         <svg viewBox="0 0 24 24"><path d="M21 12.5V8a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h4.5"/><path d="M8 12h8M8 16h5"/><path d="M18 16.5v5M15.5 19h5"/></svg>
       </button>
       <textarea id="input" rows="1" placeholder="Сообщение или ссылка…" autocomplete="off" spellcheck="false"></textarea>
+      <button class="cbtn mic" id="btnMic" title="Голосовое сообщение" aria-label="Голосовое">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8 21h8"/></svg>
+      </button>
       <button class="cbtn send" id="btnSend" title="Отправить" aria-label="Отправить" disabled>
         <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
       </button>
@@ -2596,7 +2619,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.78 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.79 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -8527,7 +8550,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.78 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.79 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10558,6 +10581,80 @@ async function pullCloudFromPhone(){
 $("#btnSend").addEventListener("click", sendText);
 ta.addEventListener("input", () => { autosize(); updateSend(); draftSet(ta.value); });
 ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && isFine) { e.preventDefault(); sendText(); } });
+
+/* 5.79: голосовые сообщения через MediaRecorder */
+const REC = { rec: null, stream: null, chunks: [], timer: 0, started: 0, discard: false, busy: false };
+function recTimeText(sec){
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ":" + String(s).padStart(2, "0");
+}
+function setRecUi(on){
+  const b = $("#btnMic"), bar = $("#recBar");
+  if (b) {
+    b.classList.toggle("rec", on);
+    b.title = on ? "Остановить и отправить" : "Голосовое сообщение";
+  }
+  if (bar) bar.hidden = !on;
+}
+function stopRec(send){
+  if (!REC.rec) return;
+  REC.discard = !send;
+  try { REC.rec.stop(); } catch(e){}
+  if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
+  setRecUi(false);
+}
+async function startRec(){
+  if (REC.busy || REC.rec) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+    toast("Запись голоса недоступна"); return;
+  }
+  REC.busy = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+    let mime = "";
+    for (let i = 0; i < types.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; } } catch(e){}
+    }
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    REC.stream = stream; REC.rec = rec; REC.chunks = []; REC.discard = false; REC.started = Date.now();
+    rec.ondataavailable = function(e){ if (e.data && e.data.size) REC.chunks.push(e.data); };
+    rec.onstop = function(){
+      const chunks = REC.chunks.slice();
+      const elapsed = Math.round((Date.now() - REC.started) / 1000);
+      const discard = REC.discard;
+      try { REC.stream.getTracks().forEach(function(t){ t.stop(); }); } catch(e){}
+      REC.rec = null; REC.stream = null; REC.chunks = []; REC.busy = false;
+      if (discard || !chunks.length || elapsed < 1) {
+        if (!discard) toast("Слишком коротко");
+        return;
+      }
+      const type = (mime || "audio/webm").split(";")[0];
+      const ext = type.indexOf("mp4") >= 0 ? "m4a" : type.indexOf("ogg") >= 0 ? "ogg" : "webm";
+      const blob = new Blob(chunks, { type: type });
+      const file = new File([blob], "voice-" + Date.now() + "." + ext, { type: type, lastModified: Date.now() });
+      const cap = ta ? String(ta.value || "").trim() : "";
+      if (cap && ta) { ta.value = ""; try { autosize(); updateSend(); draftClear(); } catch(e){} }
+      try { upload(file, cap); } catch(e){ toast("Не удалось отправить голосовое"); }
+    };
+    rec.start(250);
+    setRecUi(true);
+    const t0 = Date.now();
+    const el = $("#recTime"); if (el) el.textContent = "0:00";
+    REC.timer = setInterval(function(){
+      const sec = Math.floor((Date.now() - t0) / 1000);
+      const t = $("#recTime"); if (t) t.textContent = recTimeText(sec);
+      if (sec >= 300) stopRec(true);
+    }, 250);
+  } catch(e) {
+    REC.busy = false;
+    try { if (REC.stream) REC.stream.getTracks().forEach(function(t){ t.stop(); }); } catch(err){}
+    REC.stream = null; REC.rec = null;
+    toast(e && e.name === "NotAllowedError" ? "Нет доступа к микрофону" : "Не удалось начать запись");
+  }
+}
+$("#btnMic").addEventListener("click", function(){ if (REC.rec) stopRec(true); else startRec(); });
+$("#recCancel").addEventListener("click", function(){ stopRec(false); });
 const PASTE_ATTACH = { files: [], urls: [] };
 function hidePasteTray(){
   PASTE_ATTACH.urls.forEach(function(u){ try { URL.revokeObjectURL(u); } catch(e){} });

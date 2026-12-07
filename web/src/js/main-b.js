@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.78 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.79 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2102,6 +2102,80 @@ async function pullCloudFromPhone(){
 $("#btnSend").addEventListener("click", sendText);
 ta.addEventListener("input", () => { autosize(); updateSend(); draftSet(ta.value); });
 ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && isFine) { e.preventDefault(); sendText(); } });
+
+/* 5.79: голосовые сообщения через MediaRecorder */
+const REC = { rec: null, stream: null, chunks: [], timer: 0, started: 0, discard: false, busy: false };
+function recTimeText(sec){
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ":" + String(s).padStart(2, "0");
+}
+function setRecUi(on){
+  const b = $("#btnMic"), bar = $("#recBar");
+  if (b) {
+    b.classList.toggle("rec", on);
+    b.title = on ? "Остановить и отправить" : "Голосовое сообщение";
+  }
+  if (bar) bar.hidden = !on;
+}
+function stopRec(send){
+  if (!REC.rec) return;
+  REC.discard = !send;
+  try { REC.rec.stop(); } catch(e){}
+  if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
+  setRecUi(false);
+}
+async function startRec(){
+  if (REC.busy || REC.rec) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+    toast("Запись голоса недоступна"); return;
+  }
+  REC.busy = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+    let mime = "";
+    for (let i = 0; i < types.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; } } catch(e){}
+    }
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    REC.stream = stream; REC.rec = rec; REC.chunks = []; REC.discard = false; REC.started = Date.now();
+    rec.ondataavailable = function(e){ if (e.data && e.data.size) REC.chunks.push(e.data); };
+    rec.onstop = function(){
+      const chunks = REC.chunks.slice();
+      const elapsed = Math.round((Date.now() - REC.started) / 1000);
+      const discard = REC.discard;
+      try { REC.stream.getTracks().forEach(function(t){ t.stop(); }); } catch(e){}
+      REC.rec = null; REC.stream = null; REC.chunks = []; REC.busy = false;
+      if (discard || !chunks.length || elapsed < 1) {
+        if (!discard) toast("Слишком коротко");
+        return;
+      }
+      const type = (mime || "audio/webm").split(";")[0];
+      const ext = type.indexOf("mp4") >= 0 ? "m4a" : type.indexOf("ogg") >= 0 ? "ogg" : "webm";
+      const blob = new Blob(chunks, { type: type });
+      const file = new File([blob], "voice-" + Date.now() + "." + ext, { type: type, lastModified: Date.now() });
+      const cap = ta ? String(ta.value || "").trim() : "";
+      if (cap && ta) { ta.value = ""; try { autosize(); updateSend(); draftClear(); } catch(e){} }
+      try { upload(file, cap); } catch(e){ toast("Не удалось отправить голосовое"); }
+    };
+    rec.start(250);
+    setRecUi(true);
+    const t0 = Date.now();
+    const el = $("#recTime"); if (el) el.textContent = "0:00";
+    REC.timer = setInterval(function(){
+      const sec = Math.floor((Date.now() - t0) / 1000);
+      const t = $("#recTime"); if (t) t.textContent = recTimeText(sec);
+      if (sec >= 300) stopRec(true);
+    }, 250);
+  } catch(e) {
+    REC.busy = false;
+    try { if (REC.stream) REC.stream.getTracks().forEach(function(t){ t.stop(); }); } catch(err){}
+    REC.stream = null; REC.rec = null;
+    toast(e && e.name === "NotAllowedError" ? "Нет доступа к микрофону" : "Не удалось начать запись");
+  }
+}
+$("#btnMic").addEventListener("click", function(){ if (REC.rec) stopRec(true); else startRec(); });
+$("#recCancel").addEventListener("click", function(){ stopRec(false); });
 const PASTE_ATTACH = { files: [], urls: [] };
 function hidePasteTray(){
   PASTE_ATTACH.urls.forEach(function(u){ try { URL.revokeObjectURL(u); } catch(e){} });
