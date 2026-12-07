@@ -967,6 +967,12 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   .drawerFoot{padding:10px 16px calc(14px + env(safe-area-inset-bottom));font-size:11.5px;color:var(--mute);
               border-top:1px solid var(--line)}
 
+/* 5.88: спиннер проверки обновлений */
+#btnCheckUpdate.spin::before{content:"";display:inline-block;width:13px;height:13px;margin-right:6px;
+  border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;
+  vertical-align:-2px;animation:updspin .8s linear infinite}
+@keyframes updspin{to{transform:rotate(360deg)}}
+#btnCheckUpdate:disabled{opacity:.8}
   /* ---------- главный экран: вкладки и списки ---------- */
   #app{position:relative}
   #homeView{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; background:#0f1620}
@@ -2192,10 +2198,13 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
 <div class="sheet-wrap" id="sheet" hidden>
   <div class="scrim" data-close="1"></div>
   <div class="sheet">
-    <h3><button class="setback" id="sheetBack" aria-label="Назад">‹</button> Настройки <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <h3><button class="setback" id="sheetBack" aria-label="Назад">‹</button> <span id="sysTitle">Настройки</span> <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <div id="sysNameBlock">
     <div class="row"><label>Это устройство</label><input class="inp" id="devName" maxlength="24" placeholder="Например: Телефон"></div>
     <div class="row"><button class="btn pri" id="saveName">Сохранить имя</button></div>
+    </div>
 
+    <div id="sysAccessBlock">
     <div class="sep"></div>
     <div id="pcAddr">
       <div class="hint">Адрес для других устройств в этой же сети:</div>
@@ -2233,6 +2242,8 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="row"><button class="btn" id="btnCopyPhoneUrl">Скопировать адрес</button></div>
     </div>
     <div class="row"><button class="btn danger" id="btnClear">Очистить историю чата</button></div>
+    </div>
+    <div id="sysUpdateBlock">
     <div class="sep"></div>
     <div class="hint">Приложение</div>
     <div class="row" style="justify-content:space-between">
@@ -2251,6 +2262,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       </div>
     </div>
     <div class="hint" id="about">CleanLink</div>
+    </div>
   </div>
 </div>
 
@@ -2389,18 +2401,25 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
     <div class="settitle">Настройки</div>
   </div>
   <div class="setbody">
-    <button class="setrow" id="setSystem">
+    <button class="setrow" id="setName">
       <div class="seticon">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18.5h2"/></svg>
       </div>
-      <div class="setmain"><b>Системное</b><span>Имя, адрес, QR, сервер, обновления</span></div>
+      <div class="setmain"><b>Имя устройства</b><span>Как это устройство видно другим</span></div>
       <div class="setarrow">›</div>
     </button>
-    <button class="setrow" id="setUpdates" hidden>
+    <button class="setrow" id="setAccess">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3"/></svg>
+      </div>
+      <div class="setmain"><b>Доступ с устройства</b><span>Адрес, QR, сервер, PIN</span></div>
+      <div class="setarrow">›</div>
+    </button>
+    <button class="setrow" id="setUpdates">
       <div class="seticon">
         <svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
       </div>
-      <div class="setmain"><b>Проверить обновления</b><span id="setUpdatesSub">Версия приложения и установка новой</span></div>
+      <div class="setmain"><b>Обновление</b><span id="setUpdatesSub">Версия приложения и установка новой</span></div>
       <div class="setarrow">›</div>
     </button>
     <button class="setrow" id="setLocalRow">
@@ -2674,7 +2693,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.87 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.88 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -8794,7 +8813,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.87 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.88 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -8847,7 +8866,14 @@ async function renameProfile(){
   updateHeader();
   toast("Имя сохранено");
 }
-function openSettingsSystem(){
+function openSettingsSystem(mode){
+  const m = mode || "access";
+  const title = m === "name" ? "Имя устройства" : (m === "updates" ? "Обновление" : "Доступ с устройства");
+  const st = $("#sysTitle"); if (st) st.textContent = title;
+  const nb = $("#sysNameBlock"), ab = $("#sysAccessBlock"), ub = $("#sysUpdateBlock");
+  if (nb) nb.hidden = m !== "name";
+  if (ab) ab.hidden = m !== "access";
+  if (ub) ub.hidden = m !== "updates";
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
   hideSettingsPanels("#sheet");
@@ -10709,9 +10735,10 @@ $("#setEditAll").addEventListener("change", (e) => {
   LS.set(EDIT_ALL_KEY, e.target.checked ? "1" : "0");
   toast(e.target.checked ? "Редактирование разрешено" : "Редактирование выключено");
 });
-$("#setSystem").addEventListener("click", openSettingsSystem);
+$("#setName").addEventListener("click", function(){ openSettingsSystem("name"); });
+$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
-  openSettingsSystem();
+  openSettingsSystem("updates");
   setTimeout(function(){
     const b = $("#btnCheckUpdate");
     if (b && !b.hidden) b.click();
@@ -11843,12 +11870,27 @@ function updSetBar(kind, pct){
   $("#updBar").style.width = (kind === "indet") ? "35%" : ((pct >= 0 ? pct : 0) + "%");
 }
 
+let updSpinTimer = 0;
+function setUpdChecking(on){
+  const b = $("#btnCheckUpdate");
+  if (!b) return;
+  b.classList.toggle("spin", !!on);
+  b.disabled = !!on;
+  b.textContent = on ? "Проверяем…" : "Проверить обновления";
+  if (on) {
+    clearTimeout(updSpinTimer);
+    updSpinTimer = setTimeout(function(){ setUpdChecking(false); }, 20000);
+  } else {
+    clearTimeout(updSpinTimer);
+  }
+}
 $("#btnCheckUpdate").addEventListener("click", () => {
   if (!NATIVE || updBusy) return;
   updInfo = null;
   $("#updBox").hidden = true;
   $("#updStatus").textContent = "проверяю…";
-  try { Native.checkUpdate(); } catch(e){ $("#updStatus").textContent = "недоступно"; }
+  setUpdChecking(true);
+  try { Native.checkUpdate(); } catch(e){ $("#updStatus").textContent = "недоступно"; setUpdChecking(false); }
 });
 
 $("#btnDoUpdate").addEventListener("click", () => {
@@ -11870,6 +11912,7 @@ $("#btnCancelUpdate").addEventListener("click", () => {
 });
 
 window.onUpdateInfo = function(json){
+  setUpdChecking(false);
   let d = null;
   try { d = typeof json === "string" ? JSON.parse(json) : json; } catch(e){}
   if (!d) { $("#updStatus").textContent = "не удалось проверить обновления"; return; }
@@ -11928,6 +11971,7 @@ window.onUpdateProgress = function(json){
 };
 
 window.onUpdateError = function(m){
+  setUpdChecking(false);
   updBusy = false;
   const st = $("#updState");
   st.classList.add("err");

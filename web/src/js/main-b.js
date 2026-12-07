@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.87 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.88 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -124,7 +124,14 @@ async function renameProfile(){
   updateHeader();
   toast("Имя сохранено");
 }
-function openSettingsSystem(){
+function openSettingsSystem(mode){
+  const m = mode || "access";
+  const title = m === "name" ? "Имя устройства" : (m === "updates" ? "Обновление" : "Доступ с устройства");
+  const st = $("#sysTitle"); if (st) st.textContent = title;
+  const nb = $("#sysNameBlock"), ab = $("#sysAccessBlock"), ub = $("#sysUpdateBlock");
+  if (nb) nb.hidden = m !== "name";
+  if (ab) ab.hidden = m !== "access";
+  if (ub) ub.hidden = m !== "updates";
   $("#settingsScreen").hidden = false;
   document.body.classList.add("settings-open");
   hideSettingsPanels("#sheet");
@@ -1986,9 +1993,10 @@ $("#setEditAll").addEventListener("change", (e) => {
   LS.set(EDIT_ALL_KEY, e.target.checked ? "1" : "0");
   toast(e.target.checked ? "Редактирование разрешено" : "Редактирование выключено");
 });
-$("#setSystem").addEventListener("click", openSettingsSystem);
+$("#setName").addEventListener("click", function(){ openSettingsSystem("name"); });
+$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
-  openSettingsSystem();
+  openSettingsSystem("updates");
   setTimeout(function(){
     const b = $("#btnCheckUpdate");
     if (b && !b.hidden) b.click();
@@ -3120,12 +3128,27 @@ function updSetBar(kind, pct){
   $("#updBar").style.width = (kind === "indet") ? "35%" : ((pct >= 0 ? pct : 0) + "%");
 }
 
+let updSpinTimer = 0;
+function setUpdChecking(on){
+  const b = $("#btnCheckUpdate");
+  if (!b) return;
+  b.classList.toggle("spin", !!on);
+  b.disabled = !!on;
+  b.textContent = on ? "Проверяем…" : "Проверить обновления";
+  if (on) {
+    clearTimeout(updSpinTimer);
+    updSpinTimer = setTimeout(function(){ setUpdChecking(false); }, 20000);
+  } else {
+    clearTimeout(updSpinTimer);
+  }
+}
 $("#btnCheckUpdate").addEventListener("click", () => {
   if (!NATIVE || updBusy) return;
   updInfo = null;
   $("#updBox").hidden = true;
   $("#updStatus").textContent = "проверяю…";
-  try { Native.checkUpdate(); } catch(e){ $("#updStatus").textContent = "недоступно"; }
+  setUpdChecking(true);
+  try { Native.checkUpdate(); } catch(e){ $("#updStatus").textContent = "недоступно"; setUpdChecking(false); }
 });
 
 $("#btnDoUpdate").addEventListener("click", () => {
@@ -3147,6 +3170,7 @@ $("#btnCancelUpdate").addEventListener("click", () => {
 });
 
 window.onUpdateInfo = function(json){
+  setUpdChecking(false);
   let d = null;
   try { d = typeof json === "string" ? JSON.parse(json) : json; } catch(e){}
   if (!d) { $("#updStatus").textContent = "не удалось проверить обновления"; return; }
@@ -3205,6 +3229,7 @@ window.onUpdateProgress = function(json){
 };
 
 window.onUpdateError = function(m){
+  setUpdChecking(false);
   updBusy = false;
   const st = $("#updState");
   st.classList.add("err");

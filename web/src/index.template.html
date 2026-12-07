@@ -403,10 +403,13 @@
 <div class="sheet-wrap" id="sheet" hidden>
   <div class="scrim" data-close="1"></div>
   <div class="sheet">
-    <h3><button class="setback" id="sheetBack" aria-label="Назад">‹</button> Настройки <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <h3><button class="setback" id="sheetBack" aria-label="Назад">‹</button> <span id="sysTitle">Настройки</span> <button class="x" data-close="1" aria-label="Закрыть">×</button></h3>
+    <div id="sysNameBlock">
     <div class="row"><label>Это устройство</label><input class="inp" id="devName" maxlength="24" placeholder="Например: Телефон"></div>
     <div class="row"><button class="btn pri" id="saveName">Сохранить имя</button></div>
+    </div>
 
+    <div id="sysAccessBlock">
     <div class="sep"></div>
     <div id="pcAddr">
       <div class="hint">Адрес для других устройств в этой же сети:</div>
@@ -444,6 +447,8 @@
       <div class="row"><button class="btn" id="btnCopyPhoneUrl">Скопировать адрес</button></div>
     </div>
     <div class="row"><button class="btn danger" id="btnClear">Очистить историю чата</button></div>
+    </div>
+    <div id="sysUpdateBlock">
     <div class="sep"></div>
     <div class="hint">Приложение</div>
     <div class="row" style="justify-content:space-between">
@@ -462,6 +467,7 @@
       </div>
     </div>
     <div class="hint" id="about">CleanLink</div>
+    </div>
   </div>
 </div>
 
@@ -600,18 +606,25 @@
     <div class="settitle">Настройки</div>
   </div>
   <div class="setbody">
-    <button class="setrow" id="setSystem">
+    <button class="setrow" id="setName">
       <div class="seticon">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18.5h2"/></svg>
       </div>
-      <div class="setmain"><b>Системное</b><span>Имя, адрес, QR, сервер, обновления</span></div>
+      <div class="setmain"><b>Имя устройства</b><span>Как это устройство видно другим</span></div>
       <div class="setarrow">›</div>
     </button>
-    <button class="setrow" id="setUpdates" hidden>
+    <button class="setrow" id="setAccess">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3"/></svg>
+      </div>
+      <div class="setmain"><b>Доступ с устройства</b><span>Адрес, QR, сервер, PIN</span></div>
+      <div class="setarrow">›</div>
+    </button>
+    <button class="setrow" id="setUpdates">
       <div class="seticon">
         <svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
       </div>
-      <div class="setmain"><b>Проверить обновления</b><span id="setUpdatesSub">Версия приложения и установка новой</span></div>
+      <div class="setmain"><b>Обновление</b><span id="setUpdatesSub">Версия приложения и установка новой</span></div>
       <div class="setarrow">›</div>
     </button>
     <button class="setrow" id="setLocalRow">
@@ -885,7 +898,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.87 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.88 (альфа)</span></div>
     </div>
   </div>
 </div>
