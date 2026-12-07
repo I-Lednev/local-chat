@@ -3356,6 +3356,9 @@ function openImage(url, dlUrl, name, info){
   const box = $("#imgView");
   const v = $("#vidBig");
   if (v) { try { v.pause(); } catch(e){} v.hidden = true; v.removeAttribute("src"); }
+  try { if (typeof REC !== "undefined") REC.viewer = false; } catch(e){}
+  const vi = $("#imgInput"); if (vi) { vi.value = ""; vi.style.height = ""; }
+  const is = $("#imgSend"); if (is) is.disabled = true;
   $("#imgBig").hidden = false;
   $("#imgBig").src = url;
   const dl = $("#imgDl");
@@ -3397,6 +3400,13 @@ function openVideo(url, dlUrl, name, info){
   box.classList.add("on", "video");
 }
 function closeImage(){
+  try {
+    if (typeof REC !== "undefined" && REC.rec) {
+      try { Native.cancelVoiceRecording(); } catch(e){}
+      REC.rec = null; REC.native = false; REC.viewer = false;
+      if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
+    }
+  } catch(e){}
   const v = $("#vidBig");
   if (v) {
     try { v.pause(); } catch(e){}
@@ -3802,7 +3812,50 @@ async function sendText(){
   }
 }
 
-/* локальные уведомления (Android): только новые чужие сообщения, когда UI скрыт */
+async function sendViewerText(){
+  const vi = $("#imgInput");
+  if (!vi) return;
+  const text = String(vi.value || "").trim();
+  if (!text) return;
+  if (S.offline && MODE !== "cloud") { toast("Телефон не в сети — локальные сообщения недоступны"); return; }
+  if (NATIVE && MODE !== "cloud" && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
+  try {
+    const m = await api("/api/messages", {
+      method: "POST", headers: jsonHeaders(),
+      body: JSON.stringify({ text: text, chat: C.id, reply: null })
+    });
+    vi.value = ""; vi.style.height = "";
+    const s = $("#imgSend"); if (s) s.disabled = true;
+    renderMessage(m); scrollBottom(true); saveHist();
+    if (m && m.ts) {
+      const cc = findChatByKey(currentChatKey());
+      if (cc) { cc.last = Math.max(cc.last || 0, Number(m.ts) || 0); cc.unread = 0; }
+    }
+    markCurrentRead(m && m.id);
+    renderHomeChats();
+    pollNow();
+    closeImage();
+  } catch(e) {
+    toast(e.message || "Не отправлено", 3500);
+  }
+}
+const imgInputEl = $("#imgInput");
+if (imgInputEl) {
+  imgInputEl.addEventListener("input", function(){
+    this.style.height = "auto";
+    this.style.height = Math.min(this.scrollHeight + 2, 120) + "px";
+    const s = $("#imgSend"); if (s) s.disabled = !this.value.trim();
+  });
+}
+const imgSendEl = $("#imgSend");
+if (imgSendEl) imgSendEl.addEventListener("click", sendViewerText);
+const imgMicEl = $("#imgMic");
+if (imgMicEl) imgMicEl.addEventListener("click", function(){
+  if (typeof REC !== "undefined" && REC.rec) stopRec(true);
+  else { REC.viewer = true; startRec(); }
+});
+const imgRecCancelEl = $("#imgRecCancel");
+if (imgRecCancelEl) imgRecCancelEl.addEventListener("click", function(){ stopRec(false); });
 function notifyText(m){
   if (!m) return "";
   if (m.kind === "file") {

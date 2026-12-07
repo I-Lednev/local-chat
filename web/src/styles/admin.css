@@ -399,6 +399,18 @@
   background:linear-gradient(0deg,rgba(18,24,32,.82),rgba(18,24,32,.35));
   -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
   transition:opacity .2s ease}
+  #imgComposer{position:absolute;left:0;right:0;bottom:0;z-index:5;
+    padding:6px 10px calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(0deg,rgba(8,12,18,.94),rgba(8,12,18,.62));
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);transition:opacity .2s}
+  #imgView.barsHidden #imgComposer{opacity:0;pointer-events:none}
+  #imgComposer .imgrow{display:flex;align-items:flex-end;gap:8px}
+  #imgDate{font-size:11px;color:#8b98a8;text-align:center;padding:0 0 5px;min-height:14px}
+  #imgInput{flex:1;min-height:42px;max-height:120px;resize:none;border-radius:16px;padding:10px 12px;
+    background:rgba(10,16,24,.55);color:#e7edf4;border:1px solid rgba(255,255,255,.10);
+    font:inherit;font-size:14px;line-height:1.4;outline:none}
+  #imgInput:focus{border-color:#35506d}
+  #imgView .hint2{bottom:calc(92px + env(safe-area-inset-bottom))}
 #imgView.barsHidden #imgTopBar,#imgView.barsHidden #imgBottomBar{opacity:0;pointer-events:none}
 .ibtn2{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.16);
   background:rgba(255,255,255,.12);color:#e7edf4;display:grid;place-items:center;

@@ -419,14 +419,14 @@
   .cbtn.mic:hover{color:#fff;background:rgba(26,36,49,.85)}
   .cbtn.mic.rec{background:#e5484d;color:#fff;border-color:#e5484d;animation:micpulse 1.2s infinite}
   @keyframes micpulse{0%,100%{box-shadow:0 0 0 4px rgba(229,72,77,.22)}50%{box-shadow:0 0 0 9px rgba(229,72,77,.08)}}
-  #recInline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
+  #recInline,#imgRecInline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
     border-radius:16px;background:rgba(229,72,77,.10);border:1px solid rgba(229,72,77,.35);
     color:#e7edf4;font-size:13px}
-  #recInline[hidden]{display:none !important}
+  #recInline[hidden],#imgRecInline[hidden]{display:none !important}
   .recdot{width:10px;height:10px;border-radius:50%;background:#ff5c5c;animation:recdot 1s infinite}
   @keyframes recdot{0%,100%{opacity:1}50%{opacity:.25}}
   .rechint{flex:1;min-width:0;color:#8b98a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #recCancel{border:1px solid #2b3b4f;background:#1a2431;color:#ffb3b3;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
+  #recCancel,#imgRecCancel{border:1px solid #2b3b4f;background:#1a2431;color:#ffb3b3;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}
   .cbtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
   /* ---------- нижнее плавающее меню (Telegram-style) ---------- */
@@ -1362,6 +1362,18 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   background:linear-gradient(0deg,rgba(18,24,32,.82),rgba(18,24,32,.35));
   -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
   transition:opacity .2s ease}
+  #imgComposer{position:absolute;left:0;right:0;bottom:0;z-index:5;
+    padding:6px 10px calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(0deg,rgba(8,12,18,.94),rgba(8,12,18,.62));
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);transition:opacity .2s}
+  #imgView.barsHidden #imgComposer{opacity:0;pointer-events:none}
+  #imgComposer .imgrow{display:flex;align-items:flex-end;gap:8px}
+  #imgDate{font-size:11px;color:#8b98a8;text-align:center;padding:0 0 5px;min-height:14px}
+  #imgInput{flex:1;min-height:42px;max-height:120px;resize:none;border-radius:16px;padding:10px 12px;
+    background:rgba(10,16,24,.55);color:#e7edf4;border:1px solid rgba(255,255,255,.10);
+    font:inherit;font-size:14px;line-height:1.4;outline:none}
+  #imgInput:focus{border-color:#35506d}
+  #imgView .hint2{bottom:calc(92px + env(safe-area-inset-bottom))}
 #imgView.barsHidden #imgTopBar,#imgView.barsHidden #imgBottomBar{opacity:0;pointer-events:none}
 .ibtn2{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.16);
   background:rgba(255,255,255,.12);color:#e7edf4;display:grid;place-items:center;
@@ -2139,7 +2151,24 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
     </button>
   </div>
-  <div id="imgBottomBar"><div id="imgDate"></div></div>
+  <div id="imgComposer">
+    <div id="imgDate"></div>
+    <div class="imgrow">
+      <div id="imgRecInline" hidden>
+        <span class="recdot"></span>
+        <span id="imgRecTime">0:00</span>
+        <span class="rechint">Запись голосового…</span>
+        <button id="imgRecCancel" type="button">Отмена</button>
+      </div>
+      <textarea id="imgInput" rows="1" placeholder="Сообщение…" autocomplete="off" spellcheck="false"></textarea>
+      <button class="cbtn mic" id="imgMic" type="button" aria-label="Голосовое">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M8 21h8"/></svg>
+      </button>
+      <button class="cbtn send" id="imgSend" type="button" aria-label="Отправить" disabled>
+        <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8-16-8z"/></svg>
+      </button>
+    </div>
+  </div>
   <div class="hint2">свайп вниз — закрыть, тап — скрыть панели</div>
   <div id="imgInfoPanel" aria-hidden="true">
     <div class="ihandle"></div>
@@ -2640,7 +2669,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.85 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.86 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6275,6 +6304,9 @@ function openImage(url, dlUrl, name, info){
   const box = $("#imgView");
   const v = $("#vidBig");
   if (v) { try { v.pause(); } catch(e){} v.hidden = true; v.removeAttribute("src"); }
+  try { if (typeof REC !== "undefined") REC.viewer = false; } catch(e){}
+  const vi = $("#imgInput"); if (vi) { vi.value = ""; vi.style.height = ""; }
+  const is = $("#imgSend"); if (is) is.disabled = true;
   $("#imgBig").hidden = false;
   $("#imgBig").src = url;
   const dl = $("#imgDl");
@@ -6316,6 +6348,13 @@ function openVideo(url, dlUrl, name, info){
   box.classList.add("on", "video");
 }
 function closeImage(){
+  try {
+    if (typeof REC !== "undefined" && REC.rec) {
+      try { Native.cancelVoiceRecording(); } catch(e){}
+      REC.rec = null; REC.native = false; REC.viewer = false;
+      if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
+    }
+  } catch(e){}
   const v = $("#vidBig");
   if (v) {
     try { v.pause(); } catch(e){}
@@ -6721,7 +6760,50 @@ async function sendText(){
   }
 }
 
-/* локальные уведомления (Android): только новые чужие сообщения, когда UI скрыт */
+async function sendViewerText(){
+  const vi = $("#imgInput");
+  if (!vi) return;
+  const text = String(vi.value || "").trim();
+  if (!text) return;
+  if (S.offline && MODE !== "cloud") { toast("Телефон не в сети — локальные сообщения недоступны"); return; }
+  if (NATIVE && MODE !== "cloud" && !S.connected) { toast("Сначала подключитесь к ПК"); return; }
+  try {
+    const m = await api("/api/messages", {
+      method: "POST", headers: jsonHeaders(),
+      body: JSON.stringify({ text: text, chat: C.id, reply: null })
+    });
+    vi.value = ""; vi.style.height = "";
+    const s = $("#imgSend"); if (s) s.disabled = true;
+    renderMessage(m); scrollBottom(true); saveHist();
+    if (m && m.ts) {
+      const cc = findChatByKey(currentChatKey());
+      if (cc) { cc.last = Math.max(cc.last || 0, Number(m.ts) || 0); cc.unread = 0; }
+    }
+    markCurrentRead(m && m.id);
+    renderHomeChats();
+    pollNow();
+    closeImage();
+  } catch(e) {
+    toast(e.message || "Не отправлено", 3500);
+  }
+}
+const imgInputEl = $("#imgInput");
+if (imgInputEl) {
+  imgInputEl.addEventListener("input", function(){
+    this.style.height = "auto";
+    this.style.height = Math.min(this.scrollHeight + 2, 120) + "px";
+    const s = $("#imgSend"); if (s) s.disabled = !this.value.trim();
+  });
+}
+const imgSendEl = $("#imgSend");
+if (imgSendEl) imgSendEl.addEventListener("click", sendViewerText);
+const imgMicEl = $("#imgMic");
+if (imgMicEl) imgMicEl.addEventListener("click", function(){
+  if (typeof REC !== "undefined" && REC.rec) stopRec(true);
+  else { REC.viewer = true; startRec(); }
+});
+const imgRecCancelEl = $("#imgRecCancel");
+if (imgRecCancelEl) imgRecCancelEl.addEventListener("click", function(){ stopRec(false); });
 function notifyText(m){
   if (!m) return "";
   if (m.kind === "file") {
@@ -8697,7 +8779,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.85 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.86 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10736,39 +10818,50 @@ function recTimeText(sec){
   return m + ":" + String(s).padStart(2, "0");
 }
 function setRecUi(on){
-  const b = $("#btnMic"), bar = $("#recInline");
+  const viewer = !!(typeof REC !== "undefined" && REC && REC.viewer);
+  const b = viewer ? $("#imgMic") : $("#btnMic");
+  const bar = viewer ? $("#imgRecInline") : $("#recInline");
   if (b) {
     b.classList.toggle("rec", on);
     b.title = on ? "Остановить и отправить" : "Голосовое сообщение";
   }
   if (bar) bar.hidden = !on;
-  const inp = $("#input"), att = $("#btnAttach"), snd = $("#btnSend");
+  const inp = viewer ? $("#imgInput") : $("#input");
+  const att = viewer ? null : $("#btnAttach");
+  const snd = viewer ? $("#imgSend") : $("#btnSend");
   if (inp) inp.hidden = !!on;
   if (att) att.hidden = !!on;
   if (snd) snd.hidden = !!on;
-  try { updateComposerSpace(); } catch(e){}
+  if (!viewer) { try { updateComposerSpace(); } catch(e){} }
 }
 function recTimerStart(t0){
-  const el = $("#recTime"); if (el) el.textContent = "0:00";
+  const q = (typeof REC !== "undefined" && REC.viewer) ? "#imgRecTime" : "#recTime";
+  const el = $(q); if (el) el.textContent = "0:00";
   REC.timer = setInterval(function(){
     const sec = Math.floor((Date.now() - t0) / 1000);
-    const t = $("#recTime"); if (t) t.textContent = recTimeText(sec);
+    const t = $(q); if (t) t.textContent = recTimeText(sec);
     if (sec >= 300) stopRec(true);
   }, 250);
 }
 function stopRec(send){
   if (!REC.rec) return;
   if (REC.native) {
+    const wasViewer = !!REC.viewer;
     REC.native = false;
     REC.rec = null;
     if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
     setRecUi(false);
-    if (!send) { try { Native.cancelVoiceRecording(); } catch(e){} return; }
+    if (!send) {
+      try { Native.cancelVoiceRecording(); } catch(e){}
+      if (wasViewer) { REC.viewer = false; try { closeImage(); } catch(e){} }
+      return;
+    }
     const cap = ta ? String(ta.value || "").trim() : "";
     if (cap && ta) { ta.value = ""; try { autosize(); updateSend(); draftClear(); } catch(e){} }
     const { base, auth } = mediaBaseAuth();
     try { Native.stopVoiceRecording(C.id, S.id, S.name, base, auth, cap); }
     catch(e){ toast("Не удалось отправить голосовое"); }
+    if (wasViewer) { REC.viewer = false; try { closeImage(); } catch(e){} }
     return;
   }
   REC.discard = !send;
@@ -10834,10 +10927,12 @@ async function startRec(){
   }
 }
 window.onVoiceStopped = function(ok){
+  const wasViewer = !!REC.viewer;
   REC.native = false;
   REC.rec = null;
   if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
   setRecUi(false);
+  if (wasViewer) { REC.viewer = false; try { closeImage(); } catch(e){} }
   if (ok) { try { toast("Голосовое отправлено"); } catch(e){} }
 };
 $("#btnMic").addEventListener("click", function(){ if (REC.rec) stopRec(true); else startRec(); });

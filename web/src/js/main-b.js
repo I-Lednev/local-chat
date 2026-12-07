@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.85 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.86 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2110,39 +2110,50 @@ function recTimeText(sec){
   return m + ":" + String(s).padStart(2, "0");
 }
 function setRecUi(on){
-  const b = $("#btnMic"), bar = $("#recInline");
+  const viewer = !!(typeof REC !== "undefined" && REC && REC.viewer);
+  const b = viewer ? $("#imgMic") : $("#btnMic");
+  const bar = viewer ? $("#imgRecInline") : $("#recInline");
   if (b) {
     b.classList.toggle("rec", on);
     b.title = on ? "Остановить и отправить" : "Голосовое сообщение";
   }
   if (bar) bar.hidden = !on;
-  const inp = $("#input"), att = $("#btnAttach"), snd = $("#btnSend");
+  const inp = viewer ? $("#imgInput") : $("#input");
+  const att = viewer ? null : $("#btnAttach");
+  const snd = viewer ? $("#imgSend") : $("#btnSend");
   if (inp) inp.hidden = !!on;
   if (att) att.hidden = !!on;
   if (snd) snd.hidden = !!on;
-  try { updateComposerSpace(); } catch(e){}
+  if (!viewer) { try { updateComposerSpace(); } catch(e){} }
 }
 function recTimerStart(t0){
-  const el = $("#recTime"); if (el) el.textContent = "0:00";
+  const q = (typeof REC !== "undefined" && REC.viewer) ? "#imgRecTime" : "#recTime";
+  const el = $(q); if (el) el.textContent = "0:00";
   REC.timer = setInterval(function(){
     const sec = Math.floor((Date.now() - t0) / 1000);
-    const t = $("#recTime"); if (t) t.textContent = recTimeText(sec);
+    const t = $(q); if (t) t.textContent = recTimeText(sec);
     if (sec >= 300) stopRec(true);
   }, 250);
 }
 function stopRec(send){
   if (!REC.rec) return;
   if (REC.native) {
+    const wasViewer = !!REC.viewer;
     REC.native = false;
     REC.rec = null;
     if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
     setRecUi(false);
-    if (!send) { try { Native.cancelVoiceRecording(); } catch(e){} return; }
+    if (!send) {
+      try { Native.cancelVoiceRecording(); } catch(e){}
+      if (wasViewer) { REC.viewer = false; try { closeImage(); } catch(e){} }
+      return;
+    }
     const cap = ta ? String(ta.value || "").trim() : "";
     if (cap && ta) { ta.value = ""; try { autosize(); updateSend(); draftClear(); } catch(e){} }
     const { base, auth } = mediaBaseAuth();
     try { Native.stopVoiceRecording(C.id, S.id, S.name, base, auth, cap); }
     catch(e){ toast("Не удалось отправить голосовое"); }
+    if (wasViewer) { REC.viewer = false; try { closeImage(); } catch(e){} }
     return;
   }
   REC.discard = !send;
@@ -2208,10 +2219,12 @@ async function startRec(){
   }
 }
 window.onVoiceStopped = function(ok){
+  const wasViewer = !!REC.viewer;
   REC.native = false;
   REC.rec = null;
   if (REC.timer) { clearInterval(REC.timer); REC.timer = 0; }
   setRecUi(false);
+  if (wasViewer) { REC.viewer = false; try { closeImage(); } catch(e){} }
   if (ok) { try { toast("Голосовое отправлено"); } catch(e){} }
 };
 $("#btnMic").addEventListener("click", function(){ if (REC.rec) stopRec(true); else startRec(); });
