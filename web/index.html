@@ -60,6 +60,18 @@
   .ibtn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .ibtn.primary{background:linear-gradient(180deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
 
+/* 5.91: «дышащий» логотип при загрузке */
+#bootSplash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:16px;background:#0b0f14;
+  transition:opacity .4s ease}
+#bootSplash.off{opacity:0;pointer-events:none}
+#bootSplash.gone{display:none}
+#bootLogo{width:104px;height:104px;border-radius:24px;
+  animation:bootBreathe 1.8s ease-in-out infinite;
+  filter:drop-shadow(0 0 22px rgba(76,154,255,.35))}
+#bootText{font:500 13px/1.4 system-ui,Segoe UI,Arial;color:#8b98a8;letter-spacing:.2px}
+@keyframes bootBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion: reduce){#bootLogo{animation:none}}
   /* ---------- views ---------- */
   .view{flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
   .view[hidden]{display:none}
@@ -372,6 +384,19 @@
 .msgretry{margin-top:6px;padding:4px 10px;border-radius:8px;border:1px solid #a33;
   background:#3a1515;color:#ffd6d6;font-size:12px;cursor:pointer}
 .msgretry:disabled{opacity:.7;cursor:default}
+/* 5.91: копирование сообщения при наведении (ПК) */
+.msgcopy{display:none}
+@media (hover:hover) and (pointer:fine){
+  .msg{position:relative}
+  .msgcopy{display:flex;position:absolute;top:6px;right:8px;z-index:3;
+    width:28px;height:28px;align-items:center;justify-content:center;
+    border-radius:8px;border:1px solid var(--line);background:rgba(21,29,39,.92);
+    color:var(--muted);cursor:pointer;opacity:0;transition:opacity .15s}
+  .msg:hover .msgcopy{opacity:1}
+  .msgcopy:hover{color:var(--txt);border-color:var(--accent)}
+  .msgcopy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;
+    stroke-linecap:round;stroke-linejoin:round}
+}
   /* ---------- composer ---------- */
   #composer{
     position:absolute; bottom:0; left:0; right:0; z-index:6;
@@ -1816,6 +1841,10 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
 <style id="uiElements"></style>
 </head>
 <body>
+<div id="bootSplash" aria-hidden="true">
+  <svg id="bootLogo" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
+  <div id="bootText">Загружаю…</div>
+</div>
 <div id="authScreen" hidden>
   <div class="authcard">
     <div class="authlogo" id="authLogo">
@@ -2701,7 +2730,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.90 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.91 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -3013,6 +3042,34 @@ if (NATIVE) document.documentElement.classList.add("native");
 // веб/ПК (не телефон и не ТВ) — постоянная левая колонка и две панели
 const PC_WEB = !NATIVE && !TV;
 if (PC_WEB) document.documentElement.classList.add("pc-web");
+
+/* 5.91: экран загрузки с «дышащим» логотипом (веб/ПК) */
+const BOOT = { info: false, chats: false, prefetch: false, firstChat: false, done: false, timer: 0, total: 0, n: 0 };
+function bootText(t){ const e = document.getElementById("bootText"); if (e) e.textContent = t; }
+function bootDone(){
+  if (BOOT.done) return;
+  BOOT.done = true;
+  if (BOOT.timer) { clearTimeout(BOOT.timer); BOOT.timer = 0; }
+  const el = document.getElementById("bootSplash");
+  if (!el) return;
+  el.classList.add("off");
+  setTimeout(function(){ el.classList.add("gone"); }, 450);
+}
+function bootMaybeDone(){
+  if (BOOT.done) return;
+  if (!BOOT.info || !BOOT.chats || !BOOT.prefetch) return;
+  if (PC_WEB && !BOOT.firstChat) return;
+  bootDone();
+}
+function bootInit(){
+  const el = document.getElementById("bootSplash");
+  if (!el) return;
+  if (NATIVE && !PC_WEB) { el.classList.add("gone"); BOOT.done = true; return; }
+  bootText("Загружаю…");
+  el.addEventListener("click", bootDone);
+  BOOT.timer = setTimeout(function(){ bootText("Открываю кэш…"); bootDone(); }, 15000);
+}
+try { bootInit(); } catch(e){}
 /* 5.85: при клавиатуре шапка/затемнение остаются у видимой области */
 function syncVvTop(){
   try {
@@ -3436,6 +3493,7 @@ function showAuth(mode){
   authError("");
   $("#authScreen").hidden = false;
   document.body.classList.add("authing");
+  try { bootDone(); } catch(e){}
   setTimeout(() => { try { (reg ? $("#authRegLogin") : $("#authLogin")).focus(); } catch(e){} }, 60);
 }
 function hideAuth(){
@@ -5880,6 +5938,20 @@ function renderMessage(m){
   col.appendChild(acts); col.appendChild(time);
 
   wrap.appendChild(col);
+  if (PC_WEB) {
+    const cp = document.createElement("button");
+    cp.type = "button"; cp.className = "msgcopy"; cp.title = "Копировать";
+    cp.innerHTML = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+    cp.addEventListener("click", async function(ev){
+      ev.stopPropagation();
+      const fn = (m.file && m.file.name) ? "/" + encodeURIComponent(m.file.name) : "";
+      let val = m.kind === "file" ? (origin() + "/files/" + m.id + fn) : String(m.text || "");
+      if (m.kind === "file" && String(m.text || "").trim()) val = String(m.text).trim() + "\n" + val;
+      const ok = await copyText(val);
+      toast(ok ? "Скопировано" : "Не удалось скопировать");
+    });
+    wrap.appendChild(cp);
+  }
   b.addEventListener("click", (ev) => {
     if (ev.target.closest("a") || ev.target.tagName === "IMG") return;
     wrap.classList.toggle("open");
@@ -9150,7 +9222,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.90 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.91 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -10474,6 +10546,7 @@ async function openChat(id){
   if (!(S.info && S.info.cloud)) renderCloudChats();
   loadChatState();
   markCurrentRead();
+  if (!BOOT.done) { BOOT.firstChat = true; bootMaybeDone(); }
 }
 
 async function newChat(preset){
@@ -12785,6 +12858,59 @@ if (NATIVE) {
 }
 
 let appStarted = false;
+/* 5.91: прогрев первых страниц всех чатов под логотипом */
+async function bootPrefetch(){
+  const items = [];
+  const seen = new Set();
+  function add(list, src){
+    (list || []).forEach(function(c){
+      if (!c || !c.id) return;
+      const k = src + ":" + c.id;
+      if (seen.has(k)) return;
+      seen.add(k);
+      items.push({ c: c, src: src });
+    });
+  }
+  const phoneOk = !!API || (typeof isServerApp === "function" && isServerApp())
+    || (typeof isLocalPage === "function" && isLocalPage());
+  if (phoneOk) add(C.list, "phone");
+  if (CLOUD.token) add(CLOUD.chats, "cloud");
+  const cur = LS.get("lc.chat", "");
+  items.sort(function(a, b){
+    const ac = (a.c.id === cur) ? 1 : 0, bc = (b.c.id === cur) ? 1 : 0;
+    if (ac !== bc) return bc - ac;
+    return Number(b.c.last || 0) - Number(a.c.last || 0);
+  });
+  const list = items.slice(0, 40);
+  BOOT.total = list.length;
+  BOOT.n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    bootText("Загружаю чаты… " + (i + 1) + "/" + list.length);
+    try {
+      const call = it.src === "cloud" ? cloudApi : localApi;
+      const baseKey = it.src === "cloud"
+        ? ("lc.hist:cloud:" + CLOUD.base + ":")
+        : ("lc.hist:" + (API || "local") + ":");
+      const r = await call("/api/messages?chat=" + encodeURIComponent(it.c.id) + "&since=0&wait=0");
+      const msgs = Array.isArray(r && r.messages) ? r.messages : [];
+      if (msgs.length) {
+        LS.set(baseKey + it.c.id, JSON.stringify({
+          epoch: r.epoch || 0, last: r.last || 0,
+          msgs: msgs.slice(-Math.min(MAX_CACHE, 60))
+        }));
+      }
+      BOOT.n = i + 1;
+    } catch(e) {
+      if (S.offline) break;
+    }
+    await new Promise(function(res){ setTimeout(res, 25); });
+  }
+  BOOT.prefetch = true;
+  bootText("Открываю чат…");
+  bootMaybeDone();
+}
+
 async function startApp(){
   if (appStarted) return;
   appStarted = true;
@@ -12803,7 +12929,9 @@ async function startApp(){
   restoreStateCache();
   try { renderChats(); renderHomeLists(); } catch(e){}
   await loadInfo();
+  BOOT.info = true; bootMaybeDone();
   await loadChats();
+  BOOT.chats = true; bootMaybeDone();
   await loadChatState();
   ensurePhoneLink();
   if (!(S.info && S.info.cloud)) {
@@ -12812,6 +12940,7 @@ async function startApp(){
     renderCloudChats();
     if (CLOUD.token) { await loadCloudInfo(); await loadCloudChats(); }
   }
+  await bootPrefetch();
   if (AUTH_TOKEN && stayOn() && !getCloudDevice()
       && (AUTH_FROM_URL || LS.get("lc.device.enrollPending") === "1")) {
     try { await enrollCloudDevice(AUTH_TOKEN, "auth"); } catch(e){}
@@ -12852,8 +12981,11 @@ async function startApp(){
       }
     } catch(e){}
   }
-
-  // телевизор: если сервер телефона ещё не известен — ищем его в сети
+  if (PC_WEB && !BOOT.done) {
+    const hasAny = (C.list || []).length || (CLOUD.chats || []).length;
+    if (!hasAny) { BOOT.firstChat = true; bootMaybeDone(); }
+    else setTimeout(function(){ if (!BOOT.firstChat) { BOOT.firstChat = true; bootMaybeDone(); } }, 2500);
+  }
   if (TV && !LS.get("lc.server", "")) {
     setTimeout(() => { try { Native.discover(); } catch(e){} }, 800);
   }

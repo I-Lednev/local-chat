@@ -23,6 +23,34 @@ if (NATIVE) document.documentElement.classList.add("native");
 // веб/ПК (не телефон и не ТВ) — постоянная левая колонка и две панели
 const PC_WEB = !NATIVE && !TV;
 if (PC_WEB) document.documentElement.classList.add("pc-web");
+
+/* 5.91: экран загрузки с «дышащим» логотипом (веб/ПК) */
+const BOOT = { info: false, chats: false, prefetch: false, firstChat: false, done: false, timer: 0, total: 0, n: 0 };
+function bootText(t){ const e = document.getElementById("bootText"); if (e) e.textContent = t; }
+function bootDone(){
+  if (BOOT.done) return;
+  BOOT.done = true;
+  if (BOOT.timer) { clearTimeout(BOOT.timer); BOOT.timer = 0; }
+  const el = document.getElementById("bootSplash");
+  if (!el) return;
+  el.classList.add("off");
+  setTimeout(function(){ el.classList.add("gone"); }, 450);
+}
+function bootMaybeDone(){
+  if (BOOT.done) return;
+  if (!BOOT.info || !BOOT.chats || !BOOT.prefetch) return;
+  if (PC_WEB && !BOOT.firstChat) return;
+  bootDone();
+}
+function bootInit(){
+  const el = document.getElementById("bootSplash");
+  if (!el) return;
+  if (NATIVE && !PC_WEB) { el.classList.add("gone"); BOOT.done = true; return; }
+  bootText("Загружаю…");
+  el.addEventListener("click", bootDone);
+  BOOT.timer = setTimeout(function(){ bootText("Открываю кэш…"); bootDone(); }, 15000);
+}
+try { bootInit(); } catch(e){}
 /* 5.85: при клавиатуре шапка/затемнение остаются у видимой области */
 function syncVvTop(){
   try {
@@ -446,6 +474,7 @@ function showAuth(mode){
   authError("");
   $("#authScreen").hidden = false;
   document.body.classList.add("authing");
+  try { bootDone(); } catch(e){}
   setTimeout(() => { try { (reg ? $("#authRegLogin") : $("#authLogin")).focus(); } catch(e){} }, 60);
 }
 function hideAuth(){
@@ -2890,6 +2919,20 @@ function renderMessage(m){
   col.appendChild(acts); col.appendChild(time);
 
   wrap.appendChild(col);
+  if (PC_WEB) {
+    const cp = document.createElement("button");
+    cp.type = "button"; cp.className = "msgcopy"; cp.title = "Копировать";
+    cp.innerHTML = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+    cp.addEventListener("click", async function(ev){
+      ev.stopPropagation();
+      const fn = (m.file && m.file.name) ? "/" + encodeURIComponent(m.file.name) : "";
+      let val = m.kind === "file" ? (origin() + "/files/" + m.id + fn) : String(m.text || "");
+      if (m.kind === "file" && String(m.text || "").trim()) val = String(m.text).trim() + "\n" + val;
+      const ok = await copyText(val);
+      toast(ok ? "Скопировано" : "Не удалось скопировать");
+    });
+    wrap.appendChild(cp);
+  }
   b.addEventListener("click", (ev) => {
     if (ev.target.closest("a") || ev.target.tagName === "IMG") return;
     wrap.classList.toggle("open");

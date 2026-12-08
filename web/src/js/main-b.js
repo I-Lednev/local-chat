@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.90 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.91 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -1395,6 +1395,7 @@ async function openChat(id){
   if (!(S.info && S.info.cloud)) renderCloudChats();
   loadChatState();
   markCurrentRead();
+  if (!BOOT.done) { BOOT.firstChat = true; bootMaybeDone(); }
 }
 
 async function newChat(preset){
@@ -3706,6 +3707,59 @@ if (NATIVE) {
 }
 
 let appStarted = false;
+/* 5.91: прогрев первых страниц всех чатов под логотипом */
+async function bootPrefetch(){
+  const items = [];
+  const seen = new Set();
+  function add(list, src){
+    (list || []).forEach(function(c){
+      if (!c || !c.id) return;
+      const k = src + ":" + c.id;
+      if (seen.has(k)) return;
+      seen.add(k);
+      items.push({ c: c, src: src });
+    });
+  }
+  const phoneOk = !!API || (typeof isServerApp === "function" && isServerApp())
+    || (typeof isLocalPage === "function" && isLocalPage());
+  if (phoneOk) add(C.list, "phone");
+  if (CLOUD.token) add(CLOUD.chats, "cloud");
+  const cur = LS.get("lc.chat", "");
+  items.sort(function(a, b){
+    const ac = (a.c.id === cur) ? 1 : 0, bc = (b.c.id === cur) ? 1 : 0;
+    if (ac !== bc) return bc - ac;
+    return Number(b.c.last || 0) - Number(a.c.last || 0);
+  });
+  const list = items.slice(0, 40);
+  BOOT.total = list.length;
+  BOOT.n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    bootText("Загружаю чаты… " + (i + 1) + "/" + list.length);
+    try {
+      const call = it.src === "cloud" ? cloudApi : localApi;
+      const baseKey = it.src === "cloud"
+        ? ("lc.hist:cloud:" + CLOUD.base + ":")
+        : ("lc.hist:" + (API || "local") + ":");
+      const r = await call("/api/messages?chat=" + encodeURIComponent(it.c.id) + "&since=0&wait=0");
+      const msgs = Array.isArray(r && r.messages) ? r.messages : [];
+      if (msgs.length) {
+        LS.set(baseKey + it.c.id, JSON.stringify({
+          epoch: r.epoch || 0, last: r.last || 0,
+          msgs: msgs.slice(-Math.min(MAX_CACHE, 60))
+        }));
+      }
+      BOOT.n = i + 1;
+    } catch(e) {
+      if (S.offline) break;
+    }
+    await new Promise(function(res){ setTimeout(res, 25); });
+  }
+  BOOT.prefetch = true;
+  bootText("Открываю чат…");
+  bootMaybeDone();
+}
+
 async function startApp(){
   if (appStarted) return;
   appStarted = true;
@@ -3724,7 +3778,9 @@ async function startApp(){
   restoreStateCache();
   try { renderChats(); renderHomeLists(); } catch(e){}
   await loadInfo();
+  BOOT.info = true; bootMaybeDone();
   await loadChats();
+  BOOT.chats = true; bootMaybeDone();
   await loadChatState();
   ensurePhoneLink();
   if (!(S.info && S.info.cloud)) {
@@ -3733,6 +3789,7 @@ async function startApp(){
     renderCloudChats();
     if (CLOUD.token) { await loadCloudInfo(); await loadCloudChats(); }
   }
+  await bootPrefetch();
   if (AUTH_TOKEN && stayOn() && !getCloudDevice()
       && (AUTH_FROM_URL || LS.get("lc.device.enrollPending") === "1")) {
     try { await enrollCloudDevice(AUTH_TOKEN, "auth"); } catch(e){}
@@ -3773,8 +3830,11 @@ async function startApp(){
       }
     } catch(e){}
   }
-
-  // телевизор: если сервер телефона ещё не известен — ищем его в сети
+  if (PC_WEB && !BOOT.done) {
+    const hasAny = (C.list || []).length || (CLOUD.chats || []).length;
+    if (!hasAny) { BOOT.firstChat = true; bootMaybeDone(); }
+    else setTimeout(function(){ if (!BOOT.firstChat) { BOOT.firstChat = true; bootMaybeDone(); } }, 2500);
+  }
   if (TV && !LS.get("lc.server", "")) {
     setTimeout(() => { try { Native.discover(); } catch(e){} }, 800);
   }

@@ -30,3 +30,16 @@
   .ibtn:active{transform:scale(.96)}
   .ibtn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .ibtn.primary{background:linear-gradient(180deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
+
+/* 5.91: «дышащий» логотип при загрузке */
+#bootSplash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:16px;background:#0b0f14;
+  transition:opacity .4s ease}
+#bootSplash.off{opacity:0;pointer-events:none}
+#bootSplash.gone{display:none}
+#bootLogo{width:104px;height:104px;border-radius:24px;
+  animation:bootBreathe 1.8s ease-in-out infinite;
+  filter:drop-shadow(0 0 22px rgba(76,154,255,.35))}
+#bootText{font:500 13px/1.4 system-ui,Segoe UI,Arial;color:#8b98a8;letter-spacing:.2px}
+@keyframes bootBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@media (prefers-reduced-motion: reduce){#bootLogo{animation:none}}
