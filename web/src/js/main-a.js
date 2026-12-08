@@ -1481,8 +1481,10 @@ function enterOfflineMode(reason){
   const off = $("#offline");
   if (off) {
     off.classList.add("on");
-    off.textContent = (reason ? reason + " · " : "") +
-      "локальные чаты только для чтения, облачные работают · нажмите, чтобы повторить";
+    const tail = (MODE !== "cloud" && !isServerApp())
+      ? "работаем без телефона · показан кэш чатов"
+      : "локальные чаты только для чтения, облачные работают";
+    off.textContent = (reason ? reason + " · " : "") + tail + " · нажмите, чтобы повторить";
   }
   if (!was) {
     try { renderChats(); renderHomeLists(); } catch(e){}
@@ -1555,6 +1557,7 @@ async function heartbeatTick(){
         loadInfo(); loadChats(); loadChatState();
         if (CLOUD.token) loadCloudChats();
         pollNow();
+        syncStart();
       } catch(err) {}
     }
   } catch(e) {
@@ -3792,6 +3795,113 @@ async function askCaptionAndUpload(files){
   queueUploads(arr, String(cap || "").trim());
 }
 
+/* 5.90: мгновенная отправка — временный пузырь, затем замена настоящим */
+let TMP_SEQ = 0;
+function tmpMessage(text, chat, reply){
+  return {
+    id: "t" + (++TMP_SEQ) + "-" + Date.now(),
+    ts: Date.now(), kind: "text", chat: chat,
+    from: S.name, fromId: S.id,
+    text: text, reply: reply || null, _pending: true
+  };
+}
+function removeLocalMessage(m){
+  if (!m) return;
+  try { S.seen.delete(m.id); } catch(e){}
+  S.msgs = (S.msgs || []).filter(function(x){ return String(x && x.id) !== String(m.id); });
+  const el = document.getElementById("m" + m.id);
+  if (el) el.remove();
+}
+function markMessageFailed(m, text, reply){
+  const el = document.getElementById("m" + m.id);
+  if (!el) return;
+  el.classList.add("failed");
+  const b = el.querySelector(".bubble");
+  if (!b || b.querySelector(".msgretry")) return;
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "msgretry"; btn.textContent = "Повторить";
+  btn.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    btn.disabled = true; btn.textContent = "Отправляю…";
+    deliverText(m, text, reply);
+  });
+  b.appendChild(btn);
+}
+async function deliverText(tmp, text, reply){
+  const chat = tmp.chat || C.id;
+  try {
+    const m = await api("/api/messages", {
+      method: "POST", headers: jsonHeaders(),
+      body: JSON.stringify({ text: text, chat: chat, reply: reply })
+    });
+    removeLocalMessage(tmp);
+    outboxRemove(tmp);
+    if (m && !S.seen.has(m.id)) {
+      renderMessage(m); scrollBottom(true);
+    } else if (m) {
+      const el = document.getElementById("m" + m.id);
+      if (el) el.classList.remove("pending", "failed");
+    }
+    saveHist();
+    if (m && m.ts) {
+      const cc = findChatByKey(currentChatKey());
+      if (cc) { cc.last = Math.max(cc.last || 0, Number(m.ts) || 0); cc.unread = 0; }
+    }
+    markCurrentRead(m && m.id);
+    renderHomeChats();
+    pollNow();
+    return m;
+  } catch(e) {
+    markMessageFailed(tmp, text, reply);
+    outboxSave(tmp, text, reply);
+    toast(e.message || "Не отправлено", 3500);
+    throw e;
+  }
+}
+/* исходящая очередь: переживает обрыв и перезагрузку */
+function outboxKey(){ return "lc.outbox"; }
+function outboxList(){
+  try { const a = JSON.parse(LS.get(outboxKey(), "[]")); return Array.isArray(a) ? a : []; } catch(e){ return []; }
+}
+function outboxSave(tmp, text, reply){
+  try {
+    const a = outboxList();
+    if (!a.some(function(x){ return x.tmpId === tmp.id; })) {
+      a.push({ tmpId: tmp.id, chat: tmp.chat, text: text, reply: reply || null, ts: Date.now() });
+      LS.set(outboxKey(), JSON.stringify(a.slice(-50)));
+    }
+  } catch(e){}
+}
+function outboxRemove(tmp){
+  try {
+    const a = outboxList().filter(function(x){ return x.tmpId !== tmp.id; });
+    LS.set(outboxKey(), JSON.stringify(a));
+  } catch(e){}
+}
+let outboxBusy = false;
+async function flushOutbox(){
+  if (outboxBusy || S.offline) return;
+  const a = outboxList();
+  if (!a.length) return;
+  outboxBusy = true;
+  try {
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i];
+      try {
+        const m = await api("/api/messages", {
+          method: "POST", headers: jsonHeaders(),
+          body: JSON.stringify({ text: x.text, chat: x.chat, reply: x.reply || null })
+        });
+        if (m) {
+          try { LS.set(outboxKey(), JSON.stringify(outboxList().filter(function(y){ return y.tmpId !== x.tmpId; }))); } catch(e){}
+          if (String(C.id) === String(x.chat) && !S.seen.has(m.id)) { renderMessage(m); scrollBottom(true); }
+        }
+      } catch(e) { break; }
+    }
+  } finally {
+    outboxBusy = false;
+  }
+}
 async function sendText(){
   const ta = $("#input");
   if (typeof sendPasteTray === "function" && $("#pasteTray") && !$("#pasteTray").hidden) {
@@ -3810,23 +3920,18 @@ async function sendText(){
     kind: replyMsg.kind || "text"
   } : null;
   ta.value = ""; autosize(); updateSend(); draftClear();
+  const tmp = tmpMessage(text, C.id, reply);
+  renderMessage(tmp);
+  const tmpEl = document.getElementById("m" + tmp.id);
+  if (tmpEl) tmpEl.classList.add("pending");
+  scrollBottom(true);
   try {
-    const m = await api("/api/messages", {
-      method: "POST", headers: jsonHeaders(),
-      body: JSON.stringify({ text: text, chat: C.id, reply: reply })
-    });
+    const m = await deliverText(tmp, text, reply);
     cancelReply();
-    renderMessage(m); scrollBottom(true);
-    saveHist();
-    if (m && m.ts) {
-      const cc = findChatByKey(currentChatKey());
-      if (cc) { cc.last = Math.max(cc.last || 0, Number(m.ts) || 0); cc.unread = 0; }
+    if (m && m.id != null && !document.getElementById("m" + m.id) && !S.seen.has(m.id)) {
+      renderMessage(m); scrollBottom(true);
     }
-    markCurrentRead(m && m.id);
-    renderHomeChats();
-    pollNow();
   } catch(e) {
-    toast(e.message || "Не отправлено", 3500);
     if (!ta.value) { ta.value = text; autosize(); updateSend(); draftSet(text); }
     if (reply) { REPLY = replyMsg; const bar = $("#replyBar"); if (bar) bar.hidden = false; }
   }
@@ -3923,6 +4028,7 @@ async function poll(){
     setOffline(false);
     S.fails = 0;
     if (!S.connected) { S.connected = true; hideConnectPanel(); }
+    if (outboxList().length) flushOutbox();
     // удалённые сообщения убираем сразу, без перезапуска
     if (Array.isArray(r.deleted) && r.deleted.length) {
       const del = new Set(r.deleted.map(Number));
@@ -3992,6 +4098,116 @@ async function poll(){
   if (!S.running) return;
   pollTimer = setTimeout(poll, document.visibilityState === "hidden" ? 1500 : 0);
 }
+
+/* 5.90: реагируем на возврат сети и вкладки — без ожидания таймера */
+try {
+  window.addEventListener("online", function(){ try { pollNow(); flushOutbox(); } catch(e){} });
+  window.addEventListener("offline", function(){ try { setOffline(true); } catch(e){} });
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden) { try { pollNow(); flushOutbox(); } catch(e){} }
+  });
+} catch(e){}
+
+/* 5.90: фоновая синхронизация всех чатов (0,5 с активно / 3 с в фоне) */
+const SYNC = { last: 0, timer: 0, busy: false, fails: 0, ready: false, at: 0 };
+function syncStart(){
+  if (SYNC.timer) return;
+  if (!SYNC.ready) SYNC.last = Math.max(SYNC.last || 0, S.last || 0);
+  syncTick();
+}
+function syncStop(){
+  if (SYNC.timer) { clearTimeout(SYNC.timer); SYNC.timer = 0; }
+}
+function syncChatSource(key){
+  const p = String(key || "").split(":")[0];
+  if (p === "cloud") return CLOUD.chats || [];
+  if (p === "lan") return LAN.chats || [];
+  return C.list || [];
+}
+function syncApplyChats(list){
+  if (!Array.isArray(list) || !list.length) return;
+  let changed = false;
+  list.forEach(function(s){
+    if (!s || !s.id) return;
+    const arr = syncChatSource(s.key);
+    let c = null;
+    for (let i = 0; i < arr.length; i++) { if (String(arr[i] && arr[i].id) === String(s.id)) { c = arr[i]; break; } }
+    if (!c) return;
+    if (Number(c.last) !== Number(s.last) || Number(c.unread) !== Number(s.unread)
+        || String(c.lastText || "") !== String(s.lastText || "")) changed = true;
+    c.last = s.last; c.unread = s.unread; c.lastText = s.lastText;
+    c.count = s.count; c.key = s.key; c.pinned = s.pinned;
+    c.lastId = s.lastId;
+  });
+  if (changed) { try { renderHomeChats(); } catch(e){} }
+}
+async function syncTick(){
+  SYNC.timer = 0;
+  if (SYNC.busy || !S.running) return;
+  if (S.offline) {
+    SYNC.timer = setTimeout(syncTick, document.visibilityState === "hidden" ? 5000 : 2000);
+    return;
+  }
+  const mySeq = CHAT_SWITCH;
+  SYNC.busy = true;
+  try {
+    const r = await api("/api/sync?since=" + (SYNC.last || 0));
+    if (mySeq !== CHAT_SWITCH) return;
+    SYNC.fails = 0;
+    SYNC.at = Date.now();
+    if (!r || typeof r.last !== "number") return;
+    if (!SYNC.ready) {
+      SYNC.last = r.last;
+      SYNC.ready = true;
+      syncApplyChats(r.chats);
+      return;
+    }
+    if (Number(r.epoch) !== Number(S.epoch)) {
+      S.epoch = r.epoch;
+      SYNC.last = r.last;
+      syncApplyChats(r.chats);
+      return;
+    }
+    if (r.last < SYNC.last) {
+      SYNC.last = r.last;
+      syncApplyChats(r.chats);
+      return;
+    }
+    const msgs = Array.isArray(r.messages) ? r.messages : [];
+    let changedCurrent = false;
+    msgs.forEach(function(m){
+      if (!m) return;
+      if (String(m.chat) === String(C.id)) {
+        if (!S.seen.has(m.id)) { renderMessage(m); changedCurrent = true; }
+      }
+    });
+    if (changedCurrent) {
+      if (nearBottom()) scrollBottom(true);
+      saveHist();
+      if (!document.hidden) markCurrentRead();
+    }
+    if (Array.isArray(r.deleted) && r.deleted.length) {
+      const del = new Set(r.deleted.map(Number));
+      S.msgs = (S.msgs || []).filter(function(m){ return !del.has(Number(m && m.id)); });
+      del.forEach(function(id){
+        const n = document.getElementById("m" + id);
+        if (n) n.remove();
+      });
+    }
+    if (r.last > SYNC.last) SYNC.last = r.last;
+    syncApplyChats(r.chats);
+  } catch(e) {
+    SYNC.fails = (SYNC.fails || 0) + 1;
+  } finally {
+    SYNC.busy = false;
+  }
+  if (!S.running) return;
+  const hidden = document.visibilityState === "hidden";
+  let delay = hidden ? 3000 : 500;
+  if (SYNC.fails > 0) delay = Math.min(5000, 500 + SYNC.fails * 500);
+  SYNC.timer = setTimeout(syncTick, delay);
+}
+try { window.addEventListener("online", function(){ try { SYNC.fails = 0; syncStart(); } catch(e){} }); } catch(e){}
 
 /* инфо и подключение */
 function localPhoneConnected(){
@@ -4088,6 +4304,7 @@ async function loadInfo(){
     updatePhoneStatus();
     startClientsPolling();
     startCloudHeartbeat();
+    syncStart();
     if (S.info && S.info.role === "guest") enterGuest(S.info);
   } catch(e){
     const msg = String((e && e.message) || "");
@@ -4097,6 +4314,7 @@ async function loadInfo(){
     if (inf && inf.info && !S.info) S.info = inf.info;
     enterOfflineMode("Сервер не в сети");
     startCloudHeartbeat();
+    syncStart();
   }
 }
 

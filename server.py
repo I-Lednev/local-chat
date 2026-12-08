@@ -1350,6 +1350,27 @@ class Store:
                 self.cond.wait(timeout)
             return self.epoch, [m for m in self.messages if m.get("chat") == chat and m["id"] > since]
 
+    def sync(self, since, owner=""):
+        """5.90: изменения по всем чатам владельца за один запрос."""
+        with self.cond:
+            vis = [m for m in self.messages if not m.get("hidden")]
+            last = max([int(m.get("id", 0)) for m in vis], default=0)
+            out = []
+            if since < last:
+                allowed = None
+                if owner:
+                    allowed = {c["id"] for c in self.chats if c.get("owner") == owner}
+                for m in vis:
+                    mid = int(m.get("id", 0))
+                    if mid <= since:
+                        continue
+                    if allowed is not None and m.get("chat") not in allowed:
+                        continue
+                    out.append(m)
+                out.sort(key=lambda x: int(x.get("id", 0)))
+                out = out[:300]
+            return last, out
+
     def get(self, mid):
         with self.cond:
             for m in self.messages:
@@ -1872,6 +1893,8 @@ class Handler(BaseHTTPRequestHandler):
             allowed = True
         elif path == "/api/messages" and method in ("GET", "POST"):
             allowed = True
+        elif path == "/api/sync" and method == "GET":
+            allowed = True
         elif path.startswith("/api/messages/") and method == "DELETE":
             allowed = True
         elif path == "/api/upload" and method in ("PUT", "POST"):
@@ -2014,6 +2037,27 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 info["role"] = "host"
             return self._json(info)
+
+        if path == "/api/sync":
+            if not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            try:
+                since = int(qs.get("since", ["0"])[0] or 0)
+            except ValueError:
+                since = 0
+            owner = self._account_id()
+            g = getattr(self, "guest", None)
+            if g:
+                last, msgs = STORE.sync(since, "")
+                msgs = [m for m in msgs if m.get("chat") == g["id"]]
+                return self._json({"epoch": STORE.epoch, "last": last, "messages": msgs,
+                                   "chats": [], "deleted": STORE.deleted_ids()})
+            if CFG.get("auth") and not owner:
+                return self._err(401, "нужен вход")
+            last, msgs = STORE.sync(since, owner)
+            return self._json({"epoch": STORE.epoch, "last": last, "messages": msgs,
+                               "chats": STORE.chat_list(owner),
+                               "deleted": STORE.deleted_ids()})
 
         if path == "/api/messages":
             if not self._pin_ok():

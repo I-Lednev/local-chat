@@ -299,3 +299,11 @@
 
 /* 5.60: подпись фото наследует шрифт */
 #feed .bubble .caption{font-size:inherit!important}
+
+/* 5.90: мгновенная отправка — состояния сообщения */
+.msg.pending .bubble{opacity:.62}
+.msg.pending .bubble::after{content:"⏳";font-size:11px;opacity:.75;margin-left:6px}
+.msg.failed .bubble{border-color:#a33 !important;background:rgba(140,30,30,.18) !important}
+.msgretry{margin-top:6px;padding:4px 10px;border-radius:8px;border:1px solid #a33;
+  background:#3a1515;color:#ffd6d6;font-size:12px;cursor:pointer}
+.msgretry:disabled{opacity:.7;cursor:default}

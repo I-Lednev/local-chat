@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.89.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.90 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -1813,6 +1813,16 @@ function updateSettingsVisibility(){
     $("#deviceDetail").hidden = true;
     curDeviceView = null;
   }
+  try {
+    const about = $("#about");
+    if (about) {
+      const ping = (typeof PHONE !== "undefined" && PHONE.ping != null) ? (PHONE.ping + " мс") : "—";
+      const ago = (typeof SYNC !== "undefined" && SYNC.at)
+        ? (Math.max(0, Math.round((Date.now() - SYNC.at) / 1000)) + " с назад") : "—";
+      const q = (typeof outboxList === "function") ? outboxList().length : 0;
+      about.textContent = "CleanLink · пинг " + ping + " · синхронизация " + ago + (q ? " · в очереди " + q : "");
+    }
+  } catch(e){}
 }
 function updateDevicesBtn(){
   updateSettingsVisibility();
