@@ -309,7 +309,7 @@
 .msgretry:disabled{opacity:.7;cursor:default}
 /* 5.92.1: копирование — под пузырём, только ПК-веб */
 .msg .col{position:relative}
-.msgcopy{display:flex;position:absolute;top:100%;margin-top:0;z-index:6;
+.msgcopy{display:flex;position:absolute;top:100%;margin-top:-18px;z-index:6;
   width:24px;height:24px;align-items:center;justify-content:center;
   border-radius:50%;border:1px solid rgba(76,154,255,.5);
   background:rgba(76,154,255,.16);color:#a8ccff;cursor:pointer;
