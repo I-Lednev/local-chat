@@ -386,19 +386,20 @@
 .msgretry:disabled{opacity:.7;cursor:default}
 /* 5.92.1: копирование — под пузырём, только ПК-веб */
 .msg .col{position:relative}
-.msgcopy{display:flex;position:absolute;top:100%;margin-top:3px;z-index:6;
-  width:30px;height:30px;align-items:center;justify-content:center;
+.msgcopy{display:flex;position:absolute;top:100%;margin-top:0;z-index:6;
+  width:24px;height:24px;align-items:center;justify-content:center;
   border-radius:50%;border:1px solid rgba(76,154,255,.5);
   background:rgba(76,154,255,.16);color:#a8ccff;cursor:pointer;
   opacity:0;pointer-events:none;transition:opacity .15s,background .15s;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  box-shadow:0 2px 10px rgba(0,0,0,.25)}
+  box-shadow:0 2px 8px rgba(0,0,0,.22)}
+.msgcopy::before{content:"";position:absolute;left:-8px;right:-8px;top:-14px;bottom:-8px}
 .msg:not(.own) .msgcopy{right:0}
 .msg.own .msgcopy{left:0}
 .msg:hover{z-index:5}
 .msg:hover .msgcopy{opacity:1;pointer-events:auto}
 .msgcopy:hover{background:rgba(76,154,255,.3);color:#d6e8ff;border-color:rgba(76,154,255,.8)}
-.msgcopy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;
+.msgcopy svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;
   stroke-linecap:round;stroke-linejoin:round}
   /* ---------- composer ---------- */
   #composer{
@@ -2733,7 +2734,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.92.1 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.92.2 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -9268,7 +9269,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.92.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.92.2 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
