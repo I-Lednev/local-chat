@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.91.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.91.2 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -1387,6 +1387,7 @@ async function openChat(id){
   restoreHist();
   setView("chat");
   scrollBottom(true);
+  stickToBottom(2000);
   updateComposerSpace();
   setTimeout(loadFullHistory, 0);
   pollNow();

@@ -1353,6 +1353,7 @@ async function loadFullHistory(){
     showEmpty(!S.msgs.length);
     saveHist();
     scrollBottom(true);
+    if (STICK.on) stickTick();
     try { updateChatScroll(); } catch(e){}
   } catch(e) {
   } finally {
@@ -1449,6 +1450,48 @@ async function prefetchHistories(src){
 
 function nearBottom(){ return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 140; }
 function scrollBottom(force){ if (force || nearBottom()) feed.scrollTop = feed.scrollHeight; setTimeout(updateChatScroll, 0); }
+
+/* 5.91.2: при входе в чат держим ленту внизу, пока догружается содержимое */
+const STICK = { on: false, until: 0, lastTop: 0, timer: 0 };
+function stickJump(){
+  if (!STICK.on) return;
+  try { feed.scrollTop = feed.scrollHeight; } catch(e){}
+  STICK.lastTop = feed.scrollTop;
+}
+function stickTick(){
+  if (!STICK.on) return;
+  if (Date.now() > STICK.until) { STICK.on = false; return; }
+  const top = feed.scrollTop;
+  if (top < STICK.lastTop - 24) { STICK.on = false; return; } // пользователь сам ушёл вверх
+  const max = feed.scrollHeight - feed.clientHeight;
+  if (max > 0 && max - top > 8) { try { feed.scrollTop = max; } catch(e){} }
+  STICK.lastTop = feed.scrollTop;
+}
+function stickToBottom(ms){
+  STICK.on = true;
+  STICK.until = Date.now() + (ms || 2000);
+  STICK.lastTop = feed.scrollTop;
+  stickJump();
+  requestAnimationFrame(stickJump);
+  setTimeout(stickJump, 40);
+  setTimeout(stickJump, 160);
+  clearTimeout(STICK.timer);
+  (function loop(){
+    if (!STICK.on) return;
+    stickTick();
+    if (STICK.on) STICK.timer = setTimeout(loop, 120);
+  })();
+}
+function stickRelease(){ STICK.on = false; clearTimeout(STICK.timer); STICK.timer = 0; }
+try {
+  feed.addEventListener("load", function(){ if (STICK.on) stickTick(); }, true);
+  feed.addEventListener("error", function(){ if (STICK.on) stickTick(); }, true);
+  feed.addEventListener("loadedmetadata", function(){ if (STICK.on) stickTick(); }, true);
+  try {
+    const mo = new MutationObserver(function(){ if (STICK.on) stickTick(); });
+    mo.observe(feed, { childList: true });
+  } catch(e){}
+} catch(e){}
 
 /* ТВ-веб: пузыри прокрутки ленты справа */
 function updateChatScroll(){
