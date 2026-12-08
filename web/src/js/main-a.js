@@ -2974,7 +2974,7 @@ function renderMessage(m){
       const ok = await copyText(val);
       toast(ok ? "Скопировано" : "Не удалось скопировать");
     });
-    wrap.appendChild(cp);
+    col.appendChild(cp);
   }
   b.addEventListener("click", (ev) => {
     if (ev.target.closest("a") || ev.target.tagName === "IMG") return;
