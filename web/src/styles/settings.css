@@ -50,7 +50,7 @@
   .setarrow{flex:0 0 auto;color:#5c6b7d;font-size:22px;line-height:1;padding-right:2px}
 
   /* локальная сеть */
-  #localNet,#localServer,#adminScreen,#adminMsgScreen,#adminBgScreen,#serverScreen{
+  #localNet,#localServer,#adminScreen,#adminMsgScreen,#adminBgScreen,#serverScreen,#serverMemScreen{
     position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
     padding-top:env(safe-area-inset-top)
   }
@@ -60,7 +60,8 @@
   #adminMsgScreen{z-index:98}
   #adminBgScreen{z-index:98}
   #serverScreen{z-index:98}
-  #localNet[hidden],#localServer[hidden],#adminScreen[hidden],#adminMsgScreen[hidden],#adminBgScreen[hidden],#serverScreen[hidden]{display:none}
+  #serverMemScreen{z-index:99}
+  #localNet[hidden],#localServer[hidden],#adminScreen[hidden],#adminMsgScreen[hidden],#adminBgScreen[hidden],#serverScreen[hidden],#serverMemScreen[hidden]{display:none}
   #setAdminGroup{border-top:0;margin-top:0;padding-top:0}
   /* статус сервера */
   .srvgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
