@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.94.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.95 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2006,7 +2006,16 @@ $("#setEditAll").addEventListener("change", (e) => {
   toast(e.target.checked ? "Редактирование разрешено" : "Редактирование выключено");
 });
 $("#setName").addEventListener("click", function(){ openSettingsSystem("name"); });
-$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
+const sndOn = $("#setSoundOn");
+if (sndOn) {
+  sndOn.checked = LS.get("lc.sound", "1") !== "0";
+  sndOn.addEventListener("change", function(){
+    LS.set("lc.sound", this.checked ? "1" : "0");
+    toast(this.checked ? "Звук сообщений включён" : "Звук сообщений выключен");
+  });
+}
+const sndTest = $("#setSoundTest");
+if (sndTest) sndTest.addEventListener("click", function(){ playPop(true); });$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
   openSettingsSystem("updates");
   setTimeout(function(){

@@ -53,7 +53,7 @@ public class ServerService extends Service implements ServerHost {
     static final long LOCAL_POLL_MS = 25000L;
 
     /** Облачные чаты опрашиваем раз в 20 с для уведомлений. */
-    static final long CLOUD_POLL_MS = 20000L;
+    static final long CLOUD_POLL_MS = 6000L;
     static final String CLOUD_BASE = "https://chat.l-chat.ru";
 
     static volatile ServerService INSTANCE;
@@ -659,7 +659,7 @@ public class ServerService extends Service implements ServerHost {
         }
         try {
             mainHandler.removeCallbacks(cloudPollRun);
-            mainHandler.postDelayed(cloudPollRun, CLOUD_POLL_MS);
+            mainHandler.postDelayed(cloudPollRun, 500L);
         } catch (Exception ignored) {}
     }
 
@@ -694,7 +694,7 @@ public class ServerService extends Service implements ServerHost {
             if (cid.length() == 0) continue;
             live.add(cid);
             String name = c.optString("name", "Чат");
-            long last = c.optLong("last", 0);
+            long last = c.optLong("lastId", 0);
             long prev;
             boolean known;
             synchronized (cloudSeen) {

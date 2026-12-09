@@ -2472,6 +2472,20 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="setmain"><b>Доступ с устройства</b><span>Адрес, QR, сервер, PIN</span></div>
       <div class="setarrow">›</div>
     </button>
+    <label class="setrow" id="setSoundOnRow">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/></svg>
+      </div>
+      <div class="setmain"><b>Звук сообщений</b><span>Короткий «пузырь» при новом сообщении</span></div>
+      <input type="checkbox" id="setSoundOn" checked>
+    </label>
+    <button class="setrow" id="setSoundTest" type="button">
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </div>
+      <div class="setmain"><b>Прослушать звук</b><span>Проверить, как звучит</span></div>
+      <div class="setarrow">›</div>
+    </button>
     <button class="setrow" id="setUpdates">
       <div class="seticon">
         <svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
@@ -2767,7 +2781,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.94.1 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.95 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -7187,6 +7201,42 @@ function armNotifyPermission(){
   document.addEventListener("click", ask, true);
 }
 try { armNotifyPermission(); } catch(e){}
+
+/* 5.95: короткий «пузырь» нового сообщения (Web Audio, без файла) */
+let AUDIO_CTX = null;
+function audioCtx(){
+  if (AUDIO_CTX) return AUDIO_CTX;
+  try { AUDIO_CTX = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ AUDIO_CTX = null; }
+  return AUDIO_CTX;
+}
+function playPop(force){
+  if (!force && LS.get("lc.sound", "1") === "0") return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  try { if (ctx.state === "suspended") ctx.resume(); } catch(e){}
+  const t = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, t);
+    osc.frequency.exponentialRampToValueAtTime(220, t + 0.12);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.16, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.18);
+  } catch(e){}
+}
+try {
+  const unlock = function(){
+    try { const c = audioCtx(); if (c && c.state === "suspended") c.resume(); } catch(e){}
+    document.removeEventListener("pointerdown", unlock, true);
+    document.removeEventListener("keydown", unlock, true);
+  };
+  document.addEventListener("pointerdown", unlock, true);
+  document.addEventListener("keydown", unlock, true);
+} catch(e){}
 /* опрос чата */
 let pollTimer = null, pollAbort = null, CHAT_SWITCH = 0, pollStartAt = 0;
 let lastHomeSync = 0;
@@ -7233,7 +7283,9 @@ async function poll(){
     } else {
       if (r.messages && r.messages.length) {
         const wasNear = nearBottom();
+        const hadIncoming = r.messages.some(function(m){ return m && !(m.fromId && m.fromId === S.id); });
         r.messages.forEach(m => renderMessage(m));
+        if (hadIncoming && document.visibilityState === "visible") playPop();
         if (wasNear) scrollBottom(true); else $("#toBottom").classList.add("on");
         if (document.visibilityState === "hidden") {
           document.title = "• CleanLink";
@@ -7375,14 +7427,17 @@ async function syncTick(){
     }
     const msgs = Array.isArray(r.messages) ? r.messages : [];
     let changedCurrent = false;
+    let syncIncoming = false;
     msgs.forEach(function(m){
       if (!m) return;
       if (String(m.chat) === String(C.id)) {
         if (!S.seen.has(m.id)) { renderMessage(m); changedCurrent = true; }
       } else {
+        if (!(m.fromId && m.fromId === S.id)) syncIncoming = true;
         notifyIncoming(m, m.chat, chatNameAny(m.chat));
       }
     });
+    if (syncIncoming && document.visibilityState === "visible") playPop();
     if (changedCurrent) {
       if (nearBottom()) scrollBottom(true);
       saveHist();
@@ -9445,7 +9500,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.94.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.95 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -11380,7 +11435,16 @@ $("#setEditAll").addEventListener("change", (e) => {
   toast(e.target.checked ? "Редактирование разрешено" : "Редактирование выключено");
 });
 $("#setName").addEventListener("click", function(){ openSettingsSystem("name"); });
-$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
+const sndOn = $("#setSoundOn");
+if (sndOn) {
+  sndOn.checked = LS.get("lc.sound", "1") !== "0";
+  sndOn.addEventListener("change", function(){
+    LS.set("lc.sound", this.checked ? "1" : "0");
+    toast(this.checked ? "Звук сообщений включён" : "Звук сообщений выключен");
+  });
+}
+const sndTest = $("#setSoundTest");
+if (sndTest) sndTest.addEventListener("click", function(){ playPop(true); });$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
   openSettingsSystem("updates");
   setTimeout(function(){

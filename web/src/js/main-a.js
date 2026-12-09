@@ -4131,6 +4131,42 @@ function armNotifyPermission(){
   document.addEventListener("click", ask, true);
 }
 try { armNotifyPermission(); } catch(e){}
+
+/* 5.95: короткий «пузырь» нового сообщения (Web Audio, без файла) */
+let AUDIO_CTX = null;
+function audioCtx(){
+  if (AUDIO_CTX) return AUDIO_CTX;
+  try { AUDIO_CTX = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ AUDIO_CTX = null; }
+  return AUDIO_CTX;
+}
+function playPop(force){
+  if (!force && LS.get("lc.sound", "1") === "0") return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  try { if (ctx.state === "suspended") ctx.resume(); } catch(e){}
+  const t = ctx.currentTime;
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, t);
+    osc.frequency.exponentialRampToValueAtTime(220, t + 0.12);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.16, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.18);
+  } catch(e){}
+}
+try {
+  const unlock = function(){
+    try { const c = audioCtx(); if (c && c.state === "suspended") c.resume(); } catch(e){}
+    document.removeEventListener("pointerdown", unlock, true);
+    document.removeEventListener("keydown", unlock, true);
+  };
+  document.addEventListener("pointerdown", unlock, true);
+  document.addEventListener("keydown", unlock, true);
+} catch(e){}
 /* опрос чата */
 let pollTimer = null, pollAbort = null, CHAT_SWITCH = 0, pollStartAt = 0;
 let lastHomeSync = 0;
@@ -4177,7 +4213,9 @@ async function poll(){
     } else {
       if (r.messages && r.messages.length) {
         const wasNear = nearBottom();
+        const hadIncoming = r.messages.some(function(m){ return m && !(m.fromId && m.fromId === S.id); });
         r.messages.forEach(m => renderMessage(m));
+        if (hadIncoming && document.visibilityState === "visible") playPop();
         if (wasNear) scrollBottom(true); else $("#toBottom").classList.add("on");
         if (document.visibilityState === "hidden") {
           document.title = "• CleanLink";
@@ -4319,14 +4357,17 @@ async function syncTick(){
     }
     const msgs = Array.isArray(r.messages) ? r.messages : [];
     let changedCurrent = false;
+    let syncIncoming = false;
     msgs.forEach(function(m){
       if (!m) return;
       if (String(m.chat) === String(C.id)) {
         if (!S.seen.has(m.id)) { renderMessage(m); changedCurrent = true; }
       } else {
+        if (!(m.fromId && m.fromId === S.id)) syncIncoming = true;
         notifyIncoming(m, m.chat, chatNameAny(m.chat));
       }
     });
+    if (syncIncoming && document.visibilityState === "visible") playPop();
     if (changedCurrent) {
       if (nearBottom()) scrollBottom(true);
       saveHist();
