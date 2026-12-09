@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.95 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.95.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2015,7 +2015,17 @@ if (sndOn) {
   });
 }
 const sndTest = $("#setSoundTest");
-if (sndTest) sndTest.addEventListener("click", function(){ playPop(true); });$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
+if (sndTest) sndTest.addEventListener("click", function(){ playPop(true); });
+const batRow = $("#setBattery");
+if (batRow) {
+  if (NATIVE) batRow.hidden = false;
+  batRow.addEventListener("click", function(){
+    try {
+      if (NATIVE && window.Native && Native.openBatterySettings) Native.openBatterySettings();
+      else toast("Настройки → Батарея → Не ограничивать CleanLink");
+    } catch(e){ toast("Настройки → Батарея → Не ограничивать CleanLink"); }
+  });
+}$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
   openSettingsSystem("updates");
   setTimeout(function(){

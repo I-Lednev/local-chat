@@ -695,6 +695,7 @@ public class ServerService extends Service implements ServerHost {
             live.add(cid);
             String name = c.optString("name", "Чат");
             long last = c.optLong("lastId", 0);
+            long lastTs = c.optLong("last", 0);
             long prev;
             boolean known;
             synchronized (cloudSeen) {
@@ -704,8 +705,13 @@ public class ServerService extends Service implements ServerHost {
             }
             // первый проход — только запоминаем, без уведомлений
             if (!known) {
-                synchronized (cloudSeen) { cloudSeen.put(cid, last); }
-                continue;
+                boolean fresh = last > 0 && lastTs > 0
+                        && (System.currentTimeMillis() - lastTs) < 5 * 60 * 1000L;
+                if (!fresh) {
+                    synchronized (cloudSeen) { cloudSeen.put(cid, last); }
+                    continue;
+                }
+                prev = Math.max(0, last - 1);
             }
             if (last <= prev) continue;
             String notifyText = null;

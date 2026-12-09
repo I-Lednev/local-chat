@@ -2299,6 +2299,18 @@ public class MainActivity extends Activity implements ServerHost {
     /** Мост для страницы: window.Native.* */
     class Bridge {
         @JavascriptInterface
+        public void openBatterySettings() {
+            try {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + MainActivity.this.getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                MainActivity.this.startActivity(i);
+            } catch (Throwable e) {
+                try { MainActivity.this.startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Throwable ignored) {}
+            }
+        }
+
+        @JavascriptInterface
         public String list() {
             return notes.listJson();
         }

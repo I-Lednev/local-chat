@@ -2486,6 +2486,13 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="setmain"><b>Прослушать звук</b><span>Проверить, как звучит</span></div>
       <div class="setarrow">›</div>
     </button>
+    <button class="setrow" id="setBattery" type="button" hidden>
+      <div class="seticon">
+        <svg viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><path d="M6 10v4M10 10v4"/></svg>
+      </div>
+      <div class="setmain"><b>Фоновая работа</b><span>Чтобы система не усыпляла приложение</span></div>
+      <div class="setarrow">›</div>
+    </button>
     <button class="setrow" id="setUpdates">
       <div class="seticon">
         <svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
@@ -2781,7 +2788,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.95 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.95.1 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -9500,7 +9507,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.95 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.95.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -11444,7 +11451,17 @@ if (sndOn) {
   });
 }
 const sndTest = $("#setSoundTest");
-if (sndTest) sndTest.addEventListener("click", function(){ playPop(true); });$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
+if (sndTest) sndTest.addEventListener("click", function(){ playPop(true); });
+const batRow = $("#setBattery");
+if (batRow) {
+  if (NATIVE) batRow.hidden = false;
+  batRow.addEventListener("click", function(){
+    try {
+      if (NATIVE && window.Native && Native.openBatterySettings) Native.openBatterySettings();
+      else toast("Настройки → Батарея → Не ограничивать CleanLink");
+    } catch(e){ toast("Настройки → Батарея → Не ограничивать CleanLink"); }
+  });
+}$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
   openSettingsSystem("updates");
   setTimeout(function(){
