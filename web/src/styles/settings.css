@@ -284,3 +284,16 @@
   vertical-align:-2px;animation:updspin .8s linear infinite}
 @keyframes updspin{to{transform:rotate(360deg)}}
 #btnCheckUpdate:disabled{opacity:.8}
+/* 5.93: экран памяти сервера */
+.srvcard.tap{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;
+  transition:border-color .15s,background .15s}
+.srvcard.tap:hover{border-color:var(--accent);background:#121c28}
+.memsum{margin-bottom:4px}
+.memlist{display:flex;flex-direction:column;gap:8px}
+.memrow{background:#0e151e;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.memtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.memname{font-size:13px;color:var(--txt);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.memcount{color:var(--mute);font-size:11px}
+.memsize{flex:0 0 auto;font-size:12px;color:var(--mute)}
+.membar{height:4px;border-radius:99px;background:#1a2533;overflow:hidden;margin-top:7px}
+.membar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4c9aff,#8ac6ff)}

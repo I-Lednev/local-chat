@@ -4745,9 +4745,10 @@ function renderServerStatus(d){
         '<div class="srvbig">' + fmtSize(tr.total || 0) + (limit > 0 ? (' / ' + limitLabel) : '') + '</div>' +
         '<div class="srvsub">RX ' + fmtSize(tr.rx || 0) + ' · TX ' + fmtSize(tr.tx || 0) + ' · ' + esc(tr.month || '') + '</div>' +
         (limit > 0 ? srvBar(trPct) : '') + '</div>' +
-      '<div class="srvcard"><div class="srvlabel">Память</div>' +
+      '<button class="srvcard tap" id="srvMemCard" type="button"><div class="srvlabel">Память ›</div>' +
         '<div class="srvbig">' + fmtSize(mem.used || 0) + ' / ' + fmtSize(mem.total || 0) + '</div>' +
-        '<div class="srvsub">доступно ' + fmtSize(mem.available || 0) + ' · swap ' + fmtSize(mem.swap_used || 0) + '</div>' + srvBar(memPct) + '</div>' +
+        '<div class="srvsub">доступно ' + fmtSize(mem.available || 0) + ' · swap ' + fmtSize(mem.swap_used || 0) + '</div>' + srvBar(memPct) +
+        '<div class="srvsub" style="margin-top:6px">нажми — программы по памяти</div></button>' +
       '<div class="srvcard"><div class="srvlabel">CPU и uptime</div>' +
         '<div class="srvbig">' + (cpu.count || 1) + ' ядра</div>' +
         '<div class="srvsub">load ' + (cpu.load || []).join(' / ') + '</div>' +
@@ -4765,6 +4766,8 @@ function renderServerStatus(d){
       '<div class="srvrow"><span>История</span><b>' + esc((d.history && d.history.retention) || 'бессрочно') + ' · бэкап ' + esc((d.history && d.history.backup) || 'daily') + '</b></div>' +
       '<div class="srvrow"><span>Служба</span><b>' + esc(d.service || '') + '</b></div>' +
     '</div>';
+  const mc = $("#srvMemCard");
+  if (mc) mc.addEventListener("click", openServerMemory);
 }
 async function loadServerStatus(){
   const body = $("#serverBody");
@@ -4777,6 +4780,8 @@ async function loadServerStatus(){
   }
 }
 function openServer(){
+  stopServerMemory();
+  const mem = $("#serverMemScreen"); if (mem) mem.hidden = true;
   const page = $("#serverScreen");
   if (!page) return;
   const sc = $("#settingsScreen");
@@ -4786,4 +4791,68 @@ function openServer(){
   page.hidden = false;
   loadServerStatus();
 }
+/* 5.93: экран памяти сервера */
+let srvMemTimer = 0;
+function stopServerMemory(){
+  if (srvMemTimer) { clearInterval(srvMemTimer); srvMemTimer = 0; }
+}
+function openServerMemory(){
+  stopServerMemory();
+  const page = $("#serverMemScreen");
+  if (!page) return;
+  const srv = $("#serverScreen");
+  if (srv) srv.hidden = true;
+  page.hidden = false;
+  loadServerMemory(false);
+  srvMemTimer = setInterval(function(){
+    if (document.visibilityState !== "hidden" && !page.hidden) loadServerMemory(true);
+  }, 3000);
+}
+function closeServerMemory(){
+  stopServerMemory();
+  const page = $("#serverMemScreen");
+  if (page) page.hidden = true;
+  const srv = $("#serverScreen");
+  if (srv) srv.hidden = false;
+}
+async function loadServerMemory(quiet){
+  const body = $("#srvMemBody");
+  if (!body) return;
+  if (!quiet) body.innerHTML = '<div class="srvempty">Загрузка…</div>';
+  try {
+    const d = await api("/api/server/memory");
+    renderServerMemory(d || {});
+  } catch(e) {
+    if (!quiet) body.innerHTML = '<div class="srvempty srverr">Не удалось получить память сервера.</div>';
+  }
+}
+function renderServerMemory(d){
+  const body = $("#srvMemBody");
+  if (!body) return;
+  const pct = Number(d.percent) || 0;
+  const groups = Array.isArray(d.groups) ? d.groups : [];
+  const maxMb = groups.length ? Math.max(1, Number(groups[0].mb) || 1) : 1;
+  let html = '<div class="srvcard memsum">' +
+    '<div class="srvlabel">Оперативная память</div>' +
+    '<div class="srvbig">' + fmtSize(d.used || 0) + ' / ' + fmtSize(d.total || 0) + '</div>' +
+    '<div class="srvsub">свободно ' + fmtSize(d.available || 0) + ' · занято ' + pct.toFixed(1) + '%' +
+      (Number(d.swap_total) ? (' · swap ' + fmtSize(d.swap_used || 0)) : '') + '</div>' +
+    srvBar(pct) + '</div>' +
+    '<div class="hint" style="margin:14px 2px 8px">Программы по памяти</div><div class="memlist">';
+  if (!groups.length) {
+    html += '<div class="srvempty">Нет данных о процессах.</div>';
+  }
+  groups.forEach(function(g){
+    const mb = Number(g.mb) || 0;
+    const w = Math.max(2, Math.min(100, mb * 100 / maxMb));
+    html += '<div class="memrow"><div class="memtop">' +
+      '<div class="memname">' + esc(g.name || '?') +
+        (Number(g.count) > 1 ? (' <span class="memcount">×' + g.count + '</span>') : '') + '</div>' +
+      '<div class="memsize">' + fmtSize(Math.round(mb * 1048576)) + ' · ' + (Number(g.pct) || 0) + '%</div>' +
+      '</div><div class="membar"><i style="width:' + w.toFixed(1) + '%"></i></div></div>';
+  });
+  html += '</div>';
+  body.innerHTML = html;
+}
+
 

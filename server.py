@@ -227,6 +227,129 @@ def _ui_save(data):
         pass
 
 
+def server_memory():
+    """5.93: память сервера + процессы по RSS."""
+    total = avail = swap_total = swap_used = 0
+    try:
+        mi = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                mi[k] = int(v.strip().split()[0]) * 1024
+        total = int(mi.get("MemTotal", 0))
+        avail = int(mi.get("MemAvailable", mi.get("MemFree", 0)))
+        swap_total = int(mi.get("SwapTotal", 0))
+        swap_free = int(mi.get("SwapFree", 0))
+        swap_used = max(0, swap_total - swap_free)
+    except Exception:  # noqa: BLE001
+        pass
+    if not total and os.name == "nt":
+        try:
+            import ctypes
+
+            class _MS(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            ms = _MS()
+            ms.dwLength = ctypes.sizeof(ms)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+            total = int(ms.ullTotalPhys)
+            avail = int(ms.ullAvailPhys)
+            swap_total = int(ms.ullTotalPageFile)
+            swap_used = max(0, swap_total - int(ms.ullAvailPageFile))
+        except Exception:  # noqa: BLE001
+            pass
+    used = max(0, total - avail)
+    procs = []
+    try:
+        import psutil  # type: ignore
+        for p in psutil.process_iter(["pid", "name", "memory_info"]):
+            try:
+                info = p.info
+                rss = int((info.get("memory_info") or object()).rss or 0)
+                if rss <= 0:
+                    continue
+                procs.append({"pid": int(info.get("pid") or 0),
+                              "name": (info.get("name") or "?").strip()[:60],
+                              "bytes": rss})
+            except Exception:  # noqa: BLE001
+                continue
+    except Exception:  # noqa: BLE001
+        try:
+            for pid in os.listdir("/proc"):
+                if not pid.isdigit():
+                    continue
+                try:
+                    nm, rss = "?", 0
+                    with open("/proc/%s/status" % pid, "r", encoding="utf-8") as f:
+                        for line in f:
+                            if line.startswith("Name:"):
+                                nm = line.split(":", 1)[1].strip()
+                            elif line.startswith("VmRSS:"):
+                                rss = int(line.split()[1]) * 1024
+                                break
+                    if rss > 0:
+                        procs.append({"pid": int(pid), "name": nm[:60], "bytes": rss})
+                except Exception:  # noqa: BLE001
+                    continue
+        except Exception:  # noqa: BLE001
+            try:
+                out = subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], timeout=10)
+                if isinstance(out, bytes):
+                    out = out.decode("cp866", "replace")
+                for line in out.splitlines():
+                    parts = [p.strip('"') for p in line.split('","')]
+                    if len(parts) >= 5:
+                        try:
+                            digits = re.sub(r"\D", "", parts[4])
+                            kb = int(digits) if digits else 0
+                        except Exception:  # noqa: BLE001
+                            kb = 0
+                        if kb > 0:
+                            try:
+                                pid = int(parts[1])
+                            except Exception:  # noqa: BLE001
+                                pid = 0
+                            procs.append({"pid": pid, "name": parts[0][:60], "bytes": kb * 1024})
+            except Exception:  # noqa: BLE001
+                pass
+    procs.sort(key=lambda x: -x["bytes"])
+    top = []
+    for i, p in enumerate(procs[:100]):
+        pct = (p["bytes"] * 100.0 / total) if total else 0
+        top.append({"pid": p["pid"], "name": p["name"],
+                    "mb": round(p["bytes"] / 1048576.0, 1), "pct": round(pct, 1)})
+    groups = {}
+    for p in procs:
+        g = groups.get(p["name"]) or {"name": p["name"], "bytes": 0, "count": 0}
+        g["bytes"] += p["bytes"]
+        g["count"] += 1
+        groups[p["name"]] = g
+    glist = sorted(groups.values(), key=lambda x: -x["bytes"])
+    gtop = []
+    for g in glist[:60]:
+        gtop.append({"name": g["name"], "mb": round(g["bytes"] / 1048576.0, 1),
+                     "pct": round((g["bytes"] * 100.0 / total) if total else 0, 1),
+                     "count": g["count"]})
+    return {
+        "ok": True, "total": total, "used": used, "available": avail,
+        "free": avail,
+        "percent": round((used * 100.0 / total) if total else 0, 1),
+        "swap_total": swap_total, "swap_used": swap_used,
+        "processes": top, "groups": gtop,
+    }
+
+
 def server_status():
     du = shutil.disk_usage(DATA_DIR if os.path.isdir(DATA_DIR) else "/")
     mem = {}
@@ -1960,6 +2083,18 @@ class Handler(BaseHTTPRequestHandler):
             tpls = [t for t in data.get("templates", []) if t.get("scope") == scope]
             active = data.get("active", {}).get(scope, 0)
             return self._json({"templates": tpls, "active": active})
+
+        if path == "/api/server/memory":
+            if CFG.get("auth"):
+                acc = self._current_account()
+                if not acc or acc.get("role") != "admin":
+                    return self._err(403, "только администратор")
+            elif not self._pin_ok():
+                return self._err(401, "нужен PIN")
+            try:
+                return self._json(server_memory())
+            except Exception as exc:  # noqa: BLE001
+                return self._err(500, "память: %s" % exc)
 
         if path == "/api/server-status":
             if CFG.get("auth"):

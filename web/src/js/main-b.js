@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.92.3 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.93 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2069,6 +2069,8 @@ $("#adminMsgBack").addEventListener("click", openAdmin);
 $("#adminBgBack").addEventListener("click", openAdmin);
 $("#serverBack").addEventListener("click", openAdmin);
 $("#serverRefresh").addEventListener("click", loadServerStatus);
+$("#srvMemBack").addEventListener("click", closeServerMemory);
+$("#srvMemRefresh").addEventListener("click", function(){ loadServerMemory(false); });
 $("#setDevices").addEventListener("click", openSettingsDevices);
 $("#sheetBack").addEventListener("click", openSettings);
 $("#devicesBack").addEventListener("click", openSettings);
@@ -3911,6 +3913,7 @@ function appBack(){
   if (!$("#cloudMenu").hidden) { closeCloudMenu(); return true; }
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return true; }
   if (!$("#localServer").hidden) { openSettings(); return true; }
+  if ($("#serverMemScreen") && !$("#serverMemScreen").hidden) { closeServerMemory(); return true; }
   if (!$("#serverScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminMsgScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminBgScreen").hidden) { openAdmin(); return true; }
