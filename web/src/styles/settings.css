@@ -298,3 +298,5 @@
 .memsize{flex:0 0 auto;font-size:12px;color:var(--mute)}
 .membar{height:4px;border-radius:99px;background:#1a2533;overflow:hidden;margin-top:7px}
 .membar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4c9aff,#8ac6ff)}
+/* 5.94.1: кнопка личного кабинета на экране сервера */
+.srvlc{width:100%;margin-top:12px;padding:9px 12px;font-size:13px}

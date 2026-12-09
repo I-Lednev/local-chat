@@ -4817,6 +4817,11 @@ function renderServerStatus(d){
     '<div class="srvlist">' +
       '<div class="srvrow"><span>Провайдер</span><b>' + esc(bill.provider || 'не указано') + '</b></div>' +
       '<div class="srvrow"><span>Тариф</span><b>' + esc(bill.tariff || 'не указано') + '</b></div>' +
+      '<div class="srvrow"><span>Код клиента</span><b>' + esc(bill.client_code || '—') + '</b></div>' +
+      '<div class="srvrow"><span>Лицевой счёт</span><b>' + esc(bill.account_code || '—') + '</b></div>' +
+      '<div class="srvrow"><span>Дата регистрации</span><b>' + esc(bill.registered || '—') + '</b></div>' +
+      '<div class="srvrow"><span>Оборот за год</span><b>' + esc(bill.annual ? (bill.annual + ' ' + (bill.currency || 'RUB')) : '—') + '</b></div>' +
+      '<div class="srvrow"><span>Услуга</span><b>' + esc(bill.service || '—') + '</b></div>' +
       '<div class="srvrow"><span>Оплачено до</span><b>' + esc(pay) + '</b></div>' +
       '<div class="srvrow"><span>Следующая оплата</span><b>' + esc(next) + '</b></div>' +
       '<div class="srvrow"><span>Сумма</span><b>' + esc(price) + '</b></div>' +
@@ -4825,9 +4830,18 @@ function renderServerStatus(d){
       '<div class="srvrow"><span>CleanLink на диске</span><b>' + fmtSize(d.cleanlink_size || 0) + '</b></div>' +
       '<div class="srvrow"><span>История</span><b>' + esc((d.history && d.history.retention) || 'бессрочно') + ' · бэкап ' + esc((d.history && d.history.backup) || 'daily') + '</b></div>' +
       '<div class="srvrow"><span>Служба</span><b>' + esc(d.service || '') + '</b></div>' +
-    '</div>';
+    '</div>' +
+    '<button class="btn srvlc" id="srvCabinet" type="button">Личный кабинет FirstByte</button>';
   const mc = $("#srvMemCard");
   if (mc) mc.addEventListener("click", openServerMemory);
+  const cb = $("#srvCabinet");
+  if (cb) cb.addEventListener("click", function(){
+    const url = "https://billing.firstbyte.ru/billmgr?startform=dashboard";
+    try {
+      if (NATIVE && window.Native && Native.open) Native.open(url);
+      else window.open(url, "_blank", "noopener");
+    } catch(e){}
+  });
 }
 async function loadServerStatus(){
   const body = $("#serverBody");
