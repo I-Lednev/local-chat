@@ -2765,7 +2765,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.93.1 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.94 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -7133,21 +7133,60 @@ function notifyText(m){
   const t = String(m.text || "").replace(/\s+/g, " ").trim();
   return t.length > 180 ? (t.slice(0, 180) + "…") : (t || "новое сообщение");
 }
-let lastNotifyId = "", lastNotifyAt = 0;
-function notifyIncoming(m){
-  if (!NATIVE || !window.Native || typeof Native.notifyMessage !== "function") return;
-  if (!m || (m.fromId && m.fromId === S.id)) return;
-  const idKey = String(m.id);
-  if (idKey === lastNotifyId) return;
-  if (Date.now() - lastNotifyAt < 2000) return;
-  lastNotifyId = idKey;
-  lastNotifyAt = Date.now();
-  try {
-    Native.notifyMessage(String(C.id), chatName(C.id) || C.name || "CleanLink", notifyText(m));
-  } catch(e){}
+function chatNameAny(id){
+  const all = [].concat(C.list || [], CLOUD.chats || [], LAN.chats || []);
+  const c = all.find(function(x){ return x && String(x.id) === String(id); });
+  return c ? (c.name || "Чат") : "CleanLink";
 }
+function openChatById(id){
+  const inCloud = (CLOUD.chats || []).some(function(c){ return c && String(c.id) === String(id); });
+  if (inCloud) { MODE = "cloud"; document.body.classList.add("cloudmode"); }
+  else { MODE = "local"; document.body.classList.remove("cloudmode"); }
+  try { openChat(id); } catch(e){}
+}
+const NOTIFIED = new Set();
+function notifyIncoming(m, chatId, chatTitle){
+  if (!m || (m.fromId && m.fromId === S.id)) return;
+  const chat = chatId || m.chat || C.id;
+  if (String(chat) === String(C.id) && document.visibilityState !== "hidden") return;
+  const key = String(chat) + ":" + String(m.id);
+  if (NOTIFIED.has(key)) return;
+  NOTIFIED.add(key);
+  if (NOTIFIED.size > 800) { try { NOTIFIED.delete(NOTIFIED.values().next().value); } catch(e){} }
+  const title = chatTitle || chatNameAny(chat);
+  const body = notifyText(m);
+  if (NATIVE && window.Native && typeof Native.notifyMessage === "function") {
+    try { Native.notifyMessage(String(chat), title, body); } catch(e){}
+    return;
+  }
+  if (typeof Notification === "undefined") return;
+  if (Notification.permission === "granted") {
+    try {
+      const n = new Notification(title, { body: body, tag: "cl-" + chat });
+      n.onclick = function(){
+        try { window.focus(); } catch(e){}
+        openChatById(chat);
+        try { n.close(); } catch(e){}
+      };
+    } catch(e){}
+  } else if (Notification.permission === "default") {
+    armNotifyPermission();
+  }
+}
+let notifyPermArmed = false;
+function armNotifyPermission(){
+  if (notifyPermArmed || typeof Notification === "undefined") return;
+  if (Notification.permission !== "default") return;
+  notifyPermArmed = true;
+  const ask = function(){
+    document.removeEventListener("click", ask, true);
+    try { Notification.requestPermission(); } catch(e){}
+  };
+  document.addEventListener("click", ask, true);
+}
+try { armNotifyPermission(); } catch(e){}
 /* опрос чата */
-let pollTimer = null, pollAbort = null, CHAT_SWITCH = 0;
+let pollTimer = null, pollAbort = null, CHAT_SWITCH = 0, pollStartAt = 0;
 let lastHomeSync = 0;
 function pollNow(){
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
@@ -7160,6 +7199,7 @@ async function poll(){
   const myChat = C.id, mySeq = CHAT_SWITCH;
   const ctrl = new AbortController();
   pollAbort = ctrl;
+  pollStartAt = Date.now();
   const pollTimeout = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 26000);
   try {
     const hide = document.visibilityState === "hidden";
@@ -7201,7 +7241,7 @@ async function poll(){
         if (hidden) {
           let lastOther = null;
           r.messages.forEach(function(m){ if (m && !(m.fromId && m.fromId === S.id)) lastOther = m; });
-          if (lastOther) notifyIncoming(lastOther);
+          if (lastOther) notifyIncoming(lastOther, C.id, C.name);
         }
         const lastMsg = r.messages[r.messages.length - 1];
         if (lastMsg && lastMsg.ts) {
@@ -7234,6 +7274,7 @@ async function poll(){
   } finally {
     clearTimeout(pollTimeout);
     if (pollAbort === ctrl) pollAbort = null;
+    pollStartAt = 0;
   }
   if (!S.running) return;
   pollTimer = setTimeout(poll, document.visibilityState === "hidden" ? 1500 : 0);
@@ -7241,12 +7282,29 @@ async function poll(){
 
 /* 5.90: реагируем на возврат сети и вкладки — без ожидания таймера */
 try {
-  window.addEventListener("online", function(){ try { pollNow(); flushOutbox(); } catch(e){} });
+  const netResume = function(){ try { pollNow(); syncStart(); flushOutbox(); } catch(e){} };
+  window.addEventListener("online", netResume);
+  window.addEventListener("focus", netResume);
+  window.addEventListener("pageshow", netResume);
   window.addEventListener("offline", function(){ try { setOffline(true); } catch(e){} });
   document.addEventListener("visibilitychange", function(){
-    if (!document.hidden) { try { pollNow(); flushOutbox(); } catch(e){} }
+    if (!document.hidden) netResume();
   });
 } catch(e){}
+
+/* 5.94: сторож — если цикл опроса/синка умер, перезапускаем */
+setInterval(function(){
+  try {
+    if (!S.running) return;
+    if (pollAbort && pollStartAt && Date.now() - pollStartAt > 33000) {
+      try { pollAbort.abort(); } catch(e){}
+      pollNow();
+    } else if (!pollTimer && !pollAbort && !(NATIVE && !API)) {
+      pollNow();
+    }
+    if (!SYNC.timer && !SYNC.busy) syncStart();
+  } catch(e){}
+}, 6000);
 
 /* 5.90: фоновая синхронизация всех чатов (0,5 с активно / 3 с в фоне) */
 const SYNC = { last: 0, timer: 0, busy: false, fails: 0, ready: false, at: 0 };
@@ -7319,6 +7377,8 @@ async function syncTick(){
       if (!m) return;
       if (String(m.chat) === String(C.id)) {
         if (!S.seen.has(m.id)) { renderMessage(m); changedCurrent = true; }
+      } else {
+        notifyIncoming(m, m.chat, chatNameAny(m.chat));
       }
     });
     if (changedCurrent) {
@@ -9369,7 +9429,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.93.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.94 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
