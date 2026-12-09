@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.95.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.96 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2025,7 +2025,28 @@ if (batRow) {
       else toast("Настройки → Батарея → Не ограничивать CleanLink");
     } catch(e){ toast("Настройки → Батарея → Не ограничивать CleanLink"); }
   });
-}$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
+}
+/* 5.96: пасхалка — 3 нажатия на версию */
+let eggTaps = 0, eggAt = 0;
+function eggTap(){
+  const now = Date.now();
+  if (now - eggAt > 1500) eggTaps = 0;
+  eggAt = now;
+  eggTaps++;
+  if (eggTaps < 3) return;
+  eggTaps = 0;
+  const el = $("#eggLogo");
+  if (!el) return;
+  el.hidden = false;
+  requestAnimationFrame(function(){ el.classList.add("on"); });
+  clearTimeout(window.__eggTimer);
+  window.__eggTimer = setTimeout(function(){
+    el.classList.remove("on");
+    setTimeout(function(){ el.hidden = true; }, 380);
+  }, 5000);
+}
+const eggA = $("#appVer"); if (eggA) eggA.addEventListener("click", eggTap);
+const eggP = $("#profVersionRow"); if (eggP) eggP.addEventListener("click", eggTap);$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
   openSettingsSystem("updates");
   setTimeout(function(){

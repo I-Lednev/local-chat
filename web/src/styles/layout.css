@@ -43,3 +43,12 @@
 #bootText{font:500 13px/1.4 system-ui,Segoe UI,Arial;color:#8b98a8;letter-spacing:.2px}
 @keyframes bootBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 @media (prefers-reduced-motion: reduce){#bootLogo{animation:none}}
+/* 5.96: пасхалка — «дышащий» логотип по тройному нажатию на версию */
+#eggLogo{position:fixed;inset:0;z-index:99998;display:flex;align-items:center;
+  justify-content:center;background:rgba(11,15,20,.94);opacity:0;
+  transition:opacity .35s ease;pointer-events:none}
+#eggLogo[hidden]{display:none}
+#eggLogo.on{opacity:1;pointer-events:auto}
+#eggLogo svg{width:128px;height:128px;border-radius:28px;
+  animation:bootBreathe 1.8s ease-in-out infinite;
+  filter:drop-shadow(0 0 26px rgba(76,154,255,.4))}

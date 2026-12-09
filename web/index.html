@@ -72,6 +72,15 @@
 #bootText{font:500 13px/1.4 system-ui,Segoe UI,Arial;color:#8b98a8;letter-spacing:.2px}
 @keyframes bootBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 @media (prefers-reduced-motion: reduce){#bootLogo{animation:none}}
+/* 5.96: пасхалка — «дышащий» логотип по тройному нажатию на версию */
+#eggLogo{position:fixed;inset:0;z-index:99998;display:flex;align-items:center;
+  justify-content:center;background:rgba(11,15,20,.94);opacity:0;
+  transition:opacity .35s ease;pointer-events:none}
+#eggLogo[hidden]{display:none}
+#eggLogo.on{opacity:1;pointer-events:auto}
+#eggLogo svg{width:128px;height:128px;border-radius:28px;
+  animation:bootBreathe 1.8s ease-in-out infinite;
+  filter:drop-shadow(0 0 26px rgba(76,154,255,.4))}
   /* ---------- views ---------- */
   .view{flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
   .view[hidden]{display:none}
@@ -1866,6 +1875,9 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
   <svg id="bootLogo" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
   <div id="bootText">Загружаю…</div>
 </div>
+<div id="eggLogo" hidden aria-hidden="true">
+  <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0b0f14"/><path d="M256 96c-88 0-160 60-160 134 0 42 24 79 62 104l-14 66 74-40c12 3 25 4 38 4 88 0 160-60 160-134S344 96 256 96z" fill="#4c9aff"/><circle cx="196" cy="230" r="18" fill="#0b0f14"/><circle cx="256" cy="230" r="18" fill="#0b0f14"/><circle cx="316" cy="230" r="18" fill="#0b0f14"/></svg>
+</div>
 <div id="authScreen" hidden>
   <div class="authcard">
     <div class="authlogo" id="authLogo">
@@ -2788,7 +2800,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.95.1 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.96 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -9507,7 +9519,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.95.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.96 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -11461,7 +11473,28 @@ if (batRow) {
       else toast("Настройки → Батарея → Не ограничивать CleanLink");
     } catch(e){ toast("Настройки → Батарея → Не ограничивать CleanLink"); }
   });
-}$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
+}
+/* 5.96: пасхалка — 3 нажатия на версию */
+let eggTaps = 0, eggAt = 0;
+function eggTap(){
+  const now = Date.now();
+  if (now - eggAt > 1500) eggTaps = 0;
+  eggAt = now;
+  eggTaps++;
+  if (eggTaps < 3) return;
+  eggTaps = 0;
+  const el = $("#eggLogo");
+  if (!el) return;
+  el.hidden = false;
+  requestAnimationFrame(function(){ el.classList.add("on"); });
+  clearTimeout(window.__eggTimer);
+  window.__eggTimer = setTimeout(function(){
+    el.classList.remove("on");
+    setTimeout(function(){ el.hidden = true; }, 380);
+  }, 5000);
+}
+const eggA = $("#appVer"); if (eggA) eggA.addEventListener("click", eggTap);
+const eggP = $("#profVersionRow"); if (eggP) eggP.addEventListener("click", eggTap);$("#setAccess").addEventListener("click", function(){ openSettingsSystem("access"); });
 $("#setUpdates").addEventListener("click", () => {
   openSettingsSystem("updates");
   setTimeout(function(){
