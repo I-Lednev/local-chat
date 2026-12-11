@@ -2299,6 +2299,46 @@ public class MainActivity extends Activity implements ServerHost {
     /** Мост для страницы: window.Native.* */
     class Bridge {
         @JavascriptInterface
+        public String batteryStatus() {
+            try {
+                android.os.PowerManager pm =
+                        (android.os.PowerManager) MainActivity.this.getSystemService(POWER_SERVICE);
+                if (pm == null) return "unknown";
+                return pm.isIgnoringBatteryOptimizations(MainActivity.this.getPackageName())
+                        ? "unrestricted" : "optimized";
+            } catch (Throwable e) {
+                return "unknown";
+            }
+        }
+
+        @JavascriptInterface
+        public void openAutoStart() {
+            String[][] tries = {
+                    {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+                    {"com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"},
+                    {"com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"},
+                    {"com.oplus.battery", "com.oplus.battery.ui.BatteryActivity"}
+            };
+            for (String[] t : tries) {
+                try {
+                    Intent i = new Intent();
+                    i.setClassName(t[0], t[1]);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    MainActivity.this.startActivity(i);
+                    return;
+                } catch (Throwable ignored) {
+                }
+            }
+            try {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                i.setData(Uri.parse("package:" + MainActivity.this.getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                MainActivity.this.startActivity(i);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
         public void openBatterySettings() {
             String pkg = MainActivity.this.getPackageName();
             try {

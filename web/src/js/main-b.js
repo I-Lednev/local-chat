@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.97.2 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.97.3 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -1825,6 +1825,7 @@ function updateSettingsVisibility(){
       about.textContent = "CleanLink · пинг " + ping + " · синхронизация " + ago + (q ? " · в очереди " + q : "");
     }
   } catch(e){}
+  try { refreshBatteryRow(); } catch(e){}
 }
 function updateDevicesBtn(){
   updateSettingsVisibility();
@@ -2016,14 +2017,37 @@ if (sndOn) {
 }
 const sndTest = $("#setSoundTest");
 if (sndTest) sndTest.addEventListener("click", function(){ playPop(true); });
+function refreshBatteryRow(){
+  const bat = $("#setBattery");
+  if (!bat) return;
+  if (!NATIVE) { bat.hidden = true; return; }
+  bat.hidden = false;
+  let st = "unknown";
+  try { st = (window.Native && Native.batteryStatus) ? Native.batteryStatus() : "unknown"; } catch(e){}
+  const sub = $("#setBatterySub");
+  if (sub) sub.textContent = st === "unrestricted"
+    ? "Разрешено — приложение не ограничивается"
+    : (st === "optimized" ? "ОГРАНИЧЕНО — нажми и разреши" : "Проверить настройки");
+}
 const batRow = $("#setBattery");
 if (batRow) {
-  if (NATIVE) batRow.hidden = false;
+  refreshBatteryRow();
   batRow.addEventListener("click", function(){
     try {
       if (NATIVE && window.Native && Native.openBatterySettings) Native.openBatterySettings();
       else toast("Настройки → Батарея → Не ограничивать CleanLink");
-    } catch(e){ toast("Настройки → Батарея → Не ограничивать CleanLink"); }
+    } catch(e){}
+    setTimeout(refreshBatteryRow, 900);
+  });
+}
+const autoRow = $("#setAutoStart");
+if (autoRow) {
+  if (NATIVE) autoRow.hidden = false;
+  autoRow.addEventListener("click", function(){
+    try {
+      if (NATIVE && window.Native && Native.openAutoStart) Native.openAutoStart();
+      else toast("Настройки → Приложения → CleanLink → Автозапуск");
+    } catch(e){}
   });
 }
 /* 5.96: пасхалка — 3 нажатия на версию */

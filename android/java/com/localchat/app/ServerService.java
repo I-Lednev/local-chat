@@ -1,6 +1,7 @@
 package com.localchat.app;
 
 import android.app.Notification;
+import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -456,7 +457,34 @@ public class ServerService extends Service implements ServerHost {
             stopServerInternal();
             return START_NOT_STICKY;
         }
+        if (intent != null && "poll".equals(intent.getAction())) {
+            try { pollCloudMessages(); } catch (Throwable ignored) {}
+        }
+        scheduleExactPoll();
         return START_STICKY;
+    }
+
+    /** 5.97.3: будильник-сторож — поднимает сервис, даже если система усыпила. */
+    void scheduleExactPoll() {
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            Intent i = new Intent(this, ServerService.class);
+            i.setAction("poll");
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getService(this, 7311, i, flags);
+            long at = System.currentTimeMillis() + 60000L;
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            } else {
+                am.setExact(AlarmManager.RTC_WAKEUP, at, pi);
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "alarm: " + e);
+        }
     }
 
     @Override
@@ -646,6 +674,7 @@ public class ServerService extends Service implements ServerHost {
     void startCloudPolling() {
         if (mainHandler == null) return;
         try { acquireLocks(); } catch (Throwable ignored) {}
+        try { scheduleExactPoll(); } catch (Throwable ignored) {}
         if (cloudPollRun == null) {
             cloudPollRun = new Runnable() {
                 public void run() {
