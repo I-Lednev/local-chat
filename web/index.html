@@ -2800,7 +2800,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.96 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.97.1 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -8093,34 +8093,46 @@ function netKick(){
 }
 function netRetryable(e){
   const m = String((e && e.message) || "");
-  if (/нужен вход|ждём подтверждения|Ошибка 4\d\d|не найден|нет доступа|запрещ/i.test(m)) return false;
+  if (/нужен вход|нет интернета|ошибка 4\d\d|не найдено|не загрузился|отмена/i.test(m)) return false;
   return true;
 }
 function netWrap(fn){
   return async function(path, opts, signal){
     const method = String((opts && opts.method) || "GET").toUpperCase();
     const safe = (method === "GET" || method === "HEAD");
-    const attempts = safe ? 3 : 1;
+    // 5.97.1: long-poll сам управляет временем (wait=20, аборт 26 с).
+    // Обёртка не должна обрывать его раньше и не должна повторять.
+    const longPoll = safe && /[?&]wait=([1-9]\d*)/.test(String(path || ""));
+    const attempts = longPoll ? 1 : (safe ? 3 : 1);
+    const timeoutMs = longPoll ? 0 : 28000;
     let last = null;
     for (let i = 0; i < attempts; i++) {
       let timer = 0;
       try {
-        const timeout = new Promise(function(_, reject){
-          timer = setTimeout(function(){ reject(new Error("Сервер не отвечает")); }, 20000);
-        });
-        const r = await Promise.race([fn(path, opts, signal), timeout]);
-        clearTimeout(timer);
+        const work = fn(path, opts, signal);
+        let r;
+        if (timeoutMs) {
+          const timeout = new Promise(function(_, reject){
+            timer = setTimeout(function(){ reject(new Error("сервер не ответил")); }, timeoutMs);
+          });
+          r = await Promise.race([work, timeout]);
+        } else {
+          r = await work;
+        }
+        if (timer) clearTimeout(timer);
         netMarkOk();
         return r;
       } catch(e) {
         if (timer) clearTimeout(timer);
+        // намеренный аборт (смена чата, сворачивание) — не ошибка сети
+        if (e && (e.name === "AbortError" || /abort/i.test(String(e.message || "")))) throw e;
         last = e;
         netMarkFail();
         if (!netRetryable(e) || i >= attempts - 1) throw e;
         await netSleep(400 * (i + 1));
       }
     }
-    throw last || new Error("Сервер недоступен");
+    throw last || new Error("сервер недоступен");
   };
 }
 
@@ -9519,7 +9531,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.96 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.97.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
