@@ -2300,9 +2300,22 @@ public class MainActivity extends Activity implements ServerHost {
     class Bridge {
         @JavascriptInterface
         public void openBatterySettings() {
+            String pkg = MainActivity.this.getPackageName();
+            try {
+                android.os.PowerManager pm =
+                        (android.os.PowerManager) MainActivity.this.getSystemService(POWER_SERVICE);
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(pkg)) {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    i.setData(Uri.parse("package:" + pkg));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    MainActivity.this.startActivity(i);
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
             try {
                 Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                i.setData(Uri.parse("package:" + MainActivity.this.getPackageName()));
+                i.setData(Uri.parse("package:" + pkg));
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 MainActivity.this.startActivity(i);
             } catch (Throwable e) {

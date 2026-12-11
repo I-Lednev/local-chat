@@ -645,6 +645,7 @@ public class ServerService extends Service implements ServerHost {
 
     void startCloudPolling() {
         if (mainHandler == null) return;
+        try { acquireLocks(); } catch (Throwable ignored) {}
         if (cloudPollRun == null) {
             cloudPollRun = new Runnable() {
                 public void run() {
