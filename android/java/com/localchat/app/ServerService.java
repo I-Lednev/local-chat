@@ -716,6 +716,7 @@ public class ServerService extends Service implements ServerHost {
         SharedPreferences p = prefs != null ? prefs : AppCtx.prefs();
         String ownId = p == null ? "" : p.getString("devId", "");
         String ownName = p == null ? "" : p.getString("name", "");
+        final int epoch = p == null ? 0 : p.getInt("cloudEpoch", 0);
         java.util.HashSet<String> live = new java.util.HashSet<String>();
         for (int i = 0; i < chats.length(); i++) {
             JSONObject c = chats.optJSONObject(i);
@@ -748,9 +749,14 @@ public class ServerService extends Service implements ServerHost {
             long newLast = last;
             try {
                 String url = CLOUD_BASE + "/api/messages?chat="
-                        + URLEncoder.encode(cid, "UTF-8") + "&since=" + prev + "&wait=0";
+                        + URLEncoder.encode(cid, "UTF-8") + "&since=" + prev
+                        + "&epoch=" + epoch + "&wait=0";
                 JSONObject snap = cloudGetJson(url, token);
                 if (snap != null) {
+                    int ep = snap.optInt("epoch", epoch);
+                    if (ep > 0 && ep != epoch && p != null) {
+                        p.edit().putInt("cloudEpoch", ep).apply();
+                    }
                     JSONArray arr = snap.optJSONArray("messages");
                     if (arr != null) {
                         for (int k = 0; k < arr.length(); k++) {

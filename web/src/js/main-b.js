@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.97.3 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.97.4 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -1826,6 +1826,7 @@ function updateSettingsVisibility(){
     }
   } catch(e){}
   try { refreshBatteryRow(); } catch(e){}
+  try { refreshNotifyRow(); } catch(e){}
 }
 function updateDevicesBtn(){
   updateSettingsVisibility();
@@ -2047,6 +2048,42 @@ if (autoRow) {
     try {
       if (NATIVE && window.Native && Native.openAutoStart) Native.openAutoStart();
       else toast("Настройки → Приложения → CleanLink → Автозапуск");
+    } catch(e){}
+  });
+}
+function refreshNotifyRow(){
+  const row = $("#setNotify");
+  const test = $("#setNotifyTest");
+  if (!row) return;
+  if (!NATIVE) { row.hidden = true; if (test) test.hidden = true; return; }
+  row.hidden = false;
+  if (test) test.hidden = false;
+  let st = "unknown";
+  try { st = (window.Native && Native.notificationStatus) ? Native.notificationStatus() : "unknown"; } catch(e){}
+  const parts = String(st).split(":");
+  const perm = parts[0] || "unknown";
+  const imp = Number(parts[1] || -2);
+  const sub = $("#setNotifySub");
+  if (sub) sub.textContent = perm === "denied"
+    ? "ЗАПРЕЩЕНЫ — нажми и разреши"
+    : (imp === 0 ? "Канал выключен — нажми и включи"
+      : (perm === "granted" ? "Разрешены" : "Проверить настройки"));
+}
+const notifyRow = $("#setNotify");
+if (notifyRow) {
+  refreshNotifyRow();
+  notifyRow.addEventListener("click", function(){
+    try { if (NATIVE && window.Native && Native.openNotificationSettings) Native.openNotificationSettings(); } catch(e){}
+    setTimeout(refreshNotifyRow, 900);
+  });
+}
+const notifyTest = $("#setNotifyTest");
+if (notifyTest) {
+  if (NATIVE) notifyTest.hidden = false;
+  notifyTest.addEventListener("click", function(){
+    try {
+      if (NATIVE && window.Native && Native.testNotification) { Native.testNotification(); toast("Отправил тестовое уведомление"); }
+      else toast("Доступно только в приложении на телефоне");
     } catch(e){}
   });
 }

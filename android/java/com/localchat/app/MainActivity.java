@@ -2339,6 +2339,45 @@ public class MainActivity extends Activity implements ServerHost {
         }
 
         @JavascriptInterface
+        public String notificationStatus() {
+            try {
+                boolean perm = true;
+                if (Build.VERSION.SDK_INT >= 33) {
+                    perm = MainActivity.this.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                }
+                int imp = -2;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    android.app.NotificationManager nm = (android.app.NotificationManager)
+                            MainActivity.this.getSystemService(NOTIFICATION_SERVICE);
+                    android.app.NotificationChannel ch =
+                            nm == null ? null : nm.getNotificationChannel("messages");
+                    imp = ch == null ? -1 : ch.getImportance();
+                }
+                return (perm ? "granted" : "denied") + ":" + imp;
+            } catch (Throwable e) {
+                return "unknown";
+            }
+        }
+
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            try {
+                Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                i.putExtra(Settings.EXTRA_APP_PACKAGE, MainActivity.this.getPackageName());
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                MainActivity.this.startActivity(i);
+            } catch (Throwable e) {
+                openBatterySettings();
+            }
+        }
+
+        @JavascriptInterface
+        public void testNotification() {
+            try { ServerService.notifyMessage("test", "CleanLink", "Тест уведомления"); } catch (Throwable ignored) {}
+        }
+
+        @JavascriptInterface
         public void openBatterySettings() {
             String pkg = MainActivity.this.getPackageName();
             try {
