@@ -169,3 +169,16 @@
 #fwdSheet .fwd-row input{width:20px;height:20px;accent-color:var(--accent);flex:0 0 auto}
 #fwdSheet .fwd-name{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #fwdSheet .fwd-mode{font-size:11px;color:var(--mute);flex:0 0 auto}
+/* 5.100: выбор типа нового чата — стеклянные карточки */
+.newchat-list{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
+.newchat-card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;
+  border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);
+  color:inherit;font:inherit;cursor:pointer;transition:background .15s,border-color .15s}
+.newchat-card:active{background:rgba(255,255,255,.1)}
+.ncc-icon{width:44px;height:44px;border-radius:15px;display:flex;align-items:center;justify-content:center;
+  background:rgba(76,154,255,.16);color:#9cc4ff;flex:0 0 auto}
+.ncc-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round}
+.ncc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ncc-main b{font-size:15px}
+.ncc-main span{font-size:12px;color:var(--mute)}

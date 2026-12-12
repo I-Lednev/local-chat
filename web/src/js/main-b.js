@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.99 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.100 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -1399,17 +1399,55 @@ async function openChat(id){
   if (!BOOT.done) { BOOT.firstChat = true; bootMaybeDone(); }
 }
 
+const NC_ICONS = {
+  phone: '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18.5h2"/></svg>',
+  lan: '<svg viewBox="0 0 24 24"><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8 15a6 6 0 0 1 8 0"/><circle cx="12" cy="18" r="1"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 1-9 6 6 0 0 1 11 2 4 4 0 0 1-1 7z"/></svg>'
+};
+let NC_PICK = null;
+function closeNewChatSheet(){
+  const sheet = $("#newChatSheet");
+  if (sheet) sheet.hidden = true;
+  NC_PICK = null;
+}
+function openNewChatSheet(options, onPick){
+  const list = $("#newChatList");
+  const sheet = $("#newChatSheet");
+  if (!list || !sheet) return;
+  NC_PICK = onPick || null;
+  list.innerHTML = "";
+  (options || []).forEach(function(o){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "newchat-card";
+    b.innerHTML = '<div class="ncc-icon">' + (o.icon || "") + '</div>' +
+      '<div class="ncc-main"><b>' + esc(o.label || "") + '</b><span>' + esc(o.sub || "") + '</span></div>' +
+      '<div class="setarrow">›</div>';
+    b.addEventListener("click", function(){
+      const pick = NC_PICK;
+      closeNewChatSheet();
+      try { if (pick) pick(o.id); } catch(e){}
+    });
+    list.appendChild(b);
+  });
+  sheet.hidden = false;
+}
 async function newChat(preset){
-  if (isCloudView() || isCloudHost()) return newCloudChat();
+  if (isCloudView() || isCloudHost()) {
+    openNewChatSheet([
+      { id: "cloud", label: "Облако", sub: "Чат в облаке CleanLink", icon: NC_ICONS.cloud }
+    ], function(){ newCloudChat(); });
+    return;
+  }
   let type = preset;
   if (!type) {
-    type = await uiChoice("Какой чат создать", [
-      { id: "phone", label: "На телефоне (локальный)" },
-      { id: "lan", label: "Локальный чат (для всех в сети)" },
-      { id: "cloud", label: "Облачный (на сервере)" }
-    ]);
+    openNewChatSheet([
+      { id: "phone", label: "На телефоне", sub: "Личный чат на этом телефоне", icon: NC_ICONS.phone },
+      { id: "lan", label: "Локальный (LAN)", sub: "Чат для этой сети", icon: NC_ICONS.lan },
+      { id: "cloud", label: "Облако", sub: "Облачный чат CleanLink", icon: NC_ICONS.cloud }
+    ], function(t){ newChat(t); });
+    return;
   }
-  if (!type) return;
   if (type === "cloud") { newCloudChat(); return; }
   const isLan = type === "lan";
   const name = await uiPrompt(isLan ? "Новый локальный чат" : "Новый чат на телефоне", "", "например: Работа");
@@ -3454,6 +3492,7 @@ window.addEventListener("resize", () => {
 $("#btnShare").addEventListener("click", openShare);
 document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("click", () => { $("#shareSheet").hidden = true; }));
 document.querySelectorAll("[data-fclose]").forEach(el => el.addEventListener("click", () => { closeForwardSheet(); }));
+document.querySelectorAll("[data-nclose]").forEach(el => el.addEventListener("click", () => { closeNewChatSheet(); }));
 const fwdGoBtn = $("#fwdGo");
 if (fwdGoBtn) fwdGoBtn.addEventListener("click", function(){ doForward(); });
 const titleEl = $("#titleText");
@@ -4037,6 +4076,7 @@ function appBack(){
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
+  if (!$("#newChatSheet").hidden) { closeNewChatSheet(); return true; }
   if (!$("#fwdSheet").hidden) { closeForwardSheet(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }
   if (!$("#attachSheet").hidden) { $("#attachSheet").hidden = true; return true; }
