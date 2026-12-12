@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.100 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.100.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -1433,7 +1433,8 @@ function openNewChatSheet(options, onPick){
   sheet.hidden = false;
 }
 async function newChat(preset){
-  if (isCloudView() || isCloudHost()) {
+  const localOk = !!(API || isServerApp() || NATIVE);
+  if (!localOk) {
     openNewChatSheet([
       { id: "cloud", label: "Облако", sub: "Чат в облаке CleanLink", icon: NC_ICONS.cloud }
     ], function(){ newCloudChat(); });
