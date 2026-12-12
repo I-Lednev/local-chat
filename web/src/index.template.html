@@ -816,6 +816,29 @@
   </div>
 </div>
 
+<!-- информация о чате -->
+<div id="chatInfoScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="ciBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Информация о чате</div>
+  </div>
+  <div class="setbody">
+    <div class="row"><label>Название</label><input class="inp" id="ciName" maxlength="60" placeholder="Название чата"></div>
+    <div class="row"><button class="btn pri" id="ciSaveName" type="button">Сохранить название</button></div>
+    <div class="srvlist">
+      <div class="srvrow"><span>Размер чата</span><b id="ciSize">—</b></div>
+      <div class="srvrow"><span>Сообщений</span><b id="ciCount">—</b></div>
+      <div class="srvrow"><span>Фото и видео</span><b id="ciMediaCount">—</b></div>
+    </div>
+    <div class="hint" style="margin:16px 2px 8px">Медиа</div>
+    <div id="ciMedia" class="ci-media"></div>
+    <div class="row" style="margin-top:16px"><button class="btn danger" id="ciClear" type="button">Очистить сообщения</button></div>
+    <div class="row"><button class="btn danger" id="ciDelete" type="button">Удалить чат</button></div>
+  </div>
+</div>
+
 <!-- админ: фоны -->
 <div id="adminBgScreen" hidden>
   <div class="sethead">
@@ -964,7 +987,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.98 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.99 (альфа)</span></div>
     </div>
   </div>
 </div>

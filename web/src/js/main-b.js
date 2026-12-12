@@ -1,5 +1,5 @@
 function hideSettingsPanels(except){
-  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen", "#serverMemScreen", "#uiBuilderScreen"].forEach(function(sel){
+  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen", "#serverMemScreen", "#chatInfoScreen", "#uiBuilderScreen"].forEach(function(sel){
     if (sel === except) return;
     const el = $(sel);
     if (!el) return;
@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.98 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.99 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -3456,6 +3456,16 @@ document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("cl
 document.querySelectorAll("[data-fclose]").forEach(el => el.addEventListener("click", () => { closeForwardSheet(); }));
 const fwdGoBtn = $("#fwdGo");
 if (fwdGoBtn) fwdGoBtn.addEventListener("click", function(){ doForward(); });
+const titleEl = $("#titleText");
+if (titleEl) titleEl.addEventListener("click", function(){ openChatInfo(); });
+const ciBackBtn = $("#ciBack");
+if (ciBackBtn) ciBackBtn.addEventListener("click", closeChatInfo);
+const ciSaveBtn = $("#ciSaveName");
+if (ciSaveBtn) ciSaveBtn.addEventListener("click", function(){ ciSaveName(); });
+const ciClearBtn = $("#ciClear");
+if (ciClearBtn) ciClearBtn.addEventListener("click", function(){ ciClear(); });
+const ciDelBtn = $("#ciDelete");
+if (ciDelBtn) ciDelBtn.addEventListener("click", function(){ ciDelete(); });
 $("#shareCopy").addEventListener("click", async () => {
   if (!currentShareUrl) return;
   toast(await copyText(currentShareUrl) ? "Ссылка скопирована" : "Не удалось");
@@ -4018,6 +4028,7 @@ function appBack(){
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return true; }
   if (!$("#localServer").hidden) { openSettings(); return true; }
   if ($("#serverMemScreen") && !$("#serverMemScreen").hidden) { closeServerMemory(); return true; }
+  if ($("#chatInfoScreen") && !$("#chatInfoScreen").hidden) { closeChatInfo(); return true; }
   if (!$("#serverScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminMsgScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminBgScreen").hidden) { openAdmin(); return true; }

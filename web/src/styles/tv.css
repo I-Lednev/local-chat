@@ -86,6 +86,7 @@
     html.pc-web #adminBgScreen,
     html.pc-web #serverScreen,
     html.pc-web #serverMemScreen,
+    html.pc-web #chatInfoScreen,
     html.pc-web #deviceDetail,
     html.pc-web #cloudInfo,
     html.pc-web #connInfo{left:var(--pc-side,384px);right:0;z-index:97;border-left:1px solid var(--line)}

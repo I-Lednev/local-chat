@@ -802,7 +802,7 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   .setarrow{flex:0 0 auto;color:#5c6b7d;font-size:22px;line-height:1;padding-right:2px}
 
   /* локальная сеть */
-  #localNet,#localServer,#adminScreen,#adminMsgScreen,#adminBgScreen,#serverScreen,#serverMemScreen{
+  #localNet,#localServer,#adminScreen,#adminMsgScreen,#adminBgScreen,#serverScreen,#serverMemScreen,#chatInfoScreen{
     position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
     padding-top:env(safe-area-inset-top)
   }
@@ -813,7 +813,8 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   #adminBgScreen{z-index:98}
   #serverScreen{z-index:98}
   #serverMemScreen{z-index:99}
-  #localNet[hidden],#localServer[hidden],#adminScreen[hidden],#adminMsgScreen[hidden],#adminBgScreen[hidden],#serverScreen[hidden],#serverMemScreen[hidden]{display:none}
+  #chatInfoScreen{z-index:99}
+  #localNet[hidden],#localServer[hidden],#adminScreen[hidden],#adminMsgScreen[hidden],#adminBgScreen[hidden],#serverScreen[hidden],#serverMemScreen[hidden],#chatInfoScreen[hidden]{display:none}
   #setAdminGroup{border-top:0;margin-top:0;padding-top:0}
   /* статус сервера */
   .srvgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -1052,6 +1053,14 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
 .membar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4c9aff,#8ac6ff)}
 /* 5.94.1: кнопка личного кабинета на экране сервера */
 .srvlc{width:100%;margin-top:12px;padding:9px 12px;font-size:13px}
+/* 5.99: экран информации о чате */
+.ci-media{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ci-media:empty::after{content:"Нет фото и видео";grid-column:1/-1;color:var(--mute);font-size:13px;padding:6px 2px}
+.ci-thumb{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#0e151e;
+  border:1px solid var(--line);cursor:pointer}
+.ci-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.ci-thumb .vplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#fff;font-size:22px;text-shadow:0 2px 8px rgba(0,0,0,.65)}
   /* ---------- главный экран: вкладки и списки ---------- */
   #app{position:relative}
   #homeView{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; background:#0f1620}
@@ -1701,6 +1710,7 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
     html.pc-web #adminBgScreen,
     html.pc-web #serverScreen,
     html.pc-web #serverMemScreen,
+    html.pc-web #chatInfoScreen,
     html.pc-web #deviceDetail,
     html.pc-web #cloudInfo,
     html.pc-web #connInfo{left:var(--pc-side,384px);right:0;z-index:97;border-left:1px solid var(--line)}
@@ -2691,6 +2701,29 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
   </div>
 </div>
 
+<!-- информация о чате -->
+<div id="chatInfoScreen" hidden>
+  <div class="sethead">
+    <button class="ibtn" id="ciBack" aria-label="Назад" title="Назад">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="settitle">Информация о чате</div>
+  </div>
+  <div class="setbody">
+    <div class="row"><label>Название</label><input class="inp" id="ciName" maxlength="60" placeholder="Название чата"></div>
+    <div class="row"><button class="btn pri" id="ciSaveName" type="button">Сохранить название</button></div>
+    <div class="srvlist">
+      <div class="srvrow"><span>Размер чата</span><b id="ciSize">—</b></div>
+      <div class="srvrow"><span>Сообщений</span><b id="ciCount">—</b></div>
+      <div class="srvrow"><span>Фото и видео</span><b id="ciMediaCount">—</b></div>
+    </div>
+    <div class="hint" style="margin:16px 2px 8px">Медиа</div>
+    <div id="ciMedia" class="ci-media"></div>
+    <div class="row" style="margin-top:16px"><button class="btn danger" id="ciClear" type="button">Очистить сообщения</button></div>
+    <div class="row"><button class="btn danger" id="ciDelete" type="button">Удалить чат</button></div>
+  </div>
+</div>
+
 <!-- админ: фоны -->
 <div id="adminBgScreen" hidden>
   <div class="sethead">
@@ -2839,7 +2872,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.98 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.99 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -6154,6 +6187,132 @@ function messageFileUrl(m){
   else if (TOKEN) qs.push("token=" + encodeURIComponent(TOKEN));
   if (MODE !== "cloud" && S.id) qs.push("did=" + encodeURIComponent(S.id));
   return reqBase().replace(/\/+$/, "") + "/files/" + m.id + fn + (qs.length ? "?" + qs.join("&") : "");
+}
+/* 5.99: информация о чате */
+let CI_CHAT = "";
+function ciTextBytes(s){
+  try { return new TextEncoder().encode(String(s || "")).length; } catch(e){ return String(s || "").length; }
+}
+function ciThumbUrl(m){
+  const u = messageFileUrl(m);
+  return u + (u.indexOf("?") >= 0 ? "&" : "?") + "thumb=1";
+}
+async function openChatInfo(){
+  const id = C.id;
+  if (!id) return;
+  CI_CHAT = id;
+  const page = $("#chatInfoScreen");
+  if (!page) return;
+  $("#ciName").value = C.name || chatName(id) || "";
+  $("#ciSize").textContent = "…";
+  $("#ciCount").textContent = "…";
+  $("#ciMediaCount").textContent = "…";
+  $("#ciMedia").innerHTML = "";
+  page.hidden = false;
+  try {
+    const r = await api("/api/messages?chat=" + encodeURIComponent(id) + "&since=0&wait=0");
+    if (CI_CHAT !== id) return;
+    const msgs = (r && r.messages) || [];
+    let bytes = 0;
+    const media = [];
+    msgs.forEach(function(m){
+      if (!m) return;
+      if (m.kind === "file") {
+        bytes += Number((m.file && m.file.size) || 0);
+        const nm = ((m.file && m.file.name) || "").toLowerCase();
+        const mm = (m.file && m.file.mime) || "";
+        const isImg = /^image\//.test(mm) || /\.(png|jpe?g|gif|webp|avif|bmp|heic)$/i.test(nm);
+        const isVid = /^video\//.test(mm) || /\.(mp4|webm|mkv|mov|3gp)$/i.test(nm);
+        if (isImg || isVid) media.push({ m: m, vid: isVid });
+      } else {
+        bytes += ciTextBytes(m.text || "");
+      }
+    });
+    $("#ciSize").textContent = fmtSize(bytes);
+    $("#ciCount").textContent = String(msgs.filter(function(m){ return m && !m.hidden; }).length);
+    $("#ciMediaCount").textContent = String(media.length);
+    const box = $("#ciMedia");
+    box.innerHTML = "";
+    media.slice(-60).reverse().forEach(function(it){
+      const m = it.m, f = m.file || {};
+      const cell = document.createElement("div");
+      cell.className = "ci-thumb";
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.alt = "";
+      img.src = ciThumbUrl(m);
+      cell.appendChild(img);
+      if (it.vid) {
+        const p = document.createElement("span");
+        p.className = "vplay"; p.textContent = "▶";
+        cell.appendChild(p);
+      }
+      const dl = messageFileUrl(m);
+      const view = dl + (dl.indexOf("?") >= 0 ? "&" : "?") + "inline=1";
+      cell.addEventListener("click", function(){
+        const info = { name: f.name || "", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || "" };
+        if (it.vid) openVideo(view, dl, f.name || "video", info);
+        else openImage(view, dl, f.name || "image", info);
+      });
+      box.appendChild(cell);
+    });
+  } catch(e) {
+    $("#ciSize").textContent = "—";
+    $("#ciCount").textContent = "—";
+    $("#ciMediaCount").textContent = "—";
+  }
+}
+function closeChatInfo(){
+  const page = $("#chatInfoScreen");
+  if (page) page.hidden = true;
+  CI_CHAT = "";
+}
+async function ciSaveName(){
+  const id = CI_CHAT || C.id;
+  const name = String(($("#ciName").value || "")).trim();
+  if (!id || !name) { toast("Введи название"); return; }
+  try {
+    await api("/api/chats/" + encodeURIComponent(id), {
+      method: "PUT", headers: jsonHeaders(), body: JSON.stringify({ name: name })
+    });
+    C.name = name;
+    const list = MODE === "cloud" ? (CLOUD.chats || []) : (C.list || []);
+    const c = list.find(function(x){ return String(x.id) === String(id); });
+    if (c) c.name = name;
+    const t = $("#titleText");
+    if (t) t.textContent = name;
+    try { renderChats(); renderCloudChats(); renderHomeChats(); } catch(e){}
+    toast("Название сохранено");
+  } catch(e){ toast(e.message || "Не удалось переименовать"); }
+}
+async function ciClear(){
+  const id = CI_CHAT || C.id;
+  if (!id) return;
+  if (!await uiConfirm("Очистить все сообщения в этом чате? Файлы тоже будут удалены.", "Очистить")) return;
+  try {
+    await api("/api/clear?chat=" + encodeURIComponent(id), { method: "POST" });
+    if (String(C.id) === String(id)) {
+      S.msgs = []; S.seen.clear(); S.last = 0; S.epoch = 0; S.lastDay = ""; S.lastAuthor = "";
+      feed.querySelectorAll(".msg,.day").forEach(function(n){ n.remove(); });
+      showEmpty(true);
+    }
+    toast("Сообщения очищены");
+    openChatInfo();
+  } catch(e){ toast(e.message || "Не удалось очистить"); }
+}
+async function ciDelete(){
+  const id = CI_CHAT || C.id;
+  if (!id) return;
+  if (!await uiConfirm("Удалить чат целиком? Это необратимо.", "Удалить")) return;
+  try {
+    await api("/api/chats/" + encodeURIComponent(id), { method: "DELETE" });
+    C.list = (C.list || []).filter(function(c){ return String(c.id) !== String(id); });
+    CLOUD.chats = (CLOUD.chats || []).filter(function(c){ return String(c.id) !== String(id); });
+    closeChatInfo();
+    try { closeSettings(); } catch(e){}
+    try { showHomeTab("chats", false); } catch(e){}
+    try { renderChats(); renderCloudChats(); renderHomeChats(); } catch(e){}
+    toast("Чат удалён");
+  } catch(e){ toast(e.message || "Не удалось удалить"); }
 }
 async function copyMessage(m){
   if (!m) return;
@@ -9585,7 +9744,7 @@ document.addEventListener("click", function(e){
 }, true);
 
 function hideSettingsPanels(except){
-  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen", "#serverMemScreen", "#uiBuilderScreen"].forEach(function(sel){
+  ["#sheet", "#devicesSheet", "#tvModal", "#cloudInfo", "#deviceDetail", "#localNet", "#localServer", "#adminScreen", "#adminMsgScreen", "#adminBgScreen", "#serverScreen", "#serverMemScreen", "#chatInfoScreen", "#uiBuilderScreen"].forEach(function(sel){
     if (sel === except) return;
     const el = $(sel);
     if (!el) return;
@@ -9657,7 +9816,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.98 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.99 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -13042,6 +13201,16 @@ document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("cl
 document.querySelectorAll("[data-fclose]").forEach(el => el.addEventListener("click", () => { closeForwardSheet(); }));
 const fwdGoBtn = $("#fwdGo");
 if (fwdGoBtn) fwdGoBtn.addEventListener("click", function(){ doForward(); });
+const titleEl = $("#titleText");
+if (titleEl) titleEl.addEventListener("click", function(){ openChatInfo(); });
+const ciBackBtn = $("#ciBack");
+if (ciBackBtn) ciBackBtn.addEventListener("click", closeChatInfo);
+const ciSaveBtn = $("#ciSaveName");
+if (ciSaveBtn) ciSaveBtn.addEventListener("click", function(){ ciSaveName(); });
+const ciClearBtn = $("#ciClear");
+if (ciClearBtn) ciClearBtn.addEventListener("click", function(){ ciClear(); });
+const ciDelBtn = $("#ciDelete");
+if (ciDelBtn) ciDelBtn.addEventListener("click", function(){ ciDelete(); });
 $("#shareCopy").addEventListener("click", async () => {
   if (!currentShareUrl) return;
   toast(await copyText(currentShareUrl) ? "Ссылка скопирована" : "Не удалось");
@@ -13604,6 +13773,7 @@ function appBack(){
   if (!$("#cloudInfo").hidden) { closeCloudInfo(); return true; }
   if (!$("#localServer").hidden) { openSettings(); return true; }
   if ($("#serverMemScreen") && !$("#serverMemScreen").hidden) { closeServerMemory(); return true; }
+  if ($("#chatInfoScreen") && !$("#chatInfoScreen").hidden) { closeChatInfo(); return true; }
   if (!$("#serverScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminMsgScreen").hidden) { openAdmin(); return true; }
   if (!$("#adminBgScreen").hidden) { openAdmin(); return true; }

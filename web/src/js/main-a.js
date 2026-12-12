@@ -3016,6 +3016,132 @@ function messageFileUrl(m){
   if (MODE !== "cloud" && S.id) qs.push("did=" + encodeURIComponent(S.id));
   return reqBase().replace(/\/+$/, "") + "/files/" + m.id + fn + (qs.length ? "?" + qs.join("&") : "");
 }
+/* 5.99: информация о чате */
+let CI_CHAT = "";
+function ciTextBytes(s){
+  try { return new TextEncoder().encode(String(s || "")).length; } catch(e){ return String(s || "").length; }
+}
+function ciThumbUrl(m){
+  const u = messageFileUrl(m);
+  return u + (u.indexOf("?") >= 0 ? "&" : "?") + "thumb=1";
+}
+async function openChatInfo(){
+  const id = C.id;
+  if (!id) return;
+  CI_CHAT = id;
+  const page = $("#chatInfoScreen");
+  if (!page) return;
+  $("#ciName").value = C.name || chatName(id) || "";
+  $("#ciSize").textContent = "…";
+  $("#ciCount").textContent = "…";
+  $("#ciMediaCount").textContent = "…";
+  $("#ciMedia").innerHTML = "";
+  page.hidden = false;
+  try {
+    const r = await api("/api/messages?chat=" + encodeURIComponent(id) + "&since=0&wait=0");
+    if (CI_CHAT !== id) return;
+    const msgs = (r && r.messages) || [];
+    let bytes = 0;
+    const media = [];
+    msgs.forEach(function(m){
+      if (!m) return;
+      if (m.kind === "file") {
+        bytes += Number((m.file && m.file.size) || 0);
+        const nm = ((m.file && m.file.name) || "").toLowerCase();
+        const mm = (m.file && m.file.mime) || "";
+        const isImg = /^image\//.test(mm) || /\.(png|jpe?g|gif|webp|avif|bmp|heic)$/i.test(nm);
+        const isVid = /^video\//.test(mm) || /\.(mp4|webm|mkv|mov|3gp)$/i.test(nm);
+        if (isImg || isVid) media.push({ m: m, vid: isVid });
+      } else {
+        bytes += ciTextBytes(m.text || "");
+      }
+    });
+    $("#ciSize").textContent = fmtSize(bytes);
+    $("#ciCount").textContent = String(msgs.filter(function(m){ return m && !m.hidden; }).length);
+    $("#ciMediaCount").textContent = String(media.length);
+    const box = $("#ciMedia");
+    box.innerHTML = "";
+    media.slice(-60).reverse().forEach(function(it){
+      const m = it.m, f = m.file || {};
+      const cell = document.createElement("div");
+      cell.className = "ci-thumb";
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.alt = "";
+      img.src = ciThumbUrl(m);
+      cell.appendChild(img);
+      if (it.vid) {
+        const p = document.createElement("span");
+        p.className = "vplay"; p.textContent = "▶";
+        cell.appendChild(p);
+      }
+      const dl = messageFileUrl(m);
+      const view = dl + (dl.indexOf("?") >= 0 ? "&" : "?") + "inline=1";
+      cell.addEventListener("click", function(){
+        const info = { name: f.name || "", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || "" };
+        if (it.vid) openVideo(view, dl, f.name || "video", info);
+        else openImage(view, dl, f.name || "image", info);
+      });
+      box.appendChild(cell);
+    });
+  } catch(e) {
+    $("#ciSize").textContent = "—";
+    $("#ciCount").textContent = "—";
+    $("#ciMediaCount").textContent = "—";
+  }
+}
+function closeChatInfo(){
+  const page = $("#chatInfoScreen");
+  if (page) page.hidden = true;
+  CI_CHAT = "";
+}
+async function ciSaveName(){
+  const id = CI_CHAT || C.id;
+  const name = String(($("#ciName").value || "")).trim();
+  if (!id || !name) { toast("Введи название"); return; }
+  try {
+    await api("/api/chats/" + encodeURIComponent(id), {
+      method: "PUT", headers: jsonHeaders(), body: JSON.stringify({ name: name })
+    });
+    C.name = name;
+    const list = MODE === "cloud" ? (CLOUD.chats || []) : (C.list || []);
+    const c = list.find(function(x){ return String(x.id) === String(id); });
+    if (c) c.name = name;
+    const t = $("#titleText");
+    if (t) t.textContent = name;
+    try { renderChats(); renderCloudChats(); renderHomeChats(); } catch(e){}
+    toast("Название сохранено");
+  } catch(e){ toast(e.message || "Не удалось переименовать"); }
+}
+async function ciClear(){
+  const id = CI_CHAT || C.id;
+  if (!id) return;
+  if (!await uiConfirm("Очистить все сообщения в этом чате? Файлы тоже будут удалены.", "Очистить")) return;
+  try {
+    await api("/api/clear?chat=" + encodeURIComponent(id), { method: "POST" });
+    if (String(C.id) === String(id)) {
+      S.msgs = []; S.seen.clear(); S.last = 0; S.epoch = 0; S.lastDay = ""; S.lastAuthor = "";
+      feed.querySelectorAll(".msg,.day").forEach(function(n){ n.remove(); });
+      showEmpty(true);
+    }
+    toast("Сообщения очищены");
+    openChatInfo();
+  } catch(e){ toast(e.message || "Не удалось очистить"); }
+}
+async function ciDelete(){
+  const id = CI_CHAT || C.id;
+  if (!id) return;
+  if (!await uiConfirm("Удалить чат целиком? Это необратимо.", "Удалить")) return;
+  try {
+    await api("/api/chats/" + encodeURIComponent(id), { method: "DELETE" });
+    C.list = (C.list || []).filter(function(c){ return String(c.id) !== String(id); });
+    CLOUD.chats = (CLOUD.chats || []).filter(function(c){ return String(c.id) !== String(id); });
+    closeChatInfo();
+    try { closeSettings(); } catch(e){}
+    try { showHomeTab("chats", false); } catch(e){}
+    try { renderChats(); renderCloudChats(); renderHomeChats(); } catch(e){}
+    toast("Чат удалён");
+  } catch(e){ toast(e.message || "Не удалось удалить"); }
+}
 async function copyMessage(m){
   if (!m) return;
   const parts = [];
