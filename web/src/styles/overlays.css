@@ -150,3 +150,22 @@
   .qrbox{display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 0 2px}
   #qrcanvas{background:#fff;border-radius:14px;padding:10px;width:min(74vw,340px);height:min(74vw,340px);image-rendering:pixelated}
   .qurl{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#bcd3ee;word-break:break-all;text-align:center;max-width:320px}
+
+/* 5.98: лист пересылки — «жидкое стекло» */
+#fwdSheet .sheet.fwd-glass{
+  border-radius:26px 26px 0 0;
+  background:rgba(18,26,36,.72);
+  -webkit-backdrop-filter:blur(24px) saturate(1.25);
+  backdrop-filter:blur(24px) saturate(1.25);
+  border-top:1px solid rgba(255,255,255,.14);
+  box-shadow:0 -24px 60px rgba(0,0,0,.55);
+}
+#fwdSheet .fwd-list{max-height:52vh;overflow-y:auto;margin:8px 0 12px;
+  display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
+#fwdSheet .fwd-row{display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:16px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);cursor:pointer;
+  transition:background .15s,border-color .15s}
+#fwdSheet .fwd-row:active{background:rgba(255,255,255,.1)}
+#fwdSheet .fwd-row input{width:20px;height:20px;accent-color:var(--accent);flex:0 0 auto}
+#fwdSheet .fwd-name{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fwdSheet .fwd-mode{font-size:11px;color:var(--mute);flex:0 0 auto}

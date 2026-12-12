@@ -964,7 +964,7 @@
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.97.4 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.98 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -1132,6 +1132,17 @@
     <div class="sep"></div>
     <div class="dlabel" style="padding:0 0 6px"><span>Подключены к чату</span><span id="shareGuestCount"></span></div>
     <div id="shareGuests" class="guests"></div>
+  </div>
+</div>
+
+<!-- пересылка сообщения -->
+<div class="sheet-wrap" id="fwdSheet" hidden>
+  <div class="scrim" data-fclose="1"></div>
+  <div class="sheet fwd-glass">
+    <h3>Переслать <button class="x" data-fclose="1" aria-label="Закрыть">×</button></h3>
+    <div class="hint">Отметь один или несколько чатов</div>
+    <div id="fwdList" class="fwd-list"></div>
+    <div class="row"><button class="btn pri" id="fwdGo" type="button" style="flex:1">Переслать</button></div>
   </div>
 </div>
 

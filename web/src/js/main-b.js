@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.97.4 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.98 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -3426,7 +3426,7 @@ $("#msgMenu").addEventListener("click", async (e) => {
   else if (act === "reply") startReply(m);
   else if (act === "delete") deleteMessage(m);
   else if (act === "edit") editMessage(m);
-  else if (act === "forward") forwardMessage(m);
+  else if (act === "forward") openForwardSheet(m);
   else if (act === "select") selEnter(m.id);
 });
 
@@ -3453,6 +3453,9 @@ window.addEventListener("resize", () => {
 
 $("#btnShare").addEventListener("click", openShare);
 document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("click", () => { $("#shareSheet").hidden = true; }));
+document.querySelectorAll("[data-fclose]").forEach(el => el.addEventListener("click", () => { closeForwardSheet(); }));
+const fwdGoBtn = $("#fwdGo");
+if (fwdGoBtn) fwdGoBtn.addEventListener("click", function(){ doForward(); });
 $("#shareCopy").addEventListener("click", async () => {
   if (!currentShareUrl) return;
   toast(await copyText(currentShareUrl) ? "Ссылка скопирована" : "Не удалось");
@@ -4023,6 +4026,7 @@ function appBack(){
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
+  if (!$("#fwdSheet").hidden) { closeForwardSheet(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }
   if (!$("#attachSheet").hidden) { $("#attachSheet").hidden = true; return true; }
   if ($("#drawer").classList.contains("on")) { closeDrawer(); return true; }

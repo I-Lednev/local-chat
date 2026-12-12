@@ -733,6 +733,24 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   #qrcanvas{background:#fff;border-radius:14px;padding:10px;width:min(74vw,340px);height:min(74vw,340px);image-rendering:pixelated}
   .qurl{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#bcd3ee;word-break:break-all;text-align:center;max-width:320px}
 
+/* 5.98: лист пересылки — «жидкое стекло» */
+#fwdSheet .sheet.fwd-glass{
+  border-radius:26px 26px 0 0;
+  background:rgba(18,26,36,.72);
+  -webkit-backdrop-filter:blur(24px) saturate(1.25);
+  backdrop-filter:blur(24px) saturate(1.25);
+  border-top:1px solid rgba(255,255,255,.14);
+  box-shadow:0 -24px 60px rgba(0,0,0,.55);
+}
+#fwdSheet .fwd-list{max-height:52vh;overflow-y:auto;margin:8px 0 12px;
+  display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
+#fwdSheet .fwd-row{display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:16px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);cursor:pointer;
+  transition:background .15s,border-color .15s}
+#fwdSheet .fwd-row:active{background:rgba(255,255,255,.1)}
+#fwdSheet .fwd-row input{width:20px;height:20px;accent-color:var(--accent);flex:0 0 auto}
+#fwdSheet .fwd-name{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#fwdSheet .fwd-mode{font-size:11px;color:var(--mute);flex:0 0 auto}
   /* ---------- полноэкранные настройки ---------- */
   .setback{
     flex:0 0 auto;width:36px;height:36px;margin-left:-6px;border:0;background:none;color:var(--txt);
@@ -2821,7 +2839,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.97.4 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.98 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -2989,6 +3007,17 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
     <div class="sep"></div>
     <div class="dlabel" style="padding:0 0 6px"><span>Подключены к чату</span><span id="shareGuestCount"></span></div>
     <div id="shareGuests" class="guests"></div>
+  </div>
+</div>
+
+<!-- пересылка сообщения -->
+<div class="sheet-wrap" id="fwdSheet" hidden>
+  <div class="scrim" data-fclose="1"></div>
+  <div class="sheet fwd-glass">
+    <h3>Переслать <button class="x" data-fclose="1" aria-label="Закрыть">×</button></h3>
+    <div class="hint">Отметь один или несколько чатов</div>
+    <div id="fwdList" class="fwd-list"></div>
+    <div class="row"><button class="btn pri" id="fwdGo" type="button" style="flex:1">Переслать</button></div>
   </div>
 </div>
 
@@ -6212,6 +6241,82 @@ async function forwardMessage(m){
     }, null, target.mode === "cloud");
     toast("Переслано");
   } catch(e){ toast(e.message || "Не удалось переслать"); }
+}
+function fwdTargets(){
+  const targets = [];
+  (C.list || []).forEach(c => {
+    if (MODE === "local" && c.id === C.id) return;
+    targets.push({ id: c.id, mode: "local", label: (c.name || "Чат"), kind: (c.type === "lan" ? "локальный" : "на телефоне") });
+  });
+  (CLOUD.chats || []).forEach(c => {
+    if (MODE === "cloud" && c.id === C.id) return;
+    targets.push({ id: c.id, mode: "cloud", label: (c.name || "Чат"), kind: "облако" });
+  });
+  return targets;
+}
+let FWD_MSG = null;
+function openForwardSheet(m){
+  if (!m) return;
+  FWD_MSG = m;
+  const list = $("#fwdList");
+  const sheet = $("#fwdSheet");
+  if (!list || !sheet) return;
+  const targets = fwdTargets();
+  if (!targets.length) { toast("Нет других чатов для пересылки"); return; }
+  list.innerHTML = "";
+  targets.forEach(function(t){
+    const row = document.createElement("label");
+    row.className = "fwd-row";
+    const key = t.mode + ":" + t.id;
+    row.innerHTML = '<input type="checkbox" value="' + esc(key) + '">' +
+      '<div class="fwd-name">' + esc(t.label) + '</div>' +
+      '<div class="fwd-mode">' + esc(t.kind) + '</div>';
+    list.appendChild(row);
+  });
+  sheet.hidden = false;
+}
+function closeForwardSheet(){
+  const sheet = $("#fwdSheet");
+  if (sheet) sheet.hidden = true;
+  const list = $("#fwdList");
+  if (list) list.innerHTML = "";
+  FWD_MSG = null;
+}
+async function doForward(){
+  if (!FWD_MSG) return;
+  const sel = Array.prototype.slice.call(document.querySelectorAll('#fwdList input:checked'))
+    .map(function(i){ return i.value; });
+  if (!sel.length) { toast("Выбери хотя бы один чат"); return; }
+  const targets = fwdTargets();
+  let first = null;
+  let sent = 0;
+  for (let k = 0; k < sel.length; k++) {
+    const t = targets.find(function(x){ return (x.mode + ":" + x.id) === sel[k]; });
+    if (!t) continue;
+    if (!first) first = t;
+    let text = FWD_MSG.text || "";
+    if (FWD_MSG.kind === "file") {
+      text = (text ? text + "\n" : "") + "📎 " + ((FWD_MSG.file && FWD_MSG.file.name) || "файл") + "\n" + messageFileUrl(FWD_MSG);
+    }
+    if (!text.trim()) continue;
+    try {
+      const base = t.mode === "cloud" ? CLOUD.base : API;
+      const hdrs = t.mode === "cloud" ? cloudHeaders() : headers();
+      hdrs["Content-Type"] = "application/json; charset=utf-8";
+      await requestJson(base, hdrs, "/api/messages", {
+        method: "POST",
+        body: JSON.stringify({ chat: t.id, text: text })
+      }, null, t.mode === "cloud");
+      sent++;
+    } catch(e){ toast(e.message || "Не удалось переслать"); }
+  }
+  closeForwardSheet();
+  if (sent) toast(sent > 1 ? ("Переслано в " + sent + " чата") : "Переслано");
+  if (first) {
+    if (first.mode === "cloud") { MODE = "cloud"; document.body.classList.add("cloudmode"); }
+    else { MODE = "local"; document.body.classList.remove("cloudmode"); }
+    try { await openChat(first.id); } catch(e){}
+  }
 }
 function openMessageMenu(id){
   const m = messageById(id);
@@ -9552,7 +9657,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.97.4 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.98 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -12907,7 +13012,7 @@ $("#msgMenu").addEventListener("click", async (e) => {
   else if (act === "reply") startReply(m);
   else if (act === "delete") deleteMessage(m);
   else if (act === "edit") editMessage(m);
-  else if (act === "forward") forwardMessage(m);
+  else if (act === "forward") openForwardSheet(m);
   else if (act === "select") selEnter(m.id);
 });
 
@@ -12934,6 +13039,9 @@ window.addEventListener("resize", () => {
 
 $("#btnShare").addEventListener("click", openShare);
 document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("click", () => { $("#shareSheet").hidden = true; }));
+document.querySelectorAll("[data-fclose]").forEach(el => el.addEventListener("click", () => { closeForwardSheet(); }));
+const fwdGoBtn = $("#fwdGo");
+if (fwdGoBtn) fwdGoBtn.addEventListener("click", function(){ doForward(); });
 $("#shareCopy").addEventListener("click", async () => {
   if (!currentShareUrl) return;
   toast(await copyText(currentShareUrl) ? "Ссылка скопирована" : "Не удалось");
@@ -13504,6 +13612,7 @@ function appBack(){
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
+  if (!$("#fwdSheet").hidden) { closeForwardSheet(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }
   if (!$("#attachSheet").hidden) { $("#attachSheet").hidden = true; return true; }
   if ($("#drawer").classList.contains("on")) { closeDrawer(); return true; }

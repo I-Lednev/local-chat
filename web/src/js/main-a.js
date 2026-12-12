@@ -3103,6 +3103,82 @@ async function forwardMessage(m){
     toast("Переслано");
   } catch(e){ toast(e.message || "Не удалось переслать"); }
 }
+function fwdTargets(){
+  const targets = [];
+  (C.list || []).forEach(c => {
+    if (MODE === "local" && c.id === C.id) return;
+    targets.push({ id: c.id, mode: "local", label: (c.name || "Чат"), kind: (c.type === "lan" ? "локальный" : "на телефоне") });
+  });
+  (CLOUD.chats || []).forEach(c => {
+    if (MODE === "cloud" && c.id === C.id) return;
+    targets.push({ id: c.id, mode: "cloud", label: (c.name || "Чат"), kind: "облако" });
+  });
+  return targets;
+}
+let FWD_MSG = null;
+function openForwardSheet(m){
+  if (!m) return;
+  FWD_MSG = m;
+  const list = $("#fwdList");
+  const sheet = $("#fwdSheet");
+  if (!list || !sheet) return;
+  const targets = fwdTargets();
+  if (!targets.length) { toast("Нет других чатов для пересылки"); return; }
+  list.innerHTML = "";
+  targets.forEach(function(t){
+    const row = document.createElement("label");
+    row.className = "fwd-row";
+    const key = t.mode + ":" + t.id;
+    row.innerHTML = '<input type="checkbox" value="' + esc(key) + '">' +
+      '<div class="fwd-name">' + esc(t.label) + '</div>' +
+      '<div class="fwd-mode">' + esc(t.kind) + '</div>';
+    list.appendChild(row);
+  });
+  sheet.hidden = false;
+}
+function closeForwardSheet(){
+  const sheet = $("#fwdSheet");
+  if (sheet) sheet.hidden = true;
+  const list = $("#fwdList");
+  if (list) list.innerHTML = "";
+  FWD_MSG = null;
+}
+async function doForward(){
+  if (!FWD_MSG) return;
+  const sel = Array.prototype.slice.call(document.querySelectorAll('#fwdList input:checked'))
+    .map(function(i){ return i.value; });
+  if (!sel.length) { toast("Выбери хотя бы один чат"); return; }
+  const targets = fwdTargets();
+  let first = null;
+  let sent = 0;
+  for (let k = 0; k < sel.length; k++) {
+    const t = targets.find(function(x){ return (x.mode + ":" + x.id) === sel[k]; });
+    if (!t) continue;
+    if (!first) first = t;
+    let text = FWD_MSG.text || "";
+    if (FWD_MSG.kind === "file") {
+      text = (text ? text + "\n" : "") + "📎 " + ((FWD_MSG.file && FWD_MSG.file.name) || "файл") + "\n" + messageFileUrl(FWD_MSG);
+    }
+    if (!text.trim()) continue;
+    try {
+      const base = t.mode === "cloud" ? CLOUD.base : API;
+      const hdrs = t.mode === "cloud" ? cloudHeaders() : headers();
+      hdrs["Content-Type"] = "application/json; charset=utf-8";
+      await requestJson(base, hdrs, "/api/messages", {
+        method: "POST",
+        body: JSON.stringify({ chat: t.id, text: text })
+      }, null, t.mode === "cloud");
+      sent++;
+    } catch(e){ toast(e.message || "Не удалось переслать"); }
+  }
+  closeForwardSheet();
+  if (sent) toast(sent > 1 ? ("Переслано в " + sent + " чата") : "Переслано");
+  if (first) {
+    if (first.mode === "cloud") { MODE = "cloud"; document.body.classList.add("cloudmode"); }
+    else { MODE = "local"; document.body.classList.remove("cloudmode"); }
+    try { await openChat(first.id); } catch(e){}
+  }
+}
 function openMessageMenu(id){
   const m = messageById(id);
   if (!m) return;
