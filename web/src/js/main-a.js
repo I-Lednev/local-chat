@@ -3076,7 +3076,24 @@ async function openChatInfo(){
       }
       const dl = messageFileUrl(m);
       const view = dl + (dl.indexOf("?") >= 0 ? "&" : "?") + "inline=1";
+      cell.dataset.mid = String(m.id);
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "ci-more";
+      more.title = "Действия";
+      more.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>';
+      more.addEventListener("click", function(ev){ ev.stopPropagation(); openMediaMenu(m); });
+      cell.appendChild(more);
+      let lp = 0, longFired = false;
+      cell.addEventListener("pointerdown", function(){
+        longFired = false;
+        lp = setTimeout(function(){ lp = 0; longFired = true; openMediaMenu(m); }, 500);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(function(ev){
+        cell.addEventListener(ev, function(){ if (lp) { clearTimeout(lp); lp = 0; } });
+      });
       cell.addEventListener("click", function(){
+        if (longFired) { longFired = false; return; }
         const info = { name: f.name || "", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || "" };
         if (it.vid) openVideo(view, dl, f.name || "video", info);
         else openImage(view, dl, f.name || "image", info);
@@ -3141,6 +3158,83 @@ async function ciDelete(){
     try { renderChats(); renderCloudChats(); renderHomeChats(); } catch(e){}
     toast("Чат удалён");
   } catch(e){ toast(e.message || "Не удалось удалить"); }
+}
+/* 5.101: меню действий с медиа */
+let MEDIA_MSG = null;
+function mediaIsVid(m){
+  const f = (m && m.file) || {};
+  return /^video\//.test(f.mime || "") || /\.(mp4|webm|mkv|mov|3gp)$/i.test(f.name || "");
+}
+function closeMediaMenu(){
+  const sheet = $("#mediaMenu");
+  if (sheet) sheet.hidden = true;
+  MEDIA_MSG = null;
+}
+function openMediaMenu(m){
+  if (!m) return;
+  MEDIA_MSG = m;
+  const list = $("#mediaMenuList");
+  const sheet = $("#mediaMenu");
+  if (!list || !sheet) return;
+  const acts = [
+    { id: "open", label: "Открыть", sub: "На весь экран", icon: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' },
+    { id: "forward", label: "Переслать", sub: "В другой чат", icon: '<svg viewBox="0 0 24 24"><path d="M15 5l7 7-7 7"/><path d="M22 12H3"/></svg>' },
+    { id: "delete", label: "Удалить", sub: "Убрать из чата и с сервера", icon: '<svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>' }
+  ];
+  list.innerHTML = "";
+  acts.forEach(function(a){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "newchat-card";
+    b.innerHTML = '<div class="ncc-icon">' + a.icon + '</div>' +
+      '<div class="ncc-main"><b>' + esc(a.label) + '</b><span>' + esc(a.sub) + '</span></div>' +
+      '<div class="setarrow">›</div>';
+    b.addEventListener("click", function(){
+      const msg = MEDIA_MSG;
+      closeMediaMenu();
+      if (a.id === "open") mediaOpen(msg);
+      else if (a.id === "forward") { closeChatInfo(); openForwardSheet(msg); }
+      else if (a.id === "delete") mediaDelete(msg);
+    });
+    list.appendChild(b);
+  });
+  sheet.hidden = false;
+}
+function mediaOpen(m){
+  if (!m) return;
+  const f = m.file || {};
+  const dl = messageFileUrl(m);
+  const view = dl + (dl.indexOf("?") >= 0 ? "&" : "?") + "inline=1";
+  const info = { name: f.name || "", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || "" };
+  if (mediaIsVid(m)) openVideo(view, dl, f.name || "video", info);
+  else openImage(view, dl, f.name || "image", info);
+}
+async function mediaDelete(m){
+  if (!m) return;
+  if (!await uiConfirm("Удалить этот файл из чата? Он будет удалён и с сервера.", "Удалить")) return;
+  try {
+    await api("/api/messages/" + m.id, { method: "DELETE" });
+    toast("Удалено");
+    openChatInfo();
+  } catch(e){ toast(e.message || "Не удалось удалить"); }
+}
+/* 5.101: временный пузырь голосового до загрузки */
+function pendingVoiceBubble(dur){
+  showEmpty(false);
+  const id = "upv" + (++upSeq);
+  const wrap = document.createElement("div");
+  wrap.className = "msg own"; wrap.id = id;
+  const col = document.createElement("div"); col.className = "col";
+  const b = document.createElement("div"); b.className = "bubble solo voice pending";
+  b.innerHTML = '<div class="voicebubble">' +
+    '<button class="vplaybtn" type="button" aria-label="Голосовое"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>' +
+    '<div class="vmid"><div class="vwave">' + '<i></i>'.repeat(28) + '</div><span class="vdur">' + fmtDur((dur || 0) * 1000) + '</span></div>' +
+    '<span class="sp"></span></div>';
+  col.appendChild(b); wrap.appendChild(col);
+  addDay(now()); feed.appendChild(wrap); scrollBottom(true);
+  const item = { id: id, uri: "", wrap: wrap };
+  nativePending.push(item);
+  return item;
 }
 async function copyMessage(m){
   if (!m) return;

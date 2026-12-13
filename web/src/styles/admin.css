@@ -173,7 +173,7 @@
   #drawer{display:none !important}
 
   /* просмотр фото */
-  #imgView{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:10px}
+  #imgView{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:10px}
   #imgView.on{display:flex}
   #imgView img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
   #imgView .x2{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;

@@ -324,3 +324,9 @@
 #chatInfoScreen .ci-thumb img{border-radius:15px}
 #chatInfoScreen #ciClear,#chatInfoScreen #ciDelete{width:100%;display:flex;align-items:center;justify-content:center;border-radius:18px;padding:12px 16px;border:1px solid rgba(255,90,90,.35);background:rgba(160,35,35,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#ffd6d6}
 #chatInfoScreen #ciDelete{background:rgba(190,40,40,.24);border-color:rgba(255,90,90,.5)}
+/* 5.101: кнопка меню на превью медиа */
+#chatInfoScreen .ci-more{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);color:#fff;
+  border:1px solid rgba(255,255,255,.22);cursor:pointer;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#chatInfoScreen .ci-more svg{width:16px;height:16px;fill:currentColor}

@@ -71,7 +71,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.100.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.101 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -2861,6 +2861,7 @@ function sendMediaSelection(){
   nativeCaptionInline = true;
   nativePending = [];
   uris.forEach(function(u, idx){
+    if (u === MEDIA.voiceUri) { pendingVoiceBubble(MEDIA.voiceDur); return; }
     const it = (MEDIA.items || []).find(function(x){ return x && x.uri === u; });
     if (it) pendingMediaBubble(it, idx === 0 ? caption : "");
   });
@@ -3494,6 +3495,7 @@ $("#btnShare").addEventListener("click", openShare);
 document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("click", () => { $("#shareSheet").hidden = true; }));
 document.querySelectorAll("[data-fclose]").forEach(el => el.addEventListener("click", () => { closeForwardSheet(); }));
 document.querySelectorAll("[data-nclose]").forEach(el => el.addEventListener("click", () => { closeNewChatSheet(); }));
+document.querySelectorAll("[data-mclose]").forEach(el => el.addEventListener("click", () => { closeMediaMenu(); }));
 const fwdGoBtn = $("#fwdGo");
 if (fwdGoBtn) fwdGoBtn.addEventListener("click", function(){ doForward(); });
 const titleEl = $("#titleText");
@@ -4077,6 +4079,7 @@ function appBack(){
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
+  if (!$("#mediaMenu").hidden) { closeMediaMenu(); return true; }
   if (!$("#newChatSheet").hidden) { closeNewChatSheet(); return true; }
   if (!$("#fwdSheet").hidden) { closeForwardSheet(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }

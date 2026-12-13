@@ -1089,6 +1089,12 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
 #chatInfoScreen .ci-thumb img{border-radius:15px}
 #chatInfoScreen #ciClear,#chatInfoScreen #ciDelete{width:100%;display:flex;align-items:center;justify-content:center;border-radius:18px;padding:12px 16px;border:1px solid rgba(255,90,90,.35);background:rgba(160,35,35,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#ffd6d6}
 #chatInfoScreen #ciDelete{background:rgba(190,40,40,.24);border-color:rgba(255,90,90,.5)}
+/* 5.101: кнопка меню на превью медиа */
+#chatInfoScreen .ci-more{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);color:#fff;
+  border:1px solid rgba(255,255,255,.22);cursor:pointer;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#chatInfoScreen .ci-more svg{width:16px;height:16px;fill:currentColor}
   /* ---------- главный экран: вкладки и списки ---------- */
   #app{position:relative}
   #homeView{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; background:#0f1620}
@@ -1263,7 +1269,7 @@ html.pc-web #pasteTray{left:calc(var(--pc-side,384px) + (100vw - var(--pc-side,3
   #drawer{display:none !important}
 
   /* просмотр фото */
-  #imgView{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:10px}
+  #imgView{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:10px}
   #imgView.on{display:flex}
   #imgView img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
   #imgView .x2{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;
@@ -2900,7 +2906,7 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
       <div class="seticon">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg>
       </div>
-      <div class="setmain"><b>Версия</b><span id="profVersion">5.100.1 (альфа)</span></div>
+      <div class="setmain"><b>Версия</b><span id="profVersion">5.101 (альфа)</span></div>
     </div>
   </div>
 </div>
@@ -3089,6 +3095,15 @@ html.pc-web #feed::-webkit-scrollbar-thumb:hover{background:rgba(76,154,255,.55)
     <h3>Новый чат <button class="x" data-nclose="1" aria-label="Закрыть">×</button></h3>
     <div class="hint">Выбери тип чата</div>
     <div id="newChatList" class="newchat-list"></div>
+  </div>
+</div>
+
+<!-- меню медиа -->
+<div class="sheet-wrap" id="mediaMenu" hidden>
+  <div class="scrim" data-mclose="1"></div>
+  <div class="sheet fwd-glass">
+    <h3>Медиа <button class="x" data-mclose="1" aria-label="Закрыть">×</button></h3>
+    <div id="mediaMenuList" class="newchat-list"></div>
   </div>
 </div>
 
@@ -6286,7 +6301,24 @@ async function openChatInfo(){
       }
       const dl = messageFileUrl(m);
       const view = dl + (dl.indexOf("?") >= 0 ? "&" : "?") + "inline=1";
+      cell.dataset.mid = String(m.id);
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "ci-more";
+      more.title = "Действия";
+      more.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>';
+      more.addEventListener("click", function(ev){ ev.stopPropagation(); openMediaMenu(m); });
+      cell.appendChild(more);
+      let lp = 0, longFired = false;
+      cell.addEventListener("pointerdown", function(){
+        longFired = false;
+        lp = setTimeout(function(){ lp = 0; longFired = true; openMediaMenu(m); }, 500);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(function(ev){
+        cell.addEventListener(ev, function(){ if (lp) { clearTimeout(lp); lp = 0; } });
+      });
       cell.addEventListener("click", function(){
+        if (longFired) { longFired = false; return; }
         const info = { name: f.name || "", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || "" };
         if (it.vid) openVideo(view, dl, f.name || "video", info);
         else openImage(view, dl, f.name || "image", info);
@@ -6351,6 +6383,83 @@ async function ciDelete(){
     try { renderChats(); renderCloudChats(); renderHomeChats(); } catch(e){}
     toast("Чат удалён");
   } catch(e){ toast(e.message || "Не удалось удалить"); }
+}
+/* 5.101: меню действий с медиа */
+let MEDIA_MSG = null;
+function mediaIsVid(m){
+  const f = (m && m.file) || {};
+  return /^video\//.test(f.mime || "") || /\.(mp4|webm|mkv|mov|3gp)$/i.test(f.name || "");
+}
+function closeMediaMenu(){
+  const sheet = $("#mediaMenu");
+  if (sheet) sheet.hidden = true;
+  MEDIA_MSG = null;
+}
+function openMediaMenu(m){
+  if (!m) return;
+  MEDIA_MSG = m;
+  const list = $("#mediaMenuList");
+  const sheet = $("#mediaMenu");
+  if (!list || !sheet) return;
+  const acts = [
+    { id: "open", label: "Открыть", sub: "На весь экран", icon: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' },
+    { id: "forward", label: "Переслать", sub: "В другой чат", icon: '<svg viewBox="0 0 24 24"><path d="M15 5l7 7-7 7"/><path d="M22 12H3"/></svg>' },
+    { id: "delete", label: "Удалить", sub: "Убрать из чата и с сервера", icon: '<svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>' }
+  ];
+  list.innerHTML = "";
+  acts.forEach(function(a){
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "newchat-card";
+    b.innerHTML = '<div class="ncc-icon">' + a.icon + '</div>' +
+      '<div class="ncc-main"><b>' + esc(a.label) + '</b><span>' + esc(a.sub) + '</span></div>' +
+      '<div class="setarrow">›</div>';
+    b.addEventListener("click", function(){
+      const msg = MEDIA_MSG;
+      closeMediaMenu();
+      if (a.id === "open") mediaOpen(msg);
+      else if (a.id === "forward") { closeChatInfo(); openForwardSheet(msg); }
+      else if (a.id === "delete") mediaDelete(msg);
+    });
+    list.appendChild(b);
+  });
+  sheet.hidden = false;
+}
+function mediaOpen(m){
+  if (!m) return;
+  const f = m.file || {};
+  const dl = messageFileUrl(m);
+  const view = dl + (dl.indexOf("?") >= 0 ? "&" : "?") + "inline=1";
+  const info = { name: f.name || "", mime: f.mime || "", size: f.size, ts: m.ts, from: m.from || "" };
+  if (mediaIsVid(m)) openVideo(view, dl, f.name || "video", info);
+  else openImage(view, dl, f.name || "image", info);
+}
+async function mediaDelete(m){
+  if (!m) return;
+  if (!await uiConfirm("Удалить этот файл из чата? Он будет удалён и с сервера.", "Удалить")) return;
+  try {
+    await api("/api/messages/" + m.id, { method: "DELETE" });
+    toast("Удалено");
+    openChatInfo();
+  } catch(e){ toast(e.message || "Не удалось удалить"); }
+}
+/* 5.101: временный пузырь голосового до загрузки */
+function pendingVoiceBubble(dur){
+  showEmpty(false);
+  const id = "upv" + (++upSeq);
+  const wrap = document.createElement("div");
+  wrap.className = "msg own"; wrap.id = id;
+  const col = document.createElement("div"); col.className = "col";
+  const b = document.createElement("div"); b.className = "bubble solo voice pending";
+  b.innerHTML = '<div class="voicebubble">' +
+    '<button class="vplaybtn" type="button" aria-label="Голосовое"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>' +
+    '<div class="vmid"><div class="vwave">' + '<i></i>'.repeat(28) + '</div><span class="vdur">' + fmtDur((dur || 0) * 1000) + '</span></div>' +
+    '<span class="sp"></span></div>';
+  col.appendChild(b); wrap.appendChild(col);
+  addDay(now()); feed.appendChild(wrap); scrollBottom(true);
+  const item = { id: id, uri: "", wrap: wrap };
+  nativePending.push(item);
+  return item;
 }
 async function copyMessage(m){
   if (!m) return;
@@ -9854,7 +9963,7 @@ function renderProfile(){
     srv = (S.info.name || "Сервер") + " · " + localPhoneAddress();
   }
   if ($("#profServer")) $("#profServer").textContent = srv;
-  const verText = "5.100.1 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
+  const verText = "5.101 (альфа)" + (S.info && S.info.version ? " · сервер " + S.info.version : "");
   if ($("#profVersion")) $("#profVersion").textContent = verText;
   const pcSet = {
     pcProfAvatar: initials(name),
@@ -12644,6 +12753,7 @@ function sendMediaSelection(){
   nativeCaptionInline = true;
   nativePending = [];
   uris.forEach(function(u, idx){
+    if (u === MEDIA.voiceUri) { pendingVoiceBubble(MEDIA.voiceDur); return; }
     const it = (MEDIA.items || []).find(function(x){ return x && x.uri === u; });
     if (it) pendingMediaBubble(it, idx === 0 ? caption : "");
   });
@@ -13277,6 +13387,7 @@ $("#btnShare").addEventListener("click", openShare);
 document.querySelectorAll("[data-sclose]").forEach(el => el.addEventListener("click", () => { $("#shareSheet").hidden = true; }));
 document.querySelectorAll("[data-fclose]").forEach(el => el.addEventListener("click", () => { closeForwardSheet(); }));
 document.querySelectorAll("[data-nclose]").forEach(el => el.addEventListener("click", () => { closeNewChatSheet(); }));
+document.querySelectorAll("[data-mclose]").forEach(el => el.addEventListener("click", () => { closeMediaMenu(); }));
 const fwdGoBtn = $("#fwdGo");
 if (fwdGoBtn) fwdGoBtn.addEventListener("click", function(){ doForward(); });
 const titleEl = $("#titleText");
@@ -13860,6 +13971,7 @@ function appBack(){
   if (!$("#localNet").hidden) { openSettings(); return true; }
   if (!$("#deviceDetail").hidden) { closeDeviceDetail(); return true; }
   if ($("#imgView").classList.contains("on")) { closeImage(); return true; }
+  if (!$("#mediaMenu").hidden) { closeMediaMenu(); return true; }
   if (!$("#newChatSheet").hidden) { closeNewChatSheet(); return true; }
   if (!$("#fwdSheet").hidden) { closeForwardSheet(); return true; }
   if (!$("#shareSheet").hidden) { $("#shareSheet").hidden = true; return true; }
